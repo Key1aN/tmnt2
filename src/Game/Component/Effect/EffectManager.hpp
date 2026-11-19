@@ -31,6 +31,7 @@ public:
     static void Finish(uint32 hEffect);
     static void End(uint32 hEffect);
     static bool IsEnd(uint32 hEffect);
+    static bool GetEffectPosition(uint32 hEffect, RwV3d* pvPosition);
     static void SetPosition(uint32 hEffect, const RwV3d* pvPosition);
     static void SetScale(uint32 hEffect, float fScale);
     static void SetDirection(uint32 hEffect, RwMatrix* pMatrix);

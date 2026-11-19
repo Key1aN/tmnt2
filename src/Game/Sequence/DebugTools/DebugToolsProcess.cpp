@@ -5,6 +5,7 @@
 #include "Game/ProcessList.hpp"
 #include "Game/Component/CombatLab/CombatLab.hpp"
 #include "EnhancedGraphicsTab.hpp"
+#include "CoolLightingTab.hpp"
 #include "Game/Component/CombatOverhaul/CombatOverhaul.hpp"
 #include "Game/Component/TurtleCompanions/TurtleCompanions.hpp"
 #include "Game/Component/Enemy/AITrace.hpp"
@@ -73,7 +74,8 @@ namespace
         PAGE_AIVIEW,
         PAGE_OVERHAUL,
         PAGE_COMPANIONS,
-        PAGE_REMASTER,      /* add-on: only while the enhanced-graphics package is enabled (keep last) */
+        PAGE_REMASTER,      /* add-on: only while the enhanced-graphics package is enabled (keep at the end) */
+        PAGE_LIGHTING,      /* add-on: only while the cool-lighting package is enabled (keep last) */
 
         PAGE_NUM,
     };
@@ -94,6 +96,7 @@ namespace
         "OVERHAUL",
         "TEAM",
         "REMASTER",
+        "LIGHTING",
     };
 
 
@@ -101,7 +104,37 @@ namespace
     // simply not offered (tab strip, LB/RB, Q/E) when their package is off.
     static int32 VisiblePageNum(void)
     {
-        return (CEnhancedGraphicsTab::IsVisible() ? PAGE_NUM : PAGE_REMASTER);
+        if (CCoolLightingTab::IsVisible())
+            return PAGE_NUM;
+        return (CEnhancedGraphicsTab::IsVisible() ? PAGE_LIGHTING : PAGE_REMASTER);
+    };
+
+
+    // add-on tab dispatch (REMASTER / LIGHTING share one interface)
+    static bool IsAddonPage(int32 page)
+    {
+        return (page == PAGE_REMASTER) || (page == PAGE_LIGHTING);
+    };
+
+    static bool AddonGetItemRange(int32 page, int32 i, float* pMin, float* pMax, float* pValue)
+    {
+        if (page == PAGE_REMASTER) return CEnhancedGraphicsTab::GetItemRange(i, pMin, pMax, pValue);
+        if (page == PAGE_LIGHTING) return CCoolLightingTab::GetItemRange(i, pMin, pMax, pValue);
+        return false;
+    };
+
+    static bool AddonIsReadoutItem(int32 page, int32 i)
+    {
+        if (page == PAGE_REMASTER) return CEnhancedGraphicsTab::IsReadoutItem(i);
+        if (page == PAGE_LIGHTING) return CCoolLightingTab::IsReadoutItem(i);
+        return false;
+    };
+
+    static bool AddonGetItemFraction(int32 page, int32 i, float* pFraction)
+    {
+        if (page == PAGE_REMASTER) return CEnhancedGraphicsTab::GetItemFraction(i, pFraction);
+        if (page == PAGE_LIGHTING) return CCoolLightingTab::GetItemFraction(i, pFraction);
+        return false;
     };
 
 
@@ -491,6 +524,8 @@ namespace
 
         if (page == PAGE_REMASTER)
             return CEnhancedGraphicsTab::GetItemHeader(index);
+        if (page == PAGE_LIGHTING)
+            return CCoolLightingTab::GetItemHeader(index);
 
         return nullptr;
     };
@@ -1072,6 +1107,7 @@ public:
         case PAGE_OVERHAUL:   return CCombatOverhaul::IsNumericItem(selected);
         case PAGE_COMPANIONS: return CTurtleCompanions::IsNumericItem(selected);
         case PAGE_REMASTER:   return CEnhancedGraphicsTab::IsNumericItem(selected);
+        case PAGE_LIGHTING:   return CCoolLightingTab::IsNumericItem(selected);
         default:              return false;
         };
     };
@@ -1370,6 +1406,10 @@ private:
             CEnhancedGraphicsTab::AdjustItem(selected, direction, multiplier);
             break;
 
+        case PAGE_LIGHTING:
+            CCoolLightingTab::AdjustItem(selected, direction, multiplier);
+            break;
+
         default:
             break;
         };
@@ -1506,6 +1546,10 @@ private:
             CEnhancedGraphicsTab::ActivateItem(selected);
             break;
 
+        case PAGE_LIGHTING:
+            CCoolLightingTab::ActivateItem(selected);
+            break;
+
         default:
             break;
         };
@@ -1591,6 +1635,10 @@ private:
             CEnhancedGraphicsTab::ResetItem(selected);
             break;
 
+        case PAGE_LIGHTING:
+            CCoolLightingTab::ResetItem(selected);
+            break;
+
         default:
             break;
         };
@@ -1657,6 +1705,10 @@ private:
 
         case PAGE_REMASTER:
             CEnhancedGraphicsTab::ResetAll();
+            break;
+
+        case PAGE_LIGHTING:
+            CCoolLightingTab::ResetAll();
             break;
 
         default:
@@ -2050,6 +2102,7 @@ private:
         case PAGE_OVERHAUL:   return CCombatOverhaul::GetItemNum();
         case PAGE_COMPANIONS: return CTurtleCompanions::GetItemNum();
         case PAGE_REMASTER:   return (CEnhancedGraphicsTab::IsVisible() ? CEnhancedGraphicsTab::GetItemNum() : 0);
+        case PAGE_LIGHTING:   return (CCoolLightingTab::IsVisible() ? CCoolLightingTab::GetItemNum() : 0);
         default:              return 0;
         };
     };
@@ -2325,7 +2378,7 @@ private:
                 sliderX0 = X0 + (W * 0.50f);
                 sliderX1 = X0 + (W * 0.63f);
             }
-            else if ((m_page == PAGE_REMASTER) && CEnhancedGraphicsTab::GetItemFraction(i, &fraction))
+            else if (IsAddonPage(m_page) && AddonGetItemFraction(m_page, i, &fraction))
             {
                 bAtMax = (fraction >= 0.999f);
                 sliderX0 = X0 + (W * 0.50f);
@@ -2744,6 +2797,10 @@ private:
             CEnhancedGraphicsTab::FormatItem(index, buffer, capacity);
             break;
 
+        case PAGE_LIGHTING:
+            CCoolLightingTab::FormatItem(index, buffer, capacity);
+            break;
+
         default:
             break;
         };
@@ -2910,6 +2967,10 @@ private:
 
         case PAGE_REMASTER:
             CEnhancedGraphicsTab::GetItemHelp(index, scope, description);
+            break;
+
+        case PAGE_LIGHTING:
+            CCoolLightingTab::GetItemHelp(index, scope, description);
             break;
 
         default:
@@ -3569,6 +3630,8 @@ private:
             case UIACTION_SET_REMASTER:
                 if (m_page == PAGE_REMASTER)
                     CEnhancedGraphicsTab::SetItemValue(rAction.m_index, rAction.m_fValue);
+                else if (m_page == PAGE_LIGHTING)
+                    CCoolLightingTab::SetItemValue(rAction.m_index, rAction.m_fValue);
                 break;
 
             case UIACTION_SET_DIFFICULTY:
@@ -3649,7 +3712,7 @@ private:
         // REMASTER add-on: one control column right after the widest label, so the
         // labels stay readable at any window width and the sliders line up.
         float remasterColumn = 0.0f;
-        if (page == PAGE_REMASTER)
+        if (IsAddonPage(page))
         {
             for (int32 j = 0; j < itemCount; ++j)
             {
@@ -3728,9 +3791,9 @@ private:
             // REMASTER add-on: keep the label readable in a narrow window by
             // starting the controls after it, and use real sliders / readouts.
             float remasterMin = 0.0f, remasterMax = 0.0f, remasterValue = 0.0f;
-            bool bRemasterSlider = ((page == PAGE_REMASTER) && CEnhancedGraphicsTab::GetItemRange(i, &remasterMin, &remasterMax, &remasterValue));
-            bool bRemasterReadout = ((page == PAGE_REMASTER) && CEnhancedGraphicsTab::IsReadoutItem(i));
-            if (page == PAGE_REMASTER)
+            bool bRemasterSlider = (IsAddonPage(page) && AddonGetItemRange(page, i, &remasterMin, &remasterMax, &remasterValue));
+            bool bRemasterReadout = (IsAddonPage(page) && AddonIsReadoutItem(page, i));
+            if (IsAddonPage(page))
             {
                 // everything below starts at the shared column
                 valueW = right - remasterColumn;
@@ -3799,7 +3862,7 @@ private:
                 if (ImGui::Button("Run", ImVec2(valueW, 0.0f)))
                     PushUIAction(UIACTION_ACTIVATE, page, i);
             }
-            else if ((page == PAGE_REMASTER) && !bToggle && !bAction)
+            else if (IsAddonPage(page) && !bToggle && !bAction)
             {
                 // enum row (preset): [<] value [>] across the control column
                 float buttonW = ImGui::GetFrameHeight();

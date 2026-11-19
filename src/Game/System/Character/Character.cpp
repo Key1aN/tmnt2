@@ -25,6 +25,7 @@
 #include "Game/System/Hit/HitAttackData.hpp"
 #include "Game/System/Hit/HitCatchData.hpp"
 #include "Game/System/Map/WorldMap.hpp"
+#include "Game/System/Lighting/CoolLighting.hpp"
 #include "System/Common/RenderState.hpp"
 
 #if defined(TMNT2_DEBUG_TOOLS)
@@ -221,6 +222,9 @@ void CCharacter::Draw(void) const
 
         ASSERT(m_pModel);
         m_pModel->Draw();
+
+        /* Cool Lighting: rim and effect-light passes (no-op unless the package is on) */
+        CCoolLighting::DrawCharacterLight(m_pModel);
     };
 
     ASSERT(m_pModuleMan);

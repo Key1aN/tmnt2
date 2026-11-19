@@ -84,10 +84,12 @@ namespace
             m_flags |= FLAG_COMBO_ASSIST;
         else if (std::strcmp(line, "feature=enhanced-graphics") == 0)
             m_flags |= FLAG_ENHANCED_GRAPHICS;
+        else if (std::strcmp(line, "feature=cool-lighting") == 0)
+            m_flags |= FLAG_COOL_LIGHTING;
     }
     std::fclose(stream);
 
-    CPCCrashReporter::Breadcrumb("T2CORE feature_state flags=0x%02X", m_flags);
+    CPCCrashReporter::Breadcrumb("T2CORE feature_state flags=0x%03X", m_flags);
 };
 
 
@@ -142,4 +144,10 @@ namespace
 /*static*/ bool CPCModFeatures::IsEnhancedGraphicsEnabled(void)
 {
     return ((m_flags & FLAG_ENHANCED_GRAPHICS) != 0);
+};
+
+
+/*static*/ bool CPCModFeatures::IsCoolLightingEnabled(void)
+{
+    return ((m_flags & FLAG_COOL_LIGHTING) != 0);
 };

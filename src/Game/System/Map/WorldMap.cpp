@@ -23,6 +23,7 @@
 
 #if defined(TARGET_PC)
 #include "WaterSurface.hpp"
+#include "Game/System/Lighting/CoolLighting.hpp"
 #include "Game/System/Model/ToonManager.hpp"
 #include "System/PC/PCEnhancedGraphics.hpp"
 #define WORLDMAP_ENHANCED_GRAPHICS
@@ -194,6 +195,9 @@ void CWorldMapManager::OnLoaded(void)
 
         WaterSurface::Build(m_pWorld, m_pWorldCollision, (m_pMapInfo ? m_pMapInfo->m_szName : nullptr));
     };
+
+    if (CCoolLighting::IsAvailable())
+        CCoolLighting::OnStageLoaded(m_pWorld, m_pLightDirection, (m_pMapInfo ? m_pMapInfo->m_szName : nullptr));
 #endif /* defined(WORLDMAP_ENHANCED_GRAPHICS) */
 };
 
@@ -329,6 +333,7 @@ void CWorldMapManager::DestroyWorld(void)
 {
 #if defined(WORLDMAP_ENHANCED_GRAPHICS)
     WaterSurface::Clear();
+    CCoolLighting::OnStageUnloaded();
     m_bLightRigTracking = false;
 #endif /* defined(WORLDMAP_ENHANCED_GRAPHICS) */
 
@@ -415,6 +420,10 @@ void CWorldMapManager::CreateLight(void)
 
 void CWorldMapManager::DestroyLight(void)
 {
+#if defined(WORLDMAP_ENHANCED_GRAPHICS)
+    CCoolLighting::OnStageUnloaded();
+#endif /* defined(WORLDMAP_ENHANCED_GRAPHICS) */
+
     if (m_pLightDirection)
     {        
         RpWorldRemoveLight(m_pWorld, m_pLightDirection);

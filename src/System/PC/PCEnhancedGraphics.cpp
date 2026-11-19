@@ -1,6 +1,7 @@
 #include "PCEnhancedGraphics.hpp"
 #include "PCTypedefs.hpp"
 #include "PCModFeatures.hpp"
+#include "Game/System/Lighting/CoolLighting.hpp"
 #include "PCCrashReporter.hpp"
 #include "PCSpecific.hpp"
 
@@ -202,6 +203,8 @@ namespace
     struct STATE
     {
         bool                m_bAvailable;
+        bool                m_bInfra;           /* device hooks, timing, log: Enhanced Graphics or Cool Lighting */
+        float               m_fFrameDt;
         bool                m_bEnhanced;
         bool                m_bToastEnabled;
         bool                m_bPerfLog;
@@ -737,6 +740,11 @@ namespace
         IDirect3DPixelShader9*          m_pCompositePS;
         IDirect3DVertexShader9*         m_pWaterVS;
         IDirect3DPixelShader9*          m_pWaterPS;
+        IDirect3DPixelShader9*          m_pClLumPS;         /* Cool Lighting */
+        IDirect3DPixelShader9*          m_pClAdaptPS;
+        IDirect3DPixelShader9*          m_pClGodrayPS;
+        IDirect3DPixelShader9*          m_pClCompositePS;
+        bool                            m_bClBroken;
         IDirect3DVertexDeclaration9*    m_pFullscreenDecl;
         IDirect3DVertexDeclaration9*    m_pWaterDecl;
 
@@ -753,6 +761,10 @@ namespace
         IDirect3DTexture9*              m_pSceneTex;
         IDirect3DTexture9*              m_pBloomTexA;
         IDirect3DTexture9*              m_pBloomTexB;
+        IDirect3DTexture9*              m_apClLumTex[4];    /* 64, 16, 4, 1 */
+        IDirect3DTexture9*              m_apClAdaptTex[2];  /* 1x1 ping-pong */
+        int32                           m_iClAdapt;
+        bool                            m_bClAdaptValid;
         UINT                            m_uRTWidth;
         UINT                            m_uRTHeight;
         D3DFORMAT                       m_rtFormat;
@@ -792,6 +804,11 @@ namespace
         SafeRelease(s_d3d.m_pSceneTex);
         SafeRelease(s_d3d.m_pBloomTexA);
         SafeRelease(s_d3d.m_pBloomTexB);
+        for (int32 i = 0; i < 4; ++i)
+            SafeRelease(s_d3d.m_apClLumTex[i]);
+        SafeRelease(s_d3d.m_apClAdaptTex[0]);
+        SafeRelease(s_d3d.m_apClAdaptTex[1]);
+        s_d3d.m_bClAdaptValid = false;
         s_d3d.m_uRTWidth = 0;
         s_d3d.m_uRTHeight = 0;
 
@@ -985,6 +1002,17 @@ namespace
             s_d3d.m_bPostBroken = true;
         };
 
+        bool bClOK = true;
+        bClOK &= SUCCEEDED(pDevice->CreatePixelShader(g_ClLumPS,       &s_d3d.m_pClLumPS));
+        bClOK &= SUCCEEDED(pDevice->CreatePixelShader(g_ClAdaptPS,     &s_d3d.m_pClAdaptPS));
+        bClOK &= SUCCEEDED(pDevice->CreatePixelShader(g_ClGodrayPS,    &s_d3d.m_pClGodrayPS));
+        bClOK &= SUCCEEDED(pDevice->CreatePixelShader(g_ClCompositePS, &s_d3d.m_pClCompositePS));
+        if (!bClOK)
+        {
+            CEnhancedGraphics::Log("Cool Lighting shader creation failed: light shafts and tone curve disabled");
+            s_d3d.m_bClBroken = true;
+        };
+
         bool bWaterOK = true;
         bWaterOK &= SUCCEEDED(pDevice->CreateVertexShader(g_EgWaterVS, &s_d3d.m_pWaterVS));
         bWaterOK &= SUCCEEDED(pDevice->CreatePixelShader(g_EgWaterPS,  &s_d3d.m_pWaterPS));
@@ -1044,6 +1072,10 @@ namespace
         SafeRelease(s_d3d.m_pCompositePS);
         SafeRelease(s_d3d.m_pWaterVS);
         SafeRelease(s_d3d.m_pWaterPS);
+        SafeRelease(s_d3d.m_pClLumPS);
+        SafeRelease(s_d3d.m_pClAdaptPS);
+        SafeRelease(s_d3d.m_pClGodrayPS);
+        SafeRelease(s_d3d.m_pClCompositePS);
         s_d3d.m_nWaterVertex = 0;
         s_d3d.m_nWaterIndex = 0;
         s_d3d.m_bTried = false;
@@ -1101,7 +1133,7 @@ namespace
     {
         RSSAVE   m_aRS[16];
         int32    m_nRS;
-        RwUInt32 m_aSamp[2][6];
+        RwUInt32 m_aSamp[3][6];
 
         STATEGUARD(void) : m_nRS(0) {};
 
@@ -1125,7 +1157,7 @@ namespace
                 D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_SRGBTEXTURE,
             };
 
-            for (RwUInt32 stage = 0; stage < 2; ++stage)
+            for (RwUInt32 stage = 0; stage < 3; ++stage)
             {
                 for (int32 i = 0; i < 6; ++i)
                 {
@@ -1145,7 +1177,7 @@ namespace
                 D3DSAMP_MAGFILTER, D3DSAMP_MIPFILTER, D3DSAMP_SRGBTEXTURE,
             };
 
-            for (RwUInt32 stage = 0; stage < 2; ++stage)
+            for (RwUInt32 stage = 0; stage < 3; ++stage)
             {
                 for (int32 i = 0; i < 6; ++i)
                     RwD3D9SetSamplerState(stage, s_aType[i], m_aSamp[stage][i]);
@@ -1345,6 +1377,213 @@ namespace
         _rwD3D9DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, aVertex, sizeof(FSVERTEX));
     };
 
+
+    /*---------------------------------------------------------------------
+     *  Cool Lighting post passes (light shafts, eye adaptation, tone curve)
+     *-------------------------------------------------------------------*/
+
+    bool EnsureCoolLightingTargets(IDirect3DDevice9* pDevice)
+    {
+        if (s_d3d.m_apClLumTex[0] && s_d3d.m_apClAdaptTex[0] && s_d3d.m_apClAdaptTex[1])
+            return true;
+
+        static const UINT s_auSize[4] = { 64, 16, 4, 1 };
+        bool bOK = true;
+        for (int32 i = 0; i < 4; ++i)
+            bOK = bOK && SUCCEEDED(pDevice->CreateTexture(s_auSize[i], s_auSize[i], 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &s_d3d.m_apClLumTex[i], nullptr));
+        for (int32 i = 0; i < 2; ++i)
+            bOK = bOK && SUCCEEDED(pDevice->CreateTexture(1, 1, 1, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8, D3DPOOL_DEFAULT, &s_d3d.m_apClAdaptTex[i], nullptr));
+
+        if (!bOK)
+        {
+            for (int32 i = 0; i < 4; ++i)
+                SafeRelease(s_d3d.m_apClLumTex[i]);
+            SafeRelease(s_d3d.m_apClAdaptTex[0]);
+            SafeRelease(s_d3d.m_apClAdaptTex[1]);
+            CEnhancedGraphics::Log("LIGHTING luminance targets failed: eye adaptation disabled");
+            return false;
+        };
+
+        s_d3d.m_bClAdaptValid = false;
+        CEnhancedGraphics::Log("LIGHTING luminance targets ready (64/16/4/1 + 2x adapted)");
+        return true;
+    };
+
+
+    void DrawToTexture(IDirect3DDevice9* pDevice, IDirect3DTexture9* pTarget, UINT w, UINT h)
+    {
+        IDirect3DSurface9* pSurf = nullptr;
+        if (SUCCEEDED(pTarget->GetSurfaceLevel(0, &pSurf)) && pSurf)
+        {
+            DrawFullscreen(pDevice, pSurf, w, h);
+            pSurf->Release();
+        };
+    };
+
+
+    /* returns the light's screen position (UV) and how much of the shaft effect to keep (0..1) */
+    float ProjectSun(const float afToSun[3], float afUV[2])
+    {
+        RwCamera* pCamera = RwCameraGetCurrentCamera();
+        RwFrame* pFrame = (pCamera ? RwCameraGetFrame(pCamera) : nullptr);
+        if (!pFrame)
+            return 0.0f;
+
+        const RwV3d* pCam = &RwFrameGetLTM(pFrame)->pos;
+        float P[3] = { pCam->x + afToSun[0] * 500.0f, pCam->y + afToSun[1] * 500.0f, pCam->z + afToSun[2] * 500.0f };
+
+        const D3DMATRIX& V = _RwD3D9D3D9ViewTransform;
+        const D3DMATRIX& Pr = _RwD3D9D3D9ProjTransform;
+        float vp[4][4];
+        for (int32 r = 0; r < 4; ++r)
+            for (int32 c = 0; c < 4; ++c)
+                vp[r][c] = V.m[r][0] * Pr.m[0][c] + V.m[r][1] * Pr.m[1][c] + V.m[r][2] * Pr.m[2][c] + V.m[r][3] * Pr.m[3][c];
+
+        float clip[4];
+        for (int32 c = 0; c < 4; ++c)
+            clip[c] = P[0] * vp[0][c] + P[1] * vp[1][c] + P[2] * vp[2][c] + vp[3][c];
+
+        /* On screen: shafts radiate from the light. Off screen or behind the camera (the usual
+         * case with TMNT2's high stage lights and top-down camera): shafts fall from a point
+         * above the top edge, shifted toward the side the light comes from. */
+        float w = clip[3];
+        bool bBehind = (w <= 0.05f);
+        float aw = bBehind ? ((w < -0.05f) ? -w : 0.05f) : w;
+        float nx = clip[0] / aw;
+        float ny = clip[1] / aw;
+        if (bBehind)
+        {
+            nx = -nx;
+            ny = -ny;
+        };
+
+        float off = (std::fabs(nx) > std::fabs(ny)) ? std::fabs(nx) : std::fabs(ny);
+        if (!bBehind && (off <= 1.15f))
+        {
+            afUV[0] = nx * 0.5f + 0.5f;
+            afUV[1] = -ny * 0.5f + 0.5f;
+            return 1.0f;
+        };
+
+        float sx = (nx < -1.0f) ? -1.0f : ((nx > 1.0f) ? 1.0f : nx);
+        afUV[0] = 0.5f + sx * 0.35f;
+        afUV[1] = -0.45f;
+        return 0.75f;
+    };
+
+
+    void CoolLightingPasses(IDirect3DDevice9* pDevice, IDirect3DSurface9* pBackRT, UINT w, UINT h,
+                            const CCoolLighting::POSTPARAMS& cl, bool bSceneIsCurrent, float fDt)
+    {
+        const UINT qw = (w / 4) ? (w / 4) : 1;
+        const UINT qh = (h / 4) ? (h / 4) : 1;
+
+        if (!bSceneIsCurrent)
+        {
+            IDirect3DSurface9* pSceneSurf = nullptr;
+            s_d3d.m_pSceneTex->GetSurfaceLevel(0, &pSceneSurf);
+            HRESULT hr = (pSceneSurf ? pDevice->StretchRect(pBackRT, nullptr, pSceneSurf, nullptr, D3DTEXF_NONE) : E_FAIL);
+            SafeRelease(pSceneSurf);
+            if (FAILED(hr))
+                return;
+        };
+
+        SetSampler(0, D3DTADDRESS_CLAMP, D3DTEXF_LINEAR, D3DTEXF_NONE);
+        SetSampler(1, D3DTADDRESS_CLAMP, D3DTEXF_LINEAR, D3DTEXF_NONE);
+        SetSampler(2, D3DTADDRESS_CLAMP, D3DTEXF_POINT,  D3DTEXF_NONE);
+
+        /* ---- eye adaptation: frame luminance -> 1x1, then ease the adapted value toward it ---- */
+        IDirect3DTexture9* pLumTex = s_d3d.m_pSceneTex;
+        bool bAdapt = cl.m_bTone && cl.m_bAdapt && EnsureCoolLightingTargets(pDevice);
+        if (bAdapt)
+        {
+            static const UINT s_auSize[4] = { 64, 16, 4, 1 };
+            _rwD3D9SetPixelShader(s_d3d.m_pClLumPS);
+            IDirect3DTexture9* pSrc = s_d3d.m_pSceneTex;
+            for (int32 i = 0; i < 4; ++i)
+            {
+                float c0[4] = { 1.0f / static_cast<float>(s_auSize[i]), 1.0f / static_cast<float>(s_auSize[i]), (i == 0) ? 1.0f : 0.0f, 0.0f };
+                _rwD3D9SetPixelShaderConstant(0, c0, 1);
+                pDevice->SetTexture(0, pSrc);
+                DrawToTexture(pDevice, s_d3d.m_apClLumTex[i], s_auSize[i], s_auSize[i]);
+                pSrc = s_d3d.m_apClLumTex[i];
+            };
+
+            int32 prev = s_d3d.m_iClAdapt;
+            int32 cur = prev ^ 1;
+            float rate = s_d3d.m_bClAdaptValid ? (1.0f - std::exp(-fDt * 1.8f)) : 1.0f;
+            float c0[4] = { rate, 0.0f, 0.0f, 0.0f };
+            _rwD3D9SetPixelShader(s_d3d.m_pClAdaptPS);
+            _rwD3D9SetPixelShaderConstant(0, c0, 1);
+            pDevice->SetTexture(0, s_d3d.m_apClLumTex[3]);
+            pDevice->SetTexture(1, s_d3d.m_apClAdaptTex[prev]);
+            SetSampler(0, D3DTADDRESS_CLAMP, D3DTEXF_POINT, D3DTEXF_NONE);
+            SetSampler(1, D3DTADDRESS_CLAMP, D3DTEXF_POINT, D3DTEXF_NONE);
+            DrawToTexture(pDevice, s_d3d.m_apClAdaptTex[cur], 1, 1);
+            SetSampler(0, D3DTADDRESS_CLAMP, D3DTEXF_LINEAR, D3DTEXF_NONE);
+            SetSampler(1, D3DTADDRESS_CLAMP, D3DTEXF_LINEAR, D3DTEXF_NONE);
+            s_d3d.m_iClAdapt = cur;
+            s_d3d.m_bClAdaptValid = true;
+            pLumTex = s_d3d.m_apClAdaptTex[cur];
+        };
+
+        /* ---- light shafts: bright parts of the frame, blurred radially toward the stage light ---- */
+        float fRays = 0.0f;
+        float afSun[2] = { 0.5f, 0.0f };
+        if (cl.m_bRays)
+        {
+            fRays = cl.m_fRayIntensity * ProjectSun(cl.m_afToSun, afSun);
+            if (fRays > 0.005f)
+            {
+                IDirect3DSurface9* pA = nullptr;
+                IDirect3DSurface9* pB = nullptr;
+                s_d3d.m_pBloomTexA->GetSurfaceLevel(0, &pA);
+                s_d3d.m_pBloomTexB->GetSurfaceLevel(0, &pB);
+
+                float cb[4] = { 1.0f / static_cast<float>(w), 1.0f / static_cast<float>(h), 0.70f, 0.15f };   /* bright parts only; the composite squares the result */
+                _rwD3D9SetPixelShader(s_d3d.m_pBrightPS);
+                _rwD3D9SetPixelShaderConstant(0, cb, 1);
+                pDevice->SetTexture(0, s_d3d.m_pSceneTex);
+                DrawFullscreen(pDevice, pA, qw, qh);
+
+                _rwD3D9SetPixelShader(s_d3d.m_pClGodrayPS);
+                float g1[2][4] = { { afSun[0], afSun[1], cl.m_fRayLength, 0.95f }, { 1.0f, 0.0f, 0.0f, 0.0f } };
+                _rwD3D9SetPixelShaderConstant(0, g1, 2);
+                pDevice->SetTexture(0, s_d3d.m_pBloomTexA);
+                DrawFullscreen(pDevice, pB, qw, qh);
+
+                float g2[2][4] = { { afSun[0], afSun[1], cl.m_fRayLength * 0.45f, 0.92f }, { 1.0f, 0.0f, 0.0f, 0.0f } };
+                _rwD3D9SetPixelShaderConstant(0, g2, 2);
+                pDevice->SetTexture(0, s_d3d.m_pBloomTexB);
+                DrawFullscreen(pDevice, pA, qw, qh);
+
+                SafeRelease(pA);
+                SafeRelease(pB);
+            }
+            else
+            {
+                fRays = 0.0f;
+            };
+        };
+
+        /* ---- composite: mood tint, shafts, tone curve ---- */
+        float cc[4][4] =
+        {
+            { (cl.m_bTone ? cl.m_fExposure : 1.0f), (bAdapt ? cl.m_fAdaptStrength : 0.0f), (cl.m_bTone ? cl.m_fToneStrength : 0.0f), fRays },
+            { cl.m_afRayColor[0], cl.m_afRayColor[1], cl.m_afRayColor[2], 0.0f },
+            { cl.m_afMoodTint[0], cl.m_afMoodTint[1], cl.m_afMoodTint[2], cl.m_fMoodStrength },
+            { 0.75f, 1.45f, 0.42f, 0.80f },
+        };
+        _rwD3D9SetPixelShader(s_d3d.m_pClCompositePS);
+        _rwD3D9SetPixelShaderConstant(0, cc, 4);
+        pDevice->SetTexture(0, s_d3d.m_pSceneTex);
+        pDevice->SetTexture(1, ((fRays > 0.0f) ? s_d3d.m_pBloomTexA : s_d3d.m_pSceneTex));
+        pDevice->SetTexture(2, pLumTex);
+        SetSampler(2, D3DTADDRESS_CLAMP, D3DTEXF_POINT, D3DTEXF_NONE);
+        DrawFullscreen(pDevice, pBackRT, w, h);
+        pDevice->SetTexture(2, nullptr);
+    };
+
 #endif /* defined(TMNT2_RWDRV_D3D9) */
 };
 
@@ -1362,6 +1601,7 @@ namespace
 #endif /* defined(TMNT2_RWDRV_D3D9) */
 
     s_state.m_bAvailable = CPCModFeatures::IsEnhancedGraphicsEnabled();
+    s_state.m_bInfra = s_state.m_bAvailable || CPCModFeatures::IsCoolLightingEnabled();
     s_state.m_effective = MakeOriginal();
     s_state.m_afShadowTint[0] = s_state.m_afShadowTint[1] = s_state.m_afShadowTint[2] = 1.0f;
     s_state.m_vLightTravel.x = 0.5f;
@@ -1372,17 +1612,25 @@ namespace
     QueryPerformanceFrequency(&freq);
     s_state.m_qpcFreq = freq.QuadPart;
 
-    if (!s_state.m_bAvailable)
+    if (!s_state.m_bInfra)
     {
         CPCCrashReporter::Breadcrumb("EG feature=off");
+        CCoolLighting::Initialize();
         return;
     };
 
     InitDirectory();
 
     wchar_t wszLog[MAX_PATH] = {};
-    if (BuildPath(wszLog, MAX_PATH, L"TMNT2_graphics.log"))
+    if (BuildPath(wszLog, MAX_PATH, (s_state.m_bAvailable ? L"TMNT2_graphics.log" : L"TMNT2_lighting.log")))
         _wfopen_s(&s_state.m_pLog, wszLog, L"wb");
+
+    CCoolLighting::Initialize();
+    if (!s_state.m_bAvailable)
+    {
+        CPCCrashReporter::Breadcrumb("EG feature=off, cool-lighting=on");
+        return;
+    };
 
     Log("TMNT2 Enhanced Graphics v1.1.2 (feature enhanced-graphics)");
     LoadIni();
@@ -1408,7 +1656,7 @@ namespace
 /*static*/ void CEnhancedGraphics::OnEngineStarted(void)
 {
 #if defined(TMNT2_RWDRV_D3D9)
-    if (!s_state.m_bAvailable || s_d3d.m_bCallbacksInstalled)
+    if (!s_state.m_bInfra || s_d3d.m_bCallbacksInstalled)
         return;
 
     s_d3d.m_pfnPrevRelease = _rwD3D9DeviceGetReleaseCallback();
@@ -1425,8 +1673,10 @@ namespace
 /*static*/ void CEnhancedGraphics::OnEngineStopping(void)
 {
 #if defined(TMNT2_RWDRV_D3D9)
-    if (!s_state.m_bAvailable)
+    if (!s_state.m_bInfra)
         return;
+
+    CCoolLighting::Terminate();     /* RenderWare textures: before the engine closes */
 
     ReleaseDefaultPool();
     ReleaseStaticResources();
@@ -1445,13 +1695,16 @@ namespace
 
 /*static*/ void CEnhancedGraphics::FrameBegin(void)
 {
-    if (!s_state.m_bAvailable)
+    if (!s_state.m_bInfra)
         return;
 
     LONGLONG now = Qpc();
 
+    CCoolLighting::FrameBegin(s_state.m_qpcLast ? static_cast<float>(QpcToMs(now - s_state.m_qpcLast) * 0.001) : 0.0f);
+    s_state.m_fFrameDt = s_state.m_qpcLast ? static_cast<float>(QpcToMs(now - s_state.m_qpcLast) * 0.001) : 0.0f;
+
     /* ---- hotkeys ---- */
-    if (CPCSpecific::IsKeyTrigger(DIK_F8))
+    if (s_state.m_bAvailable && CPCSpecific::IsKeyTrigger(DIK_F8))
     {
         bool bShift = CPCSpecific::IsKeyDown(DIK_LSHIFT) || CPCSpecific::IsKeyDown(DIK_RSHIFT);
         bool bCtrl  = CPCSpecific::IsKeyDown(DIK_LCONTROL) || CPCSpecific::IsKeyDown(DIK_RCONTROL);
@@ -1906,7 +2159,10 @@ namespace
 {
 #if defined(TMNT2_RWDRV_D3D9)
     const EGSETTINGS& e = s_state.m_effective;
-    if ((!e.m_bBloom && !e.m_bGrade && !e.m_bFXAA) || s_d3d.m_bPostBroken)
+    const bool bEG = (e.m_bBloom || e.m_bGrade || e.m_bFXAA);
+    CCoolLighting::POSTPARAMS cl;
+    const bool bCL = CCoolLighting::GetPostParams(&cl) && !s_d3d.m_bClBroken;
+    if ((!bEG && !bCL) || s_d3d.m_bPostBroken)
         return;
 
     CreateStaticResources();
@@ -1972,11 +2228,12 @@ namespace
         _rwD3D9SetVertexShader(s_d3d.m_pFullscreenVS);
         RwD3D9SetTexture(nullptr, 0);
         RwD3D9SetTexture(nullptr, 1);
+        RwD3D9SetTexture(nullptr, 2);
 
         const UINT w = desc.Width, h = desc.Height;
         const UINT qw = (w / 4) ? (w / 4) : 1;
         const UINT qh = (h / 4) ? (h / 4) : 1;
-        const bool bBloom = e.m_bBloom && (e.m_fBloomIntensity > 0.0f);
+        const bool bBloom = bEG && e.m_bBloom && (e.m_fBloomIntensity > 0.0f);
 
         if (bBloom)
         {
@@ -2002,6 +2259,8 @@ namespace
         };
 
         /* composite back onto the frame */
+        if (bEG)
+        {
         const float fGrade = (e.m_bGrade ? 1.0f : 0.0f);
         const float fSplit = e.m_fSplitTone * fGrade;
         float cc[4][4] =
@@ -2018,6 +2277,11 @@ namespace
         SetSampler(0, D3DTADDRESS_CLAMP, D3DTEXF_LINEAR, D3DTEXF_NONE);
         SetSampler(1, D3DTADDRESS_CLAMP, D3DTEXF_LINEAR, D3DTEXF_NONE);
         DrawFullscreen(pDevice, pBackRT, w, h);
+        };
+
+        /* Cool Lighting runs on the Enhanced Graphics result (or alone) */
+        if (bCL)
+            CoolLightingPasses(pDevice, pBackRT, w, h, cl, !bEG, s_state.m_fFrameDt);
 
         /* restore */
         pDevice->SetTexture(0, nullptr);

@@ -19,6 +19,8 @@ public:
 	
 	inline CToonManager::PATTERN GetPattern(void) const { return m_pattern; };
 	inline void SetThickness(float f) { m_fSilhouetteThickness = f; };
+	inline RpToonPaint* GetToonPaint(void) const { return m_pRpToonPaint; };
+	inline RpToonInk* GetToonInk(void) const { return m_pRpToonInk; };
 
 private:
     static float m_fDefaultThickness;

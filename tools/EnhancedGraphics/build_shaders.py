@@ -22,6 +22,10 @@ SHADERS = [
     ("g_EgCompositePS",  "eg_composite_ps.hlsl",  "ps_3_0"),
     ("g_EgWaterVS",      "eg_water_vs.hlsl",      "vs_3_0"),
     ("g_EgWaterPS",      "eg_water_ps.hlsl",      "ps_3_0"),
+    ("g_ClLumPS",        "cl_lum_ps.hlsl",        "ps_3_0"),
+    ("g_ClAdaptPS",      "cl_adapt_ps.hlsl",      "ps_3_0"),
+    ("g_ClGodrayPS",     "cl_godray_ps.hlsl",     "ps_3_0"),
+    ("g_ClCompositePS",  "cl_composite_ps.hlsl",  "ps_3_0"),
 ]
 
 def main():

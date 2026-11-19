@@ -23,6 +23,7 @@
 #include "Game/System/Hit/BodyHitManager.hpp"
 #include "Game/System/Hit/HitAttackManager.hpp"
 #include "Game/System/Map/WorldMap.hpp"
+#include "Game/System/Lighting/CoolLighting.hpp"
 #include "Game/System/Map/MapCamera.hpp"
 #include "Game/System/GameObject/GameObjectManager.hpp"
 #include "Game/System/Character/CharacterManager.hpp"
@@ -317,6 +318,7 @@ void CGameStage::Draw(void) const
         CWorldMap::Draw(CWorldMap::DRAWTYPE_AFTER);
 #if defined(GAMESTAGE_ENHANCED_GRAPHICS)
         CEnhancedGraphics::WaterDraw();     /* after characters so submerged parts sort by depth; before splashes */
+        CCoolLighting::DrawFloorGlow();     /* light pools under effect lights, over floor and water */
 #endif /* defined(GAMESTAGE_ENHANCED_GRAPHICS) */
         CShotManager::Draw();
         CGimmickManager::Draw(CGimmickInfo::DRAWPRI_POSTALPHAMAP);

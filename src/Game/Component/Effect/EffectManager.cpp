@@ -19,6 +19,7 @@
 #include "Game/Component/Module/CircleShadowModule.hpp"
 #include "Game/Component/Module/BarrierModule.hpp"
 #include "Game/System/GameObject/GameObjectManager.hpp"
+#include "Game/System/Lighting/CoolLighting.hpp"
 
 
 #if defined(_DEBUG)
@@ -523,6 +524,20 @@ static inline CEffect* EffectFromHandle(uint32 hEffect)
 };
 
 
+/* Cool Lighting: effects that give off light (hits, fire, specials, torches...) */
+static void NotifyCoolLighting(const char* pszName, CEffect* pEffect)
+{
+    if (!CCoolLighting::IsAvailable() || !pEffect)
+        return;
+
+    RwV3d vPosition = Math::VECTOR3_ZERO;
+    bool bTrace = pEffect->GetPositionFromObject(&vPosition);
+    if (!bTrace)
+        pEffect->GetPosition(&vPosition);
+    CCoolLighting::OnEffectPlay(pszName, &vPosition, pEffect->GetHandle(), bTrace);
+};
+
+
 /*static*/ uint32 CEffectManager::Play(EFFECTID::VALUE idEffect, const RwV3d* pvPosition, bool bPlaySound)
 {
     return Play(EFFECTID::GetNameFromID(idEffect), pvPosition, bPlaySound);
@@ -560,6 +575,7 @@ static inline CEffect* EffectFromHandle(uint32 hEffect)
     pEffectPlay->SetSoundPlay(bPlaySound);
 
     EffectContainer().Play(pEffectPlay);
+    NotifyCoolLighting(pszName, pEffectPlay);
 
     return pEffectPlay->GetHandle();
 };
@@ -589,6 +605,7 @@ static inline CEffect* EffectFromHandle(uint32 hEffect)
     pEffectPlay->SetSoundPlay(bPlaySound);
 
     EffectContainer().Play(pEffectPlay);
+    NotifyCoolLighting(pszName, pEffectPlay);
 
     return pEffectPlay->GetHandle();
 };
@@ -635,6 +652,7 @@ static inline CEffect* EffectFromHandle(uint32 hEffect)
     pEffectPlay->SetSoundPlay(bPlaySound);
 
     EffectContainer().Play(pEffectPlay);
+    NotifyCoolLighting(pszName, pEffectPlay);
 
     return pEffectPlay->GetHandle();
 };
@@ -670,6 +688,7 @@ static inline CEffect* EffectFromHandle(uint32 hEffect)
     pEffectPlay->SetSoundPlay(bPlaySound);
 
     EffectContainer().Play(pEffectPlay);
+    NotifyCoolLighting(pszName, pEffectPlay);
 
     return pEffectPlay->GetHandle();
 };
@@ -736,6 +755,18 @@ static inline CEffect* EffectFromHandle(uint32 hEffect)
         if (EffectContainer().IsExist(pEffect))
             pEffect->End();
     };
+};
+
+
+/*static*/ bool CEffectManager::GetEffectPosition(uint32 hEffect, RwV3d* pvPosition)
+{
+    CEffect* pEffect = EffectFromHandle(hEffect);
+    if (!pEffect || !EffectContainer().IsExist(pEffect))
+        return false;
+
+    if (!pEffect->GetPositionFromObject(pvPosition))
+        pEffect->GetPosition(pvPosition);
+    return true;
 };
 
 
