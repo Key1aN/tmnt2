@@ -264,53 +264,88 @@ int main()
         }
         tBloom->Release();
     }
-    /* water: orthographic top-down view of an 8x8 patch at y=0, constant shore/deep per case */
+    /* water: orthographic top-down view of an 8x8 patch at y=0, constant shore/deep per case.
+     * v1.1.4: flow cases put the patch on a UV-animated layer whose texture coordinates are
+     * linear in the world, with a rotated / scrolled live UV animation. */
     {
         const int WW = 96, WH = 96;
         IMG wave = MakeImg(64, 64, 4242, 1);
         IDirect3DTexture9* tWave = Upload(wave);
-        D3DVERTEXELEMENT9 wd[] = { { 0, 0, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0 }, { 0, 12, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_TEXCOORD, 0 }, D3DDECL_END() };
+        IMG flowA = MakeImg(32, 32, 777, 1), flowB = MakeImg(32, 32, 778, 1);
+        IDirect3DTexture9* tFlowA = Upload(flowA); IDirect3DTexture9* tFlowB = Upload(flowB);
+        D3DVERTEXELEMENT9 wd[] = { { 0, 0, D3DDECLTYPE_FLOAT3, 0, D3DDECLUSAGE_POSITION, 0 }, { 0, 12, D3DDECLTYPE_FLOAT4, 0, D3DDECLUSAGE_TEXCOORD, 0 },
+                                   { 0, 28, D3DDECLTYPE_FLOAT1, 0, D3DDECLUSAGE_TEXCOORD, 1 }, D3DDECL_END() };
         IDirect3DVertexDeclaration9* wdecl; g_dev->CreateVertexDeclaration(wd, &wdecl);
-        // clip.x = x/4 - 1 ; clip.y = 1 - z/4 ; clip.z = 0.5 ; w = 1  (columns of VP as the module uploads them)
-        float vs[5][4] = { { 0.25f, 0, 0, -1 }, { 0, 0, -0.25f, 1 }, { 0, 0, 0, 0.5f }, { 0, 0, 0, 1 }, { 0, 0, 0, 0 } };
-        struct WC { const char* n; float shore, deep, fogOn, t; } wcs[] = {
-            { "water shore (foam, shallow)", 0.92f, 0.05f, 0, 1.7f }, { "water open (deep, fresnel/spec)", 0.0f, 1.0f, 0, 12.3f }, { "water with fog", 0.3f, 0.6f, 1, 5.0f } };
+        struct WC { const char* n; float shore, deep, fogOn, t; int layer; float amp, dbg; } wcs[] = {
+            { "water shore (foam, shallow)", 0.92f, 0.05f, 0, 1.7f, 0, 0, 0 }, { "water open (deep, fresnel/spec)", 0.0f, 1.0f, 0, 12.3f, 0, 0, 0 },
+            { "water with fog", 0.3f, 0.6f, 1, 5.0f, 0, 0, 0 },
+            { "water flow layer 1 (waves on the texture)", 0.2f, 0.8f, 0, 7.1f, 1, 0.56f, 0 },
+            { "water flow layer 2 (waves on the texture)", 0.5f, 0.4f, 1, 3.3f, 2, 0.56f, 0 },
+            { "water flow debug (texture as the game maps it)", 0.2f, 0.8f, 0, 7.1f, 1, 0.56f, 1 } };
         for (auto& c : wcs) {
-            float ps[11][4] = {
+            // clip.x = x/4 - 1 ; clip.y = 1 - z/4 ; clip.z = 0.5 ; w = 1  (columns of VP as the module uploads them)
+            const float an = 0.6f, ca = std::cos(an), sa = std::sin(an);
+            float vs[10][4] = { { 0.25f, 0, 0, -1 }, { 0, 0, -0.25f, 1 }, { 0, 0, 0, 0.5f }, { 0, 0, 0, 1 }, { 0, 0, 0, 0 },
+                                { ca, -sa, 0.31f, 0 }, { sa, ca, 0.77f, 0 },            // layer 1: rotated + scrolled
+                                { 1.5f, 0, 0.12f, 0 }, { 0, 1.5f, 0.45f, 0 },           // layer 2: scaled + scrolled
+                                { 2, 3, 0, 0 } };
+            float ps[12][4] = {
                 { 4, 6, -3, c.t }, { 0.30f, 0.80f, -0.52f, 64 }, { 0.30f, 0.55f, 0.58f, 0.16f }, { 0.08f, 0.20f, 0.30f, 0.42f },
                 { 0.55f, 0.65f, 0.80f, 0.55f }, { 0.80f, 0.88f, 1.0f, 0.80f }, { 1.0f, 0.97f, 0.94f, 0.70f }, { 0.40f, 0.42f, 0.50f, c.fogOn },
-                { 3.0f, 9.0f, 0.18f, 0.35f }, { 0.020f, 0.013f, -0.016f, 0.021f }, { 1.0f, 1.0f, 0, 0 } };
-            float s = c.shore, d = c.deep;
-            float verts[4][7] = { { 0, 0, 0, s, d, 0, 0 }, { 8, 0, 0, s, d, 0, 0 }, { 0, 0, 8, s, d, 0, 0 }, { 8, 0, 8, s, d, 0, 0 } };
+                { 3.0f, 9.0f, 0.18f, 0.35f }, { 0.31f, 0.77f, 0.12f, 0.53f }, { 1.0f, 1.0f, c.dbg, 0 }, { 0.64f, 0.08f, c.amp, 0 } };
+            float s = c.shore, d = c.deep, L = (float)c.layer;
+            // stage texture coordinates: u = x / 5, v = z / 6
+            float verts[4][8] = { { 0, 0, 0, s, d, 0, 0, L }, { 8, 0, 0, s, d, 1.6f, 0, L }, { 0, 0, 8, s, d, 0, 8 / 6.0f, L }, { 8, 0, 8, s, d, 1.6f, 8 / 6.0f, L } };
             IDirect3DTexture9* rt = MakeRT(WW, WH);
             IDirect3DSurface9* su; rt->GetSurfaceLevel(0, &su); g_dev->SetRenderTarget(0, su); su->Release();
             D3DVIEWPORT9 vp = { 0, 0, WW, WH, 0, 1 }; g_dev->SetViewport(&vp);
             g_dev->Clear(0, nullptr, D3DCLEAR_TARGET, 0, 1, 0);
             g_dev->SetVertexDeclaration(wdecl); g_dev->SetVertexShader((IDirect3DVertexShader9*)obj[4]); g_dev->SetPixelShader((IDirect3DPixelShader9*)obj[5]);
-            g_dev->SetVertexShaderConstantF(0, &vs[0][0], 5); g_dev->SetPixelShaderConstantF(0, &ps[0][0], 11);
+            g_dev->SetVertexShaderConstantF(0, &vs[0][0], 10); g_dev->SetPixelShaderConstantF(0, &ps[0][0], 12);
             g_dev->SetTexture(0, tWave); SetSamp(0, D3DTADDRESS_WRAP, D3DTEXF_POINT);
-            g_dev->BeginScene(); g_dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, verts, 28); g_dev->EndScene();
+            g_dev->SetTexture(1, tFlowA); SetSamp(1, D3DTADDRESS_WRAP, D3DTEXF_POINT);
+            g_dev->SetTexture(2, tFlowB); SetSamp(2, D3DTADDRESS_WRAP, D3DTEXF_POINT);
+            g_dev->BeginScene(); g_dev->DrawPrimitiveUP(D3DPT_TRIANGLESTRIP, 2, verts, 32); g_dev->EndScene();
             std::vector<float> got = Read(rt, WW, WH); std::vector<V4> want(WW * WH);
+            const float s0 = (c.layer == 1) ? 1.f : 0.f, s1 = (c.layer == 2) ? 1.f : 0.f, fw = s0 + s1;
+            const float* aU = vs[c.layer == 2 ? 7 : 5]; const float* aV = vs[c.layer == 2 ? 8 : 6];
+            const float k = vs[9][0] * s0 + vs[9][1] * s1;
+            // live uv = A * (x / 5, z / 6) + P = M * world + P ; texture axes in the world = columns of M^-1
+            float M00 = aU[0] / 5, M01 = aU[1] / 6, M10 = aV[0] / 5, M11 = aV[1] / 6, dM = M00 * M11 - M01 * M10;
+            float Tu[2] = { M11 / dM, -M10 / dM }, Tv[2] = { -M01 / dM, M00 / dM };
+            float lu = std::sqrt(Tu[0] * Tu[0] + Tu[1] * Tu[1]), lv = std::sqrt(Tv[0] * Tv[0] + Tv[1] * Tv[1]);
+            Tu[0] /= lu; Tu[1] /= lu; Tv[0] /= lv; Tv[1] /= lv;
             for (int py = 0; py < WH; ++py) for (int px = 0; px < WW; ++px) {
                 // D3D9: pixel centres sit on integer screen coordinates and this VS applies no half-pixel shift
                 float wx = px * 8.0f / WW, wz = py * 8.0f / WH, wy = 0;
-                float t = ps[0][3], u = wx * ps[8][2], v = wz * ps[8][2];
-                V4 n1 = TexPointWrap(wave, u + ps[9][0] * t, v + ps[9][1] * t);
-                V4 n2 = TexPointWrap(wave, u * 1.73f + ps[9][2] * t + .37f, v * 1.73f + ps[9][3] * t + .37f);
-                V4 n3 = TexPointWrap(wave, u * 4.1f - ps[9][0] * t * 1.6f + .71f, v * 4.1f - ps[9][1] * t * 1.6f + .71f);
+                float tu0 = wx / 5, tv0 = wz / 6;
+                float lu0 = fw * (aU[0] * tu0 + aU[1] * tv0 + aU[2]), lv0 = fw * (aV[0] * tu0 + aV[1] * tv0 + aV[2]);
+                float t = ps[0][3];
+                float u = lerpf(wx * ps[8][2], lu0 * k, fw), v = lerpf(wz * ps[8][2], lv0 * k, fw);
+                float dr = 1 - 0.65f * fw, m2 = 1.73f + 0.27f * fw, m3 = 4.1f - 0.1f * fw;
+                V4 n1 = TexPointWrap(wave, u - ps[9][0] * dr, v - ps[9][1] * dr);
+                V4 n2 = TexPointWrap(wave, u * m2 - ps[9][2] * dr + .37f, v * m2 - ps[9][3] * dr + .37f);
+                V4 n3 = TexPointWrap(wave, u * m3 - ps[11][0] * dr + .71f, v * m3 - ps[11][1] * dr + .71f);
+                float dnx = (n1.x + n2.x - 1) * ps[8][3] + (n3.x * 2 - 1) * ps[8][3] * .35f * ps[10][1];
+                float dnz = (n1.y + n2.y - 1) * ps[8][3] + (n3.y * 2 - 1) * ps[8][3] * .35f * ps[10][1];
+                const IMG& ft = (c.layer == 2) ? flowB : flowA;
+                V4 ta = TexPointWrap(ft, lu0, lv0), tau = TexPointWrap(ft, lu0 + 0.015625f, lv0), tav = TexPointWrap(ft, lu0, lv0 + 0.015625f);
+                float gx = (luma(ta) - luma(tau)) * fw * ps[11][2], gz = (luma(ta) - luma(tav)) * fw * ps[11][2];
+                float tx = dnx * fw + gx, tz = dnz * fw + gz;
+                float dx = dnx * (1 - fw) + (Tu[0] * tx + Tv[0] * tz) * fw;
+                float dz = dnz * (1 - fw) + (Tu[1] * tx + Tv[1] * tz) * fw;
                 float tc[3] = { ps[0][0] - wx, ps[0][1] - wy, ps[0][2] - wz }, dist = std::sqrt(tc[0] * tc[0] + tc[1] * tc[1] + tc[2] * tc[2]);
                 float V[3] = { tc[0] / dist, tc[1] / dist, tc[2] / dist };
                 float att = 1.0f / (1.0f + dist * 0.025f);
-                float dx = ((n1.x + n2.x - 1) * ps[8][3] + (n3.x * 2 - 1) * ps[8][3] * .35f * ps[10][1]) * att;
-                float dz = ((n1.y + n2.y - 1) * ps[8][3] + (n3.y * 2 - 1) * ps[8][3] * .35f * ps[10][1]) * att;
+                dx *= att; dz *= att;
                 float nl = std::sqrt(dx * dx + 1 + dz * dz), N[3] = { dx / nl, 1 / nl, dz / nl };
                 float ndv = clamp01(N[0] * V[0] + N[1] * V[1] + N[2] * V[2]), fres = std::pow(1 - ndv, 4.0f), fresT = smooth(0.06f, 0.45f, fres);
                 float vn = V[0] * N[0] + V[1] * N[1] + V[2] * N[2], R[3] = { 2 * vn * N[0] - V[0], 2 * vn * N[1] - V[1], 2 * vn * N[2] - V[2] };
-                float sky[3]; for (int k = 0; k < 3; ++k) sky[k] = lerpf(ps[4][k], ps[5][k], clamp01(R[1] * 1.6f));
+                float sky[3]; for (int q = 0; q < 3; ++q) sky[q] = lerpf(ps[4][q], ps[5][q], clamp01(R[1] * 1.6f));
                 float sp = std::pow(clamp01(R[0] * ps[1][0] + R[1] * ps[1][1] + R[2] * ps[1][2]), ps[1][3]);
                 float spT = smooth(0.42f, 0.52f, sp) * .85f + sp * .15f;
                 float tint[3], m[3];
-                for (int k = 0; k < 3; ++k) tint[k] = lerpf(ps[2][k], ps[3][k], d);
+                for (int q = 0; q < 3; ++q) tint[q] = lerpf(ps[2][q], ps[3][q], d);
                 float tl = std::max(tint[0] * LW[0] + tint[1] * LW[1] + tint[2] * LW[2], 0.05f);
                 float sl = std::max(sky[0] * LW[0] + sky[1] * LW[1] + sky[2] * LW[2], 0.05f);
                 float shade = 1 + ((N[0] * ps[1][0] + N[1] * ps[1][1] + N[2] * ps[1][2]) - ps[1][1]) * 1.5f;
@@ -319,23 +354,25 @@ int main()
                 float foam = clamp01(std::max(foamLines * .8f, foamEdge)) * ps[6][3];
                 float amt = clamp01(lerpf(ps[2][3], ps[3][3], d) * 2.4f) * ps[10][0];
                 float f = clamp01((ps[8][1] - dist) / std::max(ps[8][1] - ps[8][0], 0.001f));
-                for (int k = 0; k < 3; ++k) {
-                    m[k] = lerpf(1, tint[k] / tl, 0.12f + 0.10f * d);
-                    m[k] *= shade;
-                    m[k] *= lerpf(1, sky[k] / sl * 1.25f, fresT * ps[4][3] * 0.6f);
-                    m[k] += ps[6][k] * spT * ps[5][3] * 0.9f;
-                    m[k] = lerpf(m[k], 1.8f, foam * 0.8f);
-                    m[k] = lerpf(1, m[k], amt);
-                    float fogN = lerpf(1, 0.85f + ps[7][k] * 0.3f, ps[7][3]);
-                    m[k] = lerpf(fogN, m[k], lerpf(1, f, ps[7][3]));
+                for (int q = 0; q < 3; ++q) {
+                    m[q] = lerpf(1, tint[q] / tl, 0.12f + 0.10f * d);
+                    m[q] *= shade;
+                    m[q] *= lerpf(1, sky[q] / sl * 1.25f, fresT * ps[4][3] * 0.6f);
+                    m[q] += ps[6][q] * spT * ps[5][3] * 0.9f;
+                    m[q] = lerpf(m[q], 1.8f, foam * 0.8f);
+                    m[q] = lerpf(1, m[q], amt);
+                    float fogN = lerpf(1, 0.85f + ps[7][q] * 0.3f, ps[7][3]);
+                    m[q] = lerpf(fogN, m[q], lerpf(1, f, ps[7][3]));
                 }
-                want[py * WW + px] = { clamp01(m[0] * .5f), clamp01(m[1] * .5f), clamp01(m[2] * .5f), 1 };
+                float tex3[3] = { ta.x * fw, ta.y * fw, ta.z * fw };
+                want[py * WW + px] = { lerpf(clamp01(m[0] * .5f), tex3[0], ps[10][2]), lerpf(clamp01(m[1] * .5f), tex3[1], ps[10][2]),
+                                       lerpf(clamp01(m[2] * .5f), tex3[2], ps[10][2]), 1 };
             }
             // point sampling can land on the neighbouring texel when a coordinate sits on a texel edge: allow a few
             Compare(c.n, got, want, 4, 4.5f / 255, 0.03);
             rt->Release();
         }
-        wdecl->Release(); tWave->Release();
+        wdecl->Release(); tWave->Release(); tFlowA->Release(); tFlowB->Release();
     }
 
     std::printf(g_fail ? "\nSHADER TESTS: %d FAILED\n" : "\nSHADER TESTS: ALL PASSED\n", g_fail);

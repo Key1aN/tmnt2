@@ -44,6 +44,45 @@ namespace
     };
 
 
+    /* v1.1.4: output vertices are split where the texture coordinates or the flow layer
+     * differ (texture seams), so each corner keeps the stage's own mapping. */
+    struct WELDERUV
+    {
+        std::unordered_multimap<KEY, int> m_map;
+        std::vector<float>                m_aPos;   /* xyz */
+        std::vector<float>                m_aUV;    /* uv  */
+        std::vector<float>                m_aLayer;
+
+        int Add(float x, float y, float z, float u, float v, float layer)
+        {
+            KEY key = PositionKey(x, y, z);
+            std::pair<std::unordered_multimap<KEY, int>::const_iterator, std::unordered_multimap<KEY, int>::const_iterator> r = m_map.equal_range(key);
+            for (std::unordered_multimap<KEY, int>::const_iterator it = r.first; it != r.second; ++it)
+            {
+                int i = it->second;
+                if ((i < Count()) && (std::fabs(m_aUV[i * 2] - u) < 1e-4f) && (std::fabs(m_aUV[i * 2 + 1] - v) < 1e-4f) && (m_aLayer[i] == layer))
+                    return i;
+            };
+
+            int index = Count();
+            m_aPos.push_back(x); m_aPos.push_back(y); m_aPos.push_back(z);
+            m_aUV.push_back(u); m_aUV.push_back(v);
+            m_aLayer.push_back(layer);
+            m_map.insert(std::make_pair(key, index));
+            return index;
+        };
+
+        void Truncate(int n)
+        {
+            m_aPos.resize(static_cast<size_t>(n) * 3);
+            m_aUV.resize(static_cast<size_t>(n) * 2);
+            m_aLayer.resize(static_cast<size_t>(n));
+        };
+
+        int Count(void) const { return static_cast<int>(m_aPos.size() / 3); };
+    };
+
+
     float Length(const float* a, const float* b)
     {
         float dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
@@ -87,13 +126,25 @@ namespace WaterSurfaceMesh
     void Begin(INPUT& rIn)
     {
         rIn.m_afTri.clear();
+        rIn.m_afUV.clear();
+        rIn.m_afLayer.clear();
+    };
+
+
+    void AddTriangleUV(INPUT& rIn, const float* pPos9, const float* pUV6, float fLayer)
+    {
+        for (int i = 0; i < 9; ++i)
+            rIn.m_afTri.push_back(pPos9[i]);
+        for (int i = 0; i < 6; ++i)
+            rIn.m_afUV.push_back(pUV6 ? pUV6[i] : 0.0f);
+        rIn.m_afLayer.push_back(pUV6 ? fLayer : 0.0f);
     };
 
 
     void AddTriangle(INPUT& rIn, float ax, float ay, float az, float bx, float by, float bz, float cx, float cy, float cz)
     {
-        const float v[9] = { ax, ay, az, bx, by, bz, cx, cy, cz };
-        rIn.m_afTri.insert(rIn.m_afTri.end(), v, v + 9);
+        const float p9[9] = { ax, ay, az, bx, by, bz, cx, cy, cz };
+        AddTriangleUV(rIn, p9, nullptr, 0.0f);
     };
 
 
@@ -117,6 +168,7 @@ namespace WaterSurfaceMesh
         /* 1. weld the input */
         WELDER weld;
         std::vector<int> aTri;
+        std::vector<int> aTriSrc;   /* input triangle of each welded one (its uv / layer) */
         const int nIn = TriangleCount(rIn);
         for (int t = 0; t < nIn; ++t)
         {
@@ -129,6 +181,7 @@ namespace WaterSurfaceMesh
             aTri.push_back(i0);
             aTri.push_back(i1);
             aTri.push_back(i2);
+            aTriSrc.push_back(t);
         };
 
         const int nTri = static_cast<int>(aTri.size() / 3);
@@ -178,14 +231,24 @@ namespace WaterSurfaceMesh
         };
 
         /* 4. tessellate (uniform barycentric grid per triangle, welded so shared edges meet) */
-        WELDER outWeld;
+        WELDERUV outWeld;
         std::vector<int> aOutTri;
+        const bool bUV = (rIn.m_afUV.size() == static_cast<size_t>(nIn) * 6) && (rIn.m_afLayer.size() == static_cast<size_t>(nIn));
         for (int t = 0; t < nTri; ++t)
         {
             const float* a = &weld.m_aPos[aTri[t * 3 + 0] * 3];
             const float* b = &weld.m_aPos[aTri[t * 3 + 1] * 3];
             const float* c = &weld.m_aPos[aTri[t * 3 + 2] * 3];
             int n = Segments(a, b, c, fEdge);
+            const int src = aTriSrc[t];
+            float uvA[2] = { 0.0f, 0.0f }, uvB[2] = { 0.0f, 0.0f }, uvC[2] = { 0.0f, 0.0f }, layer = 0.0f;
+            if (bUV)
+            {
+                /* the welded corners keep the input order a, b, c */
+                const float* q = &rIn.m_afUV[static_cast<size_t>(src) * 6];
+                uvA[0] = q[0]; uvA[1] = q[1]; uvB[0] = q[2]; uvB[1] = q[3]; uvC[0] = q[4]; uvC[1] = q[5];
+                layer = rIn.m_afLayer[static_cast<size_t>(src)];
+            };
             if (n > rOut.m_nSubdivide)
                 rOut.m_nSubdivide = n;
 
@@ -202,7 +265,10 @@ namespace WaterSurfaceMesh
                     float w = 1.0f - u - v;
                     aRow[k++] = outWeld.Add(a[0] * w + b[0] * u + c[0] * v,
                                             a[1] * w + b[1] * u + c[1] * v,
-                                            a[2] * w + b[2] * u + c[2] * v);
+                                            a[2] * w + b[2] * u + c[2] * v,
+                                            uvA[0] * w + uvB[0] * u + uvC[0] * v,
+                                            uvA[1] * w + uvB[1] * u + uvC[1] * v,
+                                            layer);
                 };
             };
 
@@ -229,7 +295,7 @@ namespace WaterSurfaceMesh
             {
                 /* over budget even after coarsening: drop this triangle and stop */
                 aOutTri.resize(startTri);
-                outWeld.m_aPos.resize(static_cast<size_t>(startCount) * 3);
+                outWeld.Truncate(startCount);
                 rOut.m_bCapped = true;
                 break;
             };
@@ -325,6 +391,9 @@ namespace WaterSurfaceMesh
             rOut.m_aVertex[v].m_x = outWeld.m_aPos[v * 3 + 0];
             rOut.m_aVertex[v].m_y = outWeld.m_aPos[v * 3 + 1];
             rOut.m_aVertex[v].m_z = outWeld.m_aPos[v * 3 + 2];
+            rOut.m_aVertex[v].m_fU = outWeld.m_aUV[v * 2 + 0];
+            rOut.m_aVertex[v].m_fV = outWeld.m_aUV[v * 2 + 1];
+            rOut.m_aVertex[v].m_fLayer = outWeld.m_aLayer[v];
         };
 
         rOut.m_aIndex.resize(aOutTri.size());

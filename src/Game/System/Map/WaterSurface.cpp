@@ -58,6 +58,9 @@ namespace
         bool        m_bStrong;          /* named like water or UV-animated over collision water */
         float       m_fYOffset;         /* lift applied to this layer's overlay triangles */
         const char* m_pszModel;
+        double      m_dUVDensity;       /* v1.1.4: area-weighted |det d(u,v)/d(x,z)| (texture tiles per square unit) */
+        double      m_dUVDensityW;
+        int32       m_iFlowLayer;       /* v1.1.4: 0 = none, n = overlay flow source n-1 */
     };
 
 
@@ -65,6 +68,8 @@ namespace
     {
         int32       m_matIndex;
         RwV3d       m_v[3];
+        RwTexCoords m_uv[3];
+        bool        m_bUV;
     };
 
 
@@ -293,7 +298,8 @@ namespace
      *  render materials
      *-------------------------------------------------------------------*/
 
-    void ScoreTriangle(BUILDCONTEXT& ctx, int32 matIndex, const RwV3d& a, const RwV3d& b, const RwV3d& c)
+    void ScoreTriangle(BUILDCONTEXT& ctx, int32 matIndex, const RwV3d& a, const RwV3d& b, const RwV3d& c,
+                       const RwTexCoords* pUVa = nullptr, const RwTexCoords* pUVb = nullptr, const RwTexCoords* pUVc = nullptr)
     {
         if ((matIndex < 0) || (matIndex >= static_cast<int32>(ctx.m_aMat.size())))
             return;
@@ -332,10 +338,25 @@ namespace
         ++m.m_nHorzTri;
 
         m.m_fOverlapArea += area * WetFraction(ctx, a, b, c);
+
+        /* texture density of the flat part: how many texture tiles per square unit */
+        if (pUVa && pUVb && pUVc)
+        {
+            double ex1 = b.x - a.x, ez1 = b.z - a.z, ex2 = c.x - a.x, ez2 = c.z - a.z;
+            double det = ex1 * ez2 - ex2 * ez1;
+            if (std::fabs(det) > 1e-6)
+            {
+                double du1 = pUVb->u - pUVa->u, dv1 = pUVb->v - pUVa->v;
+                double du2 = pUVc->u - pUVa->u, dv2 = pUVc->v - pUVa->v;
+                m.m_dUVDensity += std::fabs((du1 * dv2 - du2 * dv1) / det) * area;
+                m.m_dUVDensityW += area;
+            };
+        };
     };
 
 
-    void CollectTriangle(BUILDCONTEXT& ctx, int32 matIndex, const RwV3d& a, const RwV3d& b, const RwV3d& c)
+    void CollectTriangle(BUILDCONTEXT& ctx, int32 matIndex, const RwV3d& a, const RwV3d& b, const RwV3d& c,
+                         const RwTexCoords* pUVa = nullptr, const RwTexCoords* pUVb = nullptr, const RwTexCoords* pUVc = nullptr)
     {
         if ((matIndex < 0) || (matIndex >= static_cast<int32>(ctx.m_aMat.size())) || !ctx.m_aMat[matIndex].m_bWater)
             return;
@@ -349,7 +370,12 @@ namespace
             return;
 
         float dy = ctx.m_aMat[matIndex].m_fYOffset;
-        WaterSurfaceMesh::AddTriangle(ctx.m_mesh, a.x, a.y + dy, a.z, b.x, b.y + dy, b.z, c.x, c.y + dy, c.z);
+        const float p9[9] = { a.x, a.y + dy, a.z, b.x, b.y + dy, b.z, c.x, c.y + dy, c.z };
+        const bool bUV = (pUVa && pUVb && pUVc);
+        const float uv6[6] = { bUV ? pUVa->u : 0.0f, bUV ? pUVa->v : 0.0f, bUV ? pUVb->u : 0.0f, bUV ? pUVb->v : 0.0f,
+                               bUV ? pUVc->u : 0.0f, bUV ? pUVc->v : 0.0f };
+        WaterSurfaceMesh::AddTriangleUV(ctx.m_mesh, p9, bUV ? uv6 : nullptr,
+                                        bUV ? static_cast<float>(ctx.m_aMat[matIndex].m_iFlowLayer) : 0.0f);
     };
 
 
@@ -367,8 +393,10 @@ namespace
         for (int32 i = 0; i < pSector->numTriangles; ++i)
         {
             const RpTriangle& tri = pSector->triangles[i];
+            const RwTexCoords* pUV = pSector->texCoords[0];
             ScoreTriangle(ctx, pSector->matListWindowBase + tri.matIndex,
-                          pSector->vertices[tri.vertIndex[0]], pSector->vertices[tri.vertIndex[1]], pSector->vertices[tri.vertIndex[2]]);
+                          pSector->vertices[tri.vertIndex[0]], pSector->vertices[tri.vertIndex[1]], pSector->vertices[tri.vertIndex[2]],
+                          pUV ? &pUV[tri.vertIndex[0]] : nullptr, pUV ? &pUV[tri.vertIndex[1]] : nullptr, pUV ? &pUV[tri.vertIndex[2]] : nullptr);
         };
 
         return pSector;
@@ -384,8 +412,10 @@ namespace
         for (int32 i = 0; i < pSector->numTriangles; ++i)
         {
             const RpTriangle& tri = pSector->triangles[i];
+            const RwTexCoords* pUV = pSector->texCoords[0];
             CollectTriangle(ctx, pSector->matListWindowBase + tri.matIndex,
-                            pSector->vertices[tri.vertIndex[0]], pSector->vertices[tri.vertIndex[1]], pSector->vertices[tri.vertIndex[2]]);
+                            pSector->vertices[tri.vertIndex[0]], pSector->vertices[tri.vertIndex[1]], pSector->vertices[tri.vertIndex[2]],
+                            pUV ? &pUV[tri.vertIndex[0]] : nullptr, pUV ? &pUV[tri.vertIndex[1]] : nullptr, pUV ? &pUV[tri.vertIndex[2]] : nullptr);
         };
 
         return pSector;
@@ -425,6 +455,7 @@ namespace
         const RpTriangle* pTri = RpGeometryGetTriangles(pGeometry);
         RpMorphTarget* pMorph = (RpGeometryGetNumMorphTargets(pGeometry) > 0) ? RpGeometryGetMorphTarget(pGeometry, 0) : nullptr;
         const RwV3d* pVert = (pMorph ? RpMorphTargetGetVertices(pMorph) : nullptr);
+        const RwTexCoords* pUV = RpGeometryGetVertexTexCoords(pGeometry, rwTEXTURECOORDINATEINDEX0);
         if (!pTri || !pVert || (nTri <= 0))
         {
             ++pass.m_nNoGeometry;
@@ -474,8 +505,11 @@ namespace
 
             CLUMPTRI ct;
             ct.m_matIndex = aMap[tri.matIndex];
+            ct.m_bUV = (pUV != nullptr);
             for (int32 k = 0; k < 3; ++k)
             {
+                if (pUV)
+                    ct.m_uv[k] = pUV[tri.vertIndex[k]];
                 ct.m_v[k] = pVert[tri.vertIndex[k]];
                 if (pLTM)
                     RwV3dTransformPoint(&ct.m_v[k], &ct.m_v[k], pLTM);
@@ -610,6 +644,49 @@ namespace
 
 namespace WaterSurface
 {
+
+    /*---------------------------------------------------------------------
+     *  v1.1.4 flow: the overlay follows the stage's own animated water.
+     *  For the largest UV-animated water layers, the world x/z -> texture
+     *  u/v mapping is fitted here; each frame the graphics code reads the
+     *  material's live UV transform and turns its motion into a world-space
+     *  flow for the waves, and samples the same texture for the glints.
+     *-------------------------------------------------------------------*/
+
+    int32 ChooseFlowSources(BUILDCONTEXT& ctx, CEnhancedGraphics::WATERFLOWSOURCE* pSrc)
+    {
+        int32 nSrc = 0;
+        for (int32 pick = 0; pick < CEnhancedGraphics::WATERFLOW_MAX; ++pick)
+        {
+            int32 best = -1;
+            for (int32 i = 0; i < static_cast<int32>(ctx.m_aMat.size()); ++i)
+            {
+                const MATSTAT& m = ctx.m_aMat[i];
+                if ((m.m_iFlowLayer != 0) || !m.m_bWater || !m.m_bUVAnim || !m.m_pMaterial || (m.m_dUVDensityW <= 0.0) ||
+                    !RpMaterialGetTexture(m.m_pMaterial))
+                    continue;
+                if ((best < 0) || (m.m_fHorizontalArea > ctx.m_aMat[best].m_fHorizontalArea))
+                    best = i;
+            };
+            if (best < 0)
+                break;
+
+            MATSTAT& m = ctx.m_aMat[best];
+            m.m_iFlowLayer = nSrc + 1;
+            double density = m.m_dUVDensity / m.m_dUVDensityW;
+            CEnhancedGraphics::WATERFLOWSOURCE& src = pSrc[nSrc++];
+            src.m_pMaterial = m.m_pMaterial;
+            src.m_fUnitsPerTile = (density > 1e-9) ? static_cast<float>(1.0 / std::sqrt(density)) : 0.0f;
+            CEnhancedGraphics::Log("WATER  flow source %d: material %d %s model=%s  %.2f units per texture tile",
+                                   nSrc - 1, best, MaterialName(m.m_pMaterial), (m.m_pszModel ? m.m_pszModel : "world"), src.m_fUnitsPerTile);
+        };
+
+        if (nSrc == 0)
+            CEnhancedGraphics::Log("WATER  flow: no UV-animated water layer, the waves drift slowly");
+        return nSrc;
+    };
+
+
     void Build(RpWorld* pWorld, RpWorld* pWorldCollision, const char* pszStageName)
     {
         CEnhancedGraphics::WaterClear();
@@ -660,7 +737,8 @@ namespace WaterSurface
         for (size_t i = 0; i < ctx.m_aClumpTri.size(); ++i)
         {
             const CLUMPTRI& t = ctx.m_aClumpTri[i];
-            ScoreTriangle(ctx, t.m_matIndex, t.m_v[0], t.m_v[1], t.m_v[2]);
+            ScoreTriangle(ctx, t.m_matIndex, t.m_v[0], t.m_v[1], t.m_v[2],
+                          t.m_bUV ? &t.m_uv[0] : nullptr, t.m_bUV ? &t.m_uv[1] : nullptr, t.m_bUV ? &t.m_uv[2] : nullptr);
         };
 
         CEnhancedGraphics::Log("WATER stage=%s render_materials=%d native=%d sectors_without_geometry=%d collision_water_tris=%d",
@@ -824,6 +902,10 @@ namespace WaterSurface
 
         CEnhancedGraphics::SetWaterMaterialCount(nWaterMaterial);
 
+        /* 2d. v1.1.4: the overlay follows the largest UV-animated water layers */
+        CEnhancedGraphics::WATERFLOWSOURCE aFlow[CEnhancedGraphics::WATERFLOW_MAX];
+        int32 nFlow = ChooseFlowSources(ctx, aFlow);
+
         /* 3. geometry from the chosen render triangles */
         WaterSurfaceMesh::Begin(ctx.m_mesh);
         if (nWaterMaterial > 0)
@@ -832,7 +914,8 @@ namespace WaterSurface
             for (size_t i = 0; i < ctx.m_aClumpTri.size(); ++i)
             {
                 const CLUMPTRI& t = ctx.m_aClumpTri[i];
-                CollectTriangle(ctx, t.m_matIndex, t.m_v[0], t.m_v[1], t.m_v[2]);
+                CollectTriangle(ctx, t.m_matIndex, t.m_v[0], t.m_v[1], t.m_v[2],
+                                t.m_bUV ? &t.m_uv[0] : nullptr, t.m_bUV ? &t.m_uv[1] : nullptr, t.m_bUV ? &t.m_uv[2] : nullptr);
             };
         };
 
@@ -883,12 +966,16 @@ namespace WaterSurface
             w.m_x = v.m_x; w.m_y = v.m_y; w.m_z = v.m_z;
             w.m_fShore = v.m_fShore;
             w.m_fDeep = v.m_fDeep;
-            w.m_fPad0 = w.m_fPad1 = 0.0f;
+            w.m_fU = v.m_fU;
+            w.m_fV = v.m_fV;
+            w.m_fLayer = v.m_fLayer;
         };
 
         CEnhancedGraphics::WaterSetMesh(&aVertex[0], static_cast<int32>(aVertex.size()),
                                         &out.m_aIndex[0], static_cast<int32>(out.m_aIndex.size()),
                                         base);
+
+        CEnhancedGraphics::WaterSetFlowSources(aFlow, nFlow);
     };
 
 

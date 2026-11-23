@@ -147,6 +147,33 @@ static void TestMesh(void)
     WaterSurfaceMesh::Finish(in, out);
     CHECK(out.m_aVertex.empty() && out.m_aIndex.empty(), "degenerate triangle produced geometry");
     std::printf("mesh degenerate ok\n");
+
+    // v1.1.4: texture seam - two quads of a ring segment meet with u = 0 on one side, u = 1 on the other
+    WaterSurfaceMesh::Begin(in);
+    {
+        const float pA[9] = { 0,0,0, 4,0,0, 4,0,4 }, uA[6] = { 0,0, 1,0, 1,1 };
+        const float pB[9] = { 0,0,0, 4,0,4, 0,0,4 }, uB[6] = { 0,0, 1,1, 0,1 };
+        const float pC[9] = { 4,0,0, 8,0,0, 8,0,4 }, uC[6] = { 0,0, 1,0, 1,1 };   // starts again at u = 0
+        const float pD[9] = { 4,0,0, 8,0,4, 4,0,4 }, uD[6] = { 0,0, 1,1, 0,1 };
+        WaterSurfaceMesh::AddTriangleUV(in, pA, uA, 1); WaterSurfaceMesh::AddTriangleUV(in, pB, uB, 1);
+        WaterSurfaceMesh::AddTriangleUV(in, pC, uC, 1); WaterSurfaceMesh::AddTriangleUV(in, pD, uD, 1);
+    }
+    WaterSurfaceMesh::Finish(in, out, 1.5f, 1.2f, 6.0f, 60000);
+    {
+        int seamU0 = 0, seamU1 = 0; bool uvOk = true, layerOk = true;
+        for (size_t i = 0; i < out.m_aVertex.size(); ++i) {
+            const WaterSurfaceMesh::VERTEX& v = out.m_aVertex[i];
+            layerOk = layerOk && (v.m_fLayer == 1.0f);
+            if (std::fabs(v.m_x - 4.0f) < 1e-4f) { if (v.m_fU < 0.5f) ++seamU0; else ++seamU1; continue; }
+            float wantU = (v.m_x < 4.0f) ? v.m_x / 4.0f : (v.m_x - 4.0f) / 4.0f;
+            uvOk = uvOk && (std::fabs(v.m_fU - wantU) < 1e-3f) && (std::fabs(v.m_fV - v.m_z / 4.0f) < 1e-3f);
+        }
+        CHECK(uvOk, "interpolated texture coordinates are wrong");
+        CHECK(layerOk, "flow layer lost");
+        CHECK((seamU0 > 0) && (seamU0 == seamU1), "seam vertices not split (u=0: %d, u=1: %d)", seamU0, seamU1);
+        CHECK(out.m_nBoundaryEdge == 6, "seam was treated as shoreline (%d boundary edges)", out.m_nBoundaryEdge);
+        std::printf("mesh texture seam ok: %zu vertices, %d split on the seam\n", out.m_aVertex.size(), seamU0);
+    }
 }
 
 int main()

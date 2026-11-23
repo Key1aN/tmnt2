@@ -81,8 +81,16 @@ public:
         float m_x, m_y, m_z;
         float m_fShore;     /* 1 at the edge of the water mesh, 0 away from it */
         float m_fDeep;      /* 0 near the edge .. 1 far from it                */
-        float m_fPad0;
-        float m_fPad1;
+        float m_fU, m_fV;   /* v1.1.4: the stage material's texture coordinates  */
+        float m_fLayer;     /* v1.1.4: 0 = no flow, n = flow source n-1          */
+    };
+
+    /* v1.1.4: a UV-animated water layer whose motion the overlay follows */
+    enum { WATERFLOW_MAX = 2 };
+    struct WATERFLOWSOURCE
+    {
+        struct RpMaterial*  m_pMaterial;
+        float               m_fUnitsPerTile;    /* world units covered by one texture tile (wave scale) */
     };
 
     typedef void (*APPLYCALLBACK)(void);
@@ -121,6 +129,7 @@ public:
                              const uint16* pIndex, int32 nIndex,
                              const RwRGBA& rBaseColor);
     static void WaterClear(void);
+    static void WaterSetFlowSources(const WATERFLOWSOURCE* pSource, int32 nSource);  /* after WaterSetMesh */
     static void WaterAdvanceTime(float dt);
     static void WaterDraw(void);
 

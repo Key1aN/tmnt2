@@ -23,9 +23,14 @@ CHUNK = 1024 * 1024
 
 PACKAGE_ID = "Enhanced_Graphics"
 FEATURE = "enhanced-graphics"
-VERSION = "1.1.2"
-DISPLAY_NAME = "Enhanced Graphics v1.1.2 (cel lighting, contact shadows, stylized water)"
+VERSION = "1.1.4"
+DISPLAY_NAME = "Enhanced Graphics v1.1.4 (cel lighting, contact shadows, flowing stylized water)"
 DESCRIPTION = (
+    "v1.1.4: the water's waves and highlights now flow with the stage's own animated water texture (they "
+    "ride its live UV animation - around the Battle Nexus ring, along the sewer streams) and the stage "
+    "texture's own ripples bend the light, so glints travel with the water instead of standing still. "
+    "Core also contains Cool Lighting v1.0.0 (off unless its package is enabled); use with Cool Lighting "
+    "v1.0.0 so both run on this newer core. "
     "v1.1.2: water now enhances the stage's own water texture and lighting (dark areas stay dark), calm "
     "slow waves, foam 0.1; shadows on water stay centred; Export stage water textures button. "
     "REMASTER tab in Debug Tools (F4) to switch and tune every setting live and save it. "
@@ -41,9 +46,9 @@ DESCRIPTION = (
     "enabled). EXE-only: does not modify TMNT.DAT, LPAC resources or save data."
 )
 CORE_ID = "TMNT2_Composable_Core_v1_US"
-CORE_PRIORITY = 160
+CORE_PRIORITY = 164
 CAPABILITIES = ["intro-skip", "msaa", "brutal-difficulties", "widescreen", "ultimate-slashuur",
-                "debug-tools-f4", "karai-boss-variant", "combo-assist", FEATURE]
+                "debug-tools-f4", "karai-boss-variant", "combo-assist", FEATURE, "cool-lighting"]
 
 
 def make_delta(target, src_size, src_sha):

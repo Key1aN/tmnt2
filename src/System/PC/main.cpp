@@ -36,7 +36,7 @@ _tWinMain(
 )
 {
     CPCCrashReporter::Install();
-    CPCCrashReporter::Breadcrumb("BUILD TMNT2_Core_Cool_Lighting_v1_0_0_TC_v1_0_2_EG_v1_1_3_US");
+    CPCCrashReporter::Breadcrumb("BUILD TMNT2_Core_EG_v1_1_4_Cool_Lighting_v1_0_0_TC_v1_0_2_US");
     CPCModFeatures::Initialize();
     CEnhancedGraphics::Initialize();
 

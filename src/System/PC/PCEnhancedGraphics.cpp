@@ -12,8 +12,11 @@
 #endif
 #include <dinput.h>
 
+#include "rpmatfx.h"
+
 #include <cmath>
 #include <cstdarg>
+#include <cstdlib>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -757,6 +760,18 @@ namespace
         float                           m_afWaterBase[3];
         float                           m_fWaterTime;
 
+        /* v1.1.4 flow-following water */
+        struct WATERFLOW
+        {
+            CEnhancedGraphics::WATERFLOWSOURCE m_src;
+            float   m_afAnim[6];        /* the material's UV animation now: u' = [0]u + [1]v + [2], v' = [3]u + [4]v + [5] */
+            float   m_afFirst[6];       /* as it was when the stage loaded (log only) */
+        };
+        WATERFLOW                       m_aFlow[CEnhancedGraphics::WATERFLOW_MAX];
+        int32                           m_nFlow;
+        float                           m_afWaveOfs[6];     /* slow drift of the wave layers in wave uv: L1 xy, L2 xy, detail xy */
+        float                           m_fFlowLogTime;
+
         /* D3DPOOL_DEFAULT: released on device loss, recreated on demand */
         IDirect3DTexture9*              m_pSceneTex;
         IDirect3DTexture9*              m_pBloomTexA;
@@ -1033,6 +1048,7 @@ namespace
         {
             { 0, 0,  D3DDECLTYPE_FLOAT3, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_POSITION, 0 },
             { 0, 12, D3DDECLTYPE_FLOAT4, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 0 },
+            { 0, 28, D3DDECLTYPE_FLOAT1, D3DDECLMETHOD_DEFAULT, D3DDECLUSAGE_TEXCOORD, 1 },
             D3DDECL_END()
         };
 
@@ -1632,7 +1648,7 @@ namespace
         return;
     };
 
-    Log("TMNT2 Enhanced Graphics v1.1.2 (feature enhanced-graphics)");
+    Log("TMNT2 Enhanced Graphics v1.1.4 (feature enhanced-graphics)");
     LoadIni();
     ComputeShadowTint();
     UpdateEffective("startup");
@@ -1993,6 +2009,86 @@ namespace
     SafeRelease(s_d3d.m_pWaterIB);
     s_d3d.m_nWaterVertex = 0;
     s_d3d.m_nWaterIndex = 0;
+    s_d3d.m_nFlow = 0;
+    for (int32 i = 0; i < 6; ++i)
+        s_d3d.m_afWaveOfs[i] = 0.0f;
+#endif /* defined(TMNT2_RWDRV_D3D9) */
+};
+
+
+#if defined(TMNT2_RWDRV_D3D9)
+/* The material's UV animation as the D3D9 driver applies it: the matfx base UV transform,
+ * uploaded as the texture matrix, u' = u * right.x + v * up.x + pos.x (v' likewise). */
+static void WaterFlowReadAnim(RpMaterial* pMaterial, float afAnim[6])
+{
+    afAnim[0] = 1.0f; afAnim[1] = 0.0f; afAnim[2] = 0.0f;
+    afAnim[3] = 0.0f; afAnim[4] = 1.0f; afAnim[5] = 0.0f;
+    if (!pMaterial)
+        return;
+
+    RpMatFXMaterialFlags fx = RpMatFXMaterialGetEffects(pMaterial);
+    if ((fx != rpMATFXEFFECTUVTRANSFORM) && (fx != rpMATFXEFFECTDUALUVTRANSFORM))
+        return;
+
+    RwMatrix* pBase = nullptr;
+    RwMatrix* pDual = nullptr;
+    RpMatFXMaterialGetUVTransformMatrices(pMaterial, &pBase, &pDual);
+    if (!pBase)
+        return;
+
+    afAnim[0] = pBase->right.x; afAnim[1] = pBase->up.x; afAnim[2] = pBase->pos.x - std::floor(pBase->pos.x);
+    afAnim[3] = pBase->right.y; afAnim[4] = pBase->up.y; afAnim[5] = pBase->pos.y - std::floor(pBase->pos.y);
+    /* whole-tile steps do not change a wrapping texture (nor the integer-tiled waves) */
+};
+
+
+static void WaterFlowUpdate(float dt)
+{
+    static const float s_afDrift[4] = { 0.010f, 0.0065f, -0.008f, 0.0105f };  /* v1.1.2 drift, wave uv per second */
+
+    for (int32 i = 0; i < s_d3d.m_nFlow; ++i)
+        WaterFlowReadAnim(s_d3d.m_aFlow[i].m_src.m_pMaterial, s_d3d.m_aFlow[i].m_afAnim);
+
+    float* o = s_d3d.m_afWaveOfs;
+    o[0] += s_afDrift[0] * dt;
+    o[1] += s_afDrift[1] * dt;
+    o[2] += s_afDrift[2] * dt;
+    o[3] += s_afDrift[3] * dt;
+    o[4] -= s_afDrift[0] * 1.6f * dt;
+    o[5] -= s_afDrift[1] * 1.6f * dt;
+    for (int32 i = 0; i < 6; ++i)
+        o[i] -= std::floor(o[i]);           /* the wave texture tiles every 1.0 */
+
+    s_d3d.m_fFlowLogTime += dt;
+    if ((s_d3d.m_nFlow > 0) && (s_d3d.m_fFlowLogTime >= 5.0f))
+    {
+        s_d3d.m_fFlowLogTime = 0.0f;
+        for (int32 i = 0; i < s_d3d.m_nFlow; ++i)
+        {
+            const float* a = s_d3d.m_aFlow[i].m_afAnim;
+            CEnhancedGraphics::Log("WATER flow %d: uv animation now [%.3f %.3f %.4f | %.3f %.3f %.4f]", i, a[0], a[1], a[2], a[3], a[4], a[5]);
+        };
+    };
+};
+#endif /* defined(TMNT2_RWDRV_D3D9) */
+
+
+/*static*/ void CEnhancedGraphics::WaterSetFlowSources(const WATERFLOWSOURCE* pSource, int32 nSource)
+{
+#if defined(TMNT2_RWDRV_D3D9)
+    s_d3d.m_nFlow = 0;
+    for (int32 i = 0; (i < nSource) && (i < WATERFLOW_MAX); ++i)
+    {
+        auto& f = s_d3d.m_aFlow[s_d3d.m_nFlow++];
+        std::memset(&f, 0, sizeof(f));
+        f.m_src = pSource[i];
+        WaterFlowReadAnim(f.m_src.m_pMaterial, f.m_afAnim);
+        std::memcpy(f.m_afFirst, f.m_afAnim, sizeof(f.m_afFirst));
+        RpMatFXMaterialFlags fx = (f.m_src.m_pMaterial ? RpMatFXMaterialGetEffects(f.m_src.m_pMaterial) : rpMATFXEFFECTNULL);
+        Log("WATER flow %d ready: matfx effect=%d uv animation [%.3f %.3f %.4f | %.3f %.3f %.4f]", i, static_cast<int32>(fx),
+            f.m_afAnim[0], f.m_afAnim[1], f.m_afAnim[2], f.m_afAnim[3], f.m_afAnim[4], f.m_afAnim[5]);
+    };
+    s_d3d.m_fFlowLogTime = 0.0f;
 #endif /* defined(TMNT2_RWDRV_D3D9) */
 };
 
@@ -2002,6 +2098,7 @@ namespace
 #if defined(TMNT2_RWDRV_D3D9)
     if ((dt > 0.0f) && (dt < 1.0f))
     {
+        WaterFlowUpdate(dt);
         s_d3d.m_fWaterTime += dt;
         /* Every scroll speed and band rate is a multiple of 1/1000 per second, so wrapping at
          * 1000 s is seamless and keeps float precision for long sessions. */
@@ -2060,7 +2157,7 @@ namespace
         };
     };
 
-    float vsConst[5][4];
+    float vsConst[10][4];
     for (int32 c = 0; c < 4; ++c)
     {
         vsConst[c][0] = vp[0][c];
@@ -2070,6 +2167,21 @@ namespace
     };
     vsConst[4][0] = 0.02f;  /* lift above the original surface: avoids z-fighting */
     vsConst[4][1] = vsConst[4][2] = vsConst[4][3] = 0.0f;
+
+    /* v1.1.4: c5..c8 = each flow layer's live UV animation, c9.xy = its whole-number wave
+     * tiling per texture tile (keeps the waves seamless across the stage's texture seams) */
+    for (int32 i = 0; i < WATERFLOW_MAX; ++i)
+    {
+        float* pU = vsConst[5 + i * 2];
+        float* pV = vsConst[6 + i * 2];
+        static const float s_afIdentity[6] = { 1.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f };
+        const float* a = (i < s_d3d.m_nFlow) ? s_d3d.m_aFlow[i].m_afAnim : s_afIdentity;
+        pU[0] = a[0]; pU[1] = a[1]; pU[2] = a[2]; pU[3] = 0.0f;
+        pV[0] = a[3]; pV[1] = a[4]; pV[2] = a[5]; pV[3] = 0.0f;
+        float k = (i < s_d3d.m_nFlow) ? std::floor(s_d3d.m_aFlow[i].m_src.m_fUnitsPerTile * e.m_fWaterWaveScale + 0.5f) : 1.0f;
+        vsConst[9][i] = Clampf(k, 1.0f, 64.0f);
+    };
+    vsConst[9][2] = vsConst[9][3] = 0.0f;
 
     const RwV3d* pCamPos = &RwFrameGetLTM(RwCameraGetFrame(pCamera))->pos;
     const float* pBase = s_d3d.m_afWaterBase;
@@ -2095,7 +2207,7 @@ namespace
         skyHi[i] = Lerpf(skyLo[i], s_afSkyTop[i], 0.5f);
 
     const float warm = 0.06f;
-    float psConst[11][4] =
+    float psConst[12][4] =
     {
         { pCamPos->x, pCamPos->y, pCamPos->z, s_d3d.m_fWaterTime },
         { -s_state.m_vLightTravel.x, -s_state.m_vLightTravel.y, -s_state.m_vLightTravel.z, (e.m_bWaterDetail ? 96.0f : 64.0f) },
@@ -2106,9 +2218,28 @@ namespace
         { 1.0f, 1.0f - warm * 0.5f, 1.0f - warm, e.m_fWaterFoam },
         { fogR, fogG, fogB, (fogEnable ? 1.0f : 0.0f) },
         { fFogStart, fFogEnd, e.m_fWaterWaveScale, e.m_fWaterWaveStrength },
-        { 0.010f, 0.0065f, -0.008f, 0.0105f },     /* v1.1.2: slow drift, stage water is near still */
+        { s_d3d.m_afWaveOfs[0], s_d3d.m_afWaveOfs[1], s_d3d.m_afWaveOfs[2], s_d3d.m_afWaveOfs[3] },  /* v1.1.4: advected by the flow */
         { e.m_fWaterStrength, (e.m_bWaterDetail ? 1.0f : 0.0f), 0.0f, 0.0f },
+        { s_d3d.m_afWaveOfs[4], s_d3d.m_afWaveOfs[5], e.m_fWaterWaveStrength * 1.6f, 0.0f },
     };
+
+    /* v1.1.4: the stage's own flowing water textures */
+    static int32 s_nFlowDebug = -1;     /* TMNT2_WATERFLOW_DEBUG: 1 = flow texture in stripes, 2 = everywhere */
+    if (s_nFlowDebug < 0)
+    {
+        const char* pszDbg = std::getenv("TMNT2_WATERFLOW_DEBUG");
+        s_nFlowDebug = (pszDbg && ((pszDbg[0] == '1') || (pszDbg[0] == '2'))) ? (pszDbg[0] - '0') : 0;
+    };
+    RwTexture* apFlowTex[WATERFLOW_MAX] = { nullptr, nullptr };
+    for (int32 i = 0; i < s_d3d.m_nFlow; ++i)
+    {
+        apFlowTex[i] = RpMaterialGetTexture(s_d3d.m_aFlow[i].m_src.m_pMaterial);
+        if (apFlowTex[i] && !RwTextureGetRaster(apFlowTex[i]))
+            apFlowTex[i] = nullptr;
+    };
+    const bool bFlowDebug = (s_nFlowDebug > 0) && (apFlowTex[0] != nullptr);
+    psConst[10][2] = (bFlowDebug ? 1.0f : 0.0f);
+    psConst[10][3] = ((s_nFlowDebug == 1) ? 1.0f : 0.0f);  /* debug: in stripes, to line it up against the game's water */
 
     STATEGUARD guard;
     guard.SaveSamplers();
@@ -2118,8 +2249,8 @@ namespace
     guard.Set(D3DRS_ALPHABLENDENABLE, TRUE);
     /* v1.1.2: modulate 2x (dest * 2 * src). The shader's 0.5 leaves the game's own water as it
      * is; the overlay brightens or darkens it relative to the stage's lighting. */
-    guard.Set(D3DRS_SRCBLEND, D3DBLEND_DESTCOLOR);
-    guard.Set(D3DRS_DESTBLEND, D3DBLEND_SRCCOLOR);
+    guard.Set(D3DRS_SRCBLEND, bFlowDebug ? D3DBLEND_SRCALPHA : D3DBLEND_DESTCOLOR);
+    guard.Set(D3DRS_DESTBLEND, bFlowDebug ? D3DBLEND_INVSRCALPHA : D3DBLEND_SRCCOLOR);
     guard.Set(D3DRS_CULLMODE, D3DCULL_NONE);
     guard.Set(D3DRS_FOGENABLE, FALSE);
     guard.Set(D3DRS_ALPHATESTENABLE, FALSE);
@@ -2130,12 +2261,27 @@ namespace
     _rwD3D9SetVertexDeclaration(s_d3d.m_pWaterDecl);
     _rwD3D9SetVertexShader(s_d3d.m_pWaterVS);
     _rwD3D9SetPixelShader(s_d3d.m_pWaterPS);
-    _rwD3D9SetVertexShaderConstant(0, vsConst, 5);
-    _rwD3D9SetPixelShaderConstant(0, psConst, 11);
+    _rwD3D9SetVertexShaderConstant(0, vsConst, 10);
+    _rwD3D9SetPixelShaderConstant(0, psConst, 12);
 
     RwD3D9SetTexture(nullptr, 0);   /* sync RenderWare's texture cache before binding a raw texture */
     pDevice->SetTexture(0, s_d3d.m_pWaveTex);
     SetSampler(0, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+    for (RwUInt32 stage = 1; stage <= 2; ++stage)
+    {
+        RwTexture* pTex = apFlowTex[stage - 1];
+        if (pTex)
+        {
+            RwD3D9SetTexture(pTex, stage);
+            SetSampler(stage, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+        }
+        else
+        {
+            RwD3D9SetTexture(nullptr, stage);
+            pDevice->SetTexture(stage, s_d3d.m_pWaveTex);   /* unused (amount 0), but keep the sampler valid */
+            SetSampler(stage, D3DTADDRESS_WRAP, D3DTEXF_LINEAR, D3DTEXF_LINEAR);
+        };
+    };
 
     RwD3D9SetStreamSource(0, s_d3d.m_pWaterVB, 0, sizeof(WATERVERTEX));
     RwD3D9SetIndices(s_d3d.m_pWaterIB);
@@ -2144,6 +2290,10 @@ namespace
     RwD3D9SetStreamSource(0, nullptr, 0, 0);
     RwD3D9SetIndices(nullptr);
     pDevice->SetTexture(0, nullptr);
+    RwD3D9SetTexture(nullptr, 1);
+    RwD3D9SetTexture(nullptr, 2);
+    pDevice->SetTexture(1, nullptr);
+    pDevice->SetTexture(2, nullptr);
     _rwD3D9SetVertexShader(nullptr);
     _rwD3D9SetPixelShader(nullptr);
     guard.RestoreSamplers();
