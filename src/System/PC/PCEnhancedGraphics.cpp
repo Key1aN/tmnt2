@@ -1648,7 +1648,7 @@ namespace
         return;
     };
 
-    Log("TMNT2 Enhanced Graphics v1.1.4 (feature enhanced-graphics)");
+    Log("TMNT2 Enhanced Graphics v1.1.5 (feature enhanced-graphics)");
     LoadIni();
     ComputeShadowTint();
     UpdateEffective("startup");
@@ -2220,7 +2220,7 @@ static void WaterFlowUpdate(float dt)
         { fFogStart, fFogEnd, e.m_fWaterWaveScale, e.m_fWaterWaveStrength },
         { s_d3d.m_afWaveOfs[0], s_d3d.m_afWaveOfs[1], s_d3d.m_afWaveOfs[2], s_d3d.m_afWaveOfs[3] },  /* v1.1.4: advected by the flow */
         { e.m_fWaterStrength, (e.m_bWaterDetail ? 1.0f : 0.0f), 0.0f, 0.0f },
-        { s_d3d.m_afWaveOfs[4], s_d3d.m_afWaveOfs[5], e.m_fWaterWaveStrength * 1.6f, 0.0f },
+        { s_d3d.m_afWaveOfs[4], s_d3d.m_afWaveOfs[5], 0.0f, 0.0f },
     };
 
     /* v1.1.4: the stage's own flowing water textures */

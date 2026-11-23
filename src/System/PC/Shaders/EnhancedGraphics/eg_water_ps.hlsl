@@ -3,11 +3,11 @@
 // pixel unchanged, so the overlay enhances the stage's water texture and lighting instead of
 // painting over it: dark corners stay dark, murky water stays murky.
 // att.x = shore proximity (1 at the edge of the water mesh), att.y = depth proxy (0 shallow .. 1 deep)
-// v1.1.4: the waves and glints follow the stage's own flowing water. On a UV-animated water
-// layer the wave noise is laid out in that layer's live texture coordinates (the ones the game
-// samples this frame), so it moves exactly as the stage's water texture flows - straight,
-// around a ring, outward, whatever the stage animates - and the stage texture's own relief
-// bends the normals, so the glints travel with it too. Other water keeps a slow drift.
+// v1.1.4: the waves follow the stage's own flowing water. On a UV-animated water layer the wave
+// noise is laid out in that layer's live texture coordinates (the ones the game samples this
+// frame), so it moves exactly as the stage's water texture flows - straight, around a ring,
+// outward, whatever the stage animates. Other water keeps a slow drift.
+// v1.1.4b: glints and sky reflection are back to the v1.1.2 look (world waves, slow drift).
 sampler2D sWave : register(s0);   // rgb = tileable wave normal, a = foam noise
 sampler2D sTex0 : register(s1);   // stage water texture, flow layer 0
 sampler2D sTex1 : register(s2);   // stage water texture, flow layer 1
@@ -22,7 +22,7 @@ float4 cFog     : register(c7);   // fog colour, fog enable
 float4 cWave    : register(c8);   // fog start, fog end, wave uv scale, wave strength
 float4 cScroll  : register(c9);   // wave layer 1 offset xy, layer 2 offset xy (wave uv, advected by the flow)
 float4 cMisc    : register(c10);  // overall strength, detail layer 0/1, debug: show flow texture 0/1, debug stripes 0/1
-float4 cFlow    : register(c11);  // detail layer drift xy, stage texture relief amount
+float4 cFlow    : register(c11);  // detail layer drift xy (zw unused)
 
 struct PSIn { float3 wpos : TEXCOORD0; float4 att : TEXCOORD1; float4 flow : TEXCOORD2; float2 sel : TEXCOORD3; };
 
@@ -46,17 +46,19 @@ float4 main(PSIn i) : COLOR0
     float4 n3 = tex2D(sWave, uv * (4.1 - 0.1 * fw) - cFlow.xy * dr + 0.71);
     dn += (n3.xy * 2.0 - 1.0) * (cWave.w * 0.35 * cMisc.y);
 
-    // relief of the stage's own water texture, along its texture axes
-    float2 tuv = i.flow.xy;
-    float3 texA = tex2D(sTex0, tuv).rgb;
-    float3 texB = tex2D(sTex1, tuv).rgb;
-    float ha  = dot(texA, LW);
-    float hau = dot(tex2D(sTex0, tuv + float2(0.015625, 0.0)).rgb, LW);
-    float hav = dot(tex2D(sTex0, tuv + float2(0.0, 0.015625)).rgb, LW);
-    float hb  = dot(texB, LW);
-    float hbu = dot(tex2D(sTex1, tuv + float2(0.015625, 0.0)).rgb, LW);
-    float hbv = dot(tex2D(sTex1, tuv + float2(0.0, 0.015625)).rgb, LW);
-    float2 g = (float2(ha - hau, ha - hav) * i.sel.x + float2(hb - hbu, hb - hbv) * i.sel.y) * cFlow.z;
+    // the stage texture as mapped (debug view only)
+    float3 texA = tex2D(sTex0, i.flow.xy).rgb;
+    float3 texB = tex2D(sTex1, i.flow.xy).rgb;
+
+    // v1.1.4b: glints and sky reflection keep the v1.1.2 look - the same wave layers laid on the
+    // world with their slow drift (on still water this is the very same normal as below)
+    float2 uw = i.wpos.xz * cWave.z;
+    float4 w1 = tex2D(sWave, uw - cScroll.xy);
+    float4 w2 = tex2D(sWave, uw * 1.73 - cScroll.zw + 0.37);
+    float4 w3 = tex2D(sWave, uw * 4.1 - cFlow.xy + 0.71);
+    float2 dh = (w1.xy + w2.xy - 1.0) * cWave.w + (w3.xy * 2.0 - 1.0) * (cWave.w * 0.35 * cMisc.y);
+    dh *= 1.0 / (1.0 + dist * 0.025);
+    float3 NH = normalize(float3(dh.x, 1.0, dh.y));
 
     // world directions of the texture axes, from the screen-space derivatives
     float2 duvx = ddx(i.flow.xy), duvy = ddy(i.flow.xy);
@@ -67,8 +69,7 @@ float4 main(PSIn i) : COLOR0
     float2 Tv = (dwy * duvx.x - dwx * duvy.x) * inv;
     Tu *= rsqrt(dot(Tu, Tu) + 1e-12);
     Tv *= rsqrt(dot(Tv, Tv) + 1e-12);
-    float2 dt = dn * fw + g;
-    float2 d = dn * (1.0 - fw) + Tu * dt.x + Tv * dt.y;
+    float2 d = dn * (1.0 - fw) + (Tu * dn.x + Tv * dn.y) * fw;
     d *= 1.0 / (1.0 + dist * 0.025);        // calmer far away: no tiling shimmer
 
     float3 N = normalize(float3(d.x, 1.0, d.y));
@@ -76,7 +77,7 @@ float4 main(PSIn i) : COLOR0
     float fres = pow(1.0 - ndv, 4.0);
     float fresT = smoothstep(0.06, 0.45, fres);
 
-    float3 R = reflect(-V, N);
+    float3 R = reflect(-V, NH);
     float3 sky = lerp(cSkyLo.rgb, cSkyHi.rgb, saturate(R.y * 1.6));
     float sp = pow(saturate(dot(R, cLight.xyz)), cLight.w);
     float spT = smoothstep(0.42, 0.52, sp) * 0.85 + sp * 0.15;

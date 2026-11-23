@@ -330,8 +330,8 @@ int main()
                 float dnz = (n1.y + n2.y - 1) * ps[8][3] + (n3.y * 2 - 1) * ps[8][3] * .35f * ps[10][1];
                 const IMG& ft = (c.layer == 2) ? flowB : flowA;
                 V4 ta = TexPointWrap(ft, lu0, lv0), tau = TexPointWrap(ft, lu0 + 0.015625f, lv0), tav = TexPointWrap(ft, lu0, lv0 + 0.015625f);
-                float gx = (luma(ta) - luma(tau)) * fw * ps[11][2], gz = (luma(ta) - luma(tav)) * fw * ps[11][2];
-                float tx = dnx * fw + gx, tz = dnz * fw + gz;
+                (void)tau; (void)tav;
+                float tx = dnx, tz = dnz;
                 float dx = dnx * (1 - fw) + (Tu[0] * tx + Tv[0] * tz) * fw;
                 float dz = dnz * (1 - fw) + (Tu[1] * tx + Tv[1] * tz) * fw;
                 float tc[3] = { ps[0][0] - wx, ps[0][1] - wy, ps[0][2] - wz }, dist = std::sqrt(tc[0] * tc[0] + tc[1] * tc[1] + tc[2] * tc[2]);
@@ -340,7 +340,15 @@ int main()
                 dx *= att; dz *= att;
                 float nl = std::sqrt(dx * dx + 1 + dz * dz), N[3] = { dx / nl, 1 / nl, dz / nl };
                 float ndv = clamp01(N[0] * V[0] + N[1] * V[1] + N[2] * V[2]), fres = std::pow(1 - ndv, 4.0f), fresT = smooth(0.06f, 0.45f, fres);
-                float vn = V[0] * N[0] + V[1] * N[1] + V[2] * N[2], R[3] = { 2 * vn * N[0] - V[0], 2 * vn * N[1] - V[1], 2 * vn * N[2] - V[2] };
+                // glints / sky reflection: v1.1.2 world waves
+                float uw = wx * ps[8][2], vw = wz * ps[8][2];
+                V4 w1 = TexPointWrap(wave, uw - ps[9][0], vw - ps[9][1]);
+                V4 w2 = TexPointWrap(wave, uw * 1.73f - ps[9][2] + .37f, vw * 1.73f - ps[9][3] + .37f);
+                V4 w3 = TexPointWrap(wave, uw * 4.1f - ps[11][0] + .71f, vw * 4.1f - ps[11][1] + .71f);
+                float hx = ((w1.x + w2.x - 1) * ps[8][3] + (w3.x * 2 - 1) * ps[8][3] * .35f * ps[10][1]) * att;
+                float hz = ((w1.y + w2.y - 1) * ps[8][3] + (w3.y * 2 - 1) * ps[8][3] * .35f * ps[10][1]) * att;
+                float hl = std::sqrt(hx * hx + 1 + hz * hz), NH[3] = { hx / hl, 1 / hl, hz / hl };
+                float vn = V[0] * NH[0] + V[1] * NH[1] + V[2] * NH[2], R[3] = { 2 * vn * NH[0] - V[0], 2 * vn * NH[1] - V[1], 2 * vn * NH[2] - V[2] };
                 float sky[3]; for (int q = 0; q < 3; ++q) sky[q] = lerpf(ps[4][q], ps[5][q], clamp01(R[1] * 1.6f));
                 float sp = std::pow(clamp01(R[0] * ps[1][0] + R[1] * ps[1][1] + R[2] * ps[1][2]), ps[1][3]);
                 float spT = smooth(0.42f, 0.52f, sp) * .85f + sp * .15f;
