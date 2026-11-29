@@ -19,6 +19,9 @@ public:
     PLAYERTYPES::STATUS PrevStatus(void) const;
     bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) const;
     float GetStatusDuration(void) const;
+#if defined(TMNT2_DEBUG_TOOLS)
+    void ForceChangeStatus(PLAYERTYPES::STATUS status);   // Custom Combo Architect: skips the entry rule
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
     
 private:
     CStatus**           m_apStatus;

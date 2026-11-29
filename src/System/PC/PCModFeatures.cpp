@@ -86,6 +86,8 @@ namespace
             m_flags |= FLAG_ENHANCED_GRAPHICS;
         else if (std::strcmp(line, "feature=cool-lighting") == 0)
             m_flags |= FLAG_COOL_LIGHTING;
+        else if (std::strcmp(line, "feature=custom-combo-architect") == 0)
+            m_flags |= FLAG_CUSTOM_COMBO;
     }
     std::fclose(stream);
 
@@ -150,4 +152,10 @@ namespace
 /*static*/ bool CPCModFeatures::IsCoolLightingEnabled(void)
 {
     return ((m_flags & FLAG_COOL_LIGHTING) != 0);
+};
+
+
+/*static*/ bool CPCModFeatures::IsCustomComboEnabled(void)
+{
+    return ((m_flags & FLAG_CUSTOM_COMBO) != 0);
 };

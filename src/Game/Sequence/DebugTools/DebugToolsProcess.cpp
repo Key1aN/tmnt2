@@ -8,6 +8,7 @@
 #include "CoolLightingTab.hpp"
 #include "Game/Component/CombatOverhaul/CombatOverhaul.hpp"
 #include "Game/Component/TurtleCompanions/TurtleCompanions.hpp"
+#include "Game/Component/CustomComboArchitect/CustomComboArchitect.hpp"
 #include "Game/Component/Enemy/AITrace.hpp"
 #include "Game/Component/Enemy/EnemyUtils.hpp"
 
@@ -74,6 +75,7 @@ namespace
         PAGE_AIVIEW,
         PAGE_OVERHAUL,
         PAGE_COMPANIONS,
+        PAGE_COMBO,
         PAGE_REMASTER,      /* add-on: only while the enhanced-graphics package is enabled (keep at the end) */
         PAGE_LIGHTING,      /* add-on: only while the cool-lighting package is enabled (keep last) */
 
@@ -95,6 +97,7 @@ namespace
         "AI VIEW",
         "OVERHAUL",
         "TEAM",
+        "COMBO EDITOR",
         "REMASTER",
         "LIGHTING",
     };
@@ -357,7 +360,7 @@ namespace
 
     // ---- v1.2.10 menu renderer (game font + flat panels) ----
 
-    static const char* MENU_VERSION = "v1.2.27";
+    static const char* MENU_VERSION = "v1.2.28";
 
     enum MENUSIZE
     {
@@ -521,6 +524,9 @@ namespace
 
         if (page == PAGE_COMPANIONS)
             return CTurtleCompanions::GetItemHeader(index);
+
+        if (page == PAGE_COMBO)
+            return CCustomComboArchitect::GetItemHeader(index);
 
         if (page == PAGE_REMASTER)
             return CEnhancedGraphicsTab::GetItemHeader(index);
@@ -892,6 +898,10 @@ public:
             if (CPCSpecific::IsKeyTrigger(DIK_F7))
                 CMapCamera::m_tuning.m_bEnable = !CMapCamera::m_tuning.m_bEnable;
 
+            // Custom Combo Architect: F5 switches custom strings / the retail combo tree.
+            if (CPCSpecific::IsKeyTrigger(DIK_F5))
+                CCustomComboArchitect::SetEnabled(!CCustomComboArchitect::IsEnabled());
+
             // Turtle Companions: F9 switches AI companions for the next stage start.
             if (CPCSpecific::IsKeyTrigger(DIK_F9))
                 CTurtleCompanions::SetEnabled(!CTurtleCompanions::IsEnabled());
@@ -1106,6 +1116,7 @@ public:
         case PAGE_AIVIEW:     return ((selected == AIITEM_RADAR_RANGE) || (selected == AIITEM_TIMELINE_SPAN));
         case PAGE_OVERHAUL:   return CCombatOverhaul::IsNumericItem(selected);
         case PAGE_COMPANIONS: return CTurtleCompanions::IsNumericItem(selected);
+        case PAGE_COMBO:      return CCustomComboArchitect::IsNumericItem(selected);
         case PAGE_REMASTER:   return CEnhancedGraphicsTab::IsNumericItem(selected);
         case PAGE_LIGHTING:   return CCoolLightingTab::IsNumericItem(selected);
         default:              return false;
@@ -1402,6 +1413,10 @@ private:
             CTurtleCompanions::AdjustItem(selected, direction, multiplier);
             break;
 
+        case PAGE_COMBO:
+            CCustomComboArchitect::AdjustItem(selected, direction, multiplier);
+            break;
+
         case PAGE_REMASTER:
             CEnhancedGraphicsTab::AdjustItem(selected, direction, multiplier);
             break;
@@ -1542,6 +1557,11 @@ private:
                 CTurtleCompanions::AdjustItem(selected, 1, 1);
             break;
 
+        case PAGE_COMBO:
+            if (!CCustomComboArchitect::IsNumericItem(selected))
+                CCustomComboArchitect::AdjustItem(selected, 1, 1);
+            break;
+
         case PAGE_REMASTER:
             CEnhancedGraphicsTab::ActivateItem(selected);
             break;
@@ -1631,6 +1651,10 @@ private:
             CTurtleCompanions::ResetItem(selected);
             break;
 
+        case PAGE_COMBO:
+            CCustomComboArchitect::ResetItem(selected);
+            break;
+
         case PAGE_REMASTER:
             CEnhancedGraphicsTab::ResetItem(selected);
             break;
@@ -1701,6 +1725,10 @@ private:
 
         case PAGE_COMPANIONS:
             CTurtleCompanions::ResetAll();
+            break;
+
+        case PAGE_COMBO:
+            CCustomComboArchitect::ResetAll();
             break;
 
         case PAGE_REMASTER:
@@ -2101,6 +2129,7 @@ private:
         case PAGE_AIVIEW:     return AIITEM_NUM;
         case PAGE_OVERHAUL:   return CCombatOverhaul::GetItemNum();
         case PAGE_COMPANIONS: return CTurtleCompanions::GetItemNum();
+        case PAGE_COMBO:      return CCustomComboArchitect::GetItemNum();
         case PAGE_REMASTER:   return (CEnhancedGraphicsTab::IsVisible() ? CEnhancedGraphicsTab::GetItemNum() : 0);
         case PAGE_LIGHTING:   return (CCoolLightingTab::IsVisible() ? CCoolLightingTab::GetItemNum() : 0);
         default:              return 0;
@@ -2793,6 +2822,10 @@ private:
             CTurtleCompanions::FormatItem(index, buffer, capacity);
             break;
 
+        case PAGE_COMBO:
+            CCustomComboArchitect::FormatItem(index, buffer, capacity);
+            break;
+
         case PAGE_REMASTER:
             CEnhancedGraphicsTab::FormatItem(index, buffer, capacity);
             break;
@@ -2963,6 +2996,10 @@ private:
 
         case PAGE_COMPANIONS:
             CTurtleCompanions::GetItemHelp(index, scope, description);
+            break;
+
+        case PAGE_COMBO:
+            CCustomComboArchitect::GetItemHelp(index, scope, description);
             break;
 
         case PAGE_REMASTER:
@@ -5979,6 +6016,75 @@ private:
         };
 
         DrawCompanionBadge(sw, sh, scale, (bBadge ? (badgeY + badgeH + (14.0f * scale)) : badgeY));
+        DrawComboArchitect(sw, sh, scale, badgeY + (2.0f * (badgeH + (14.0f * scale))));
+    };
+
+
+    // Custom Combo Architect: ON / OFF badge after F5, and the live string
+    // (button + move per slot, last router decision) at the bottom left.
+    void DrawComboArchitect(float sw, float sh, float scale, float badgeY) const
+    {
+        RwCamera* pCamera = CCamera::CameraCurrent();
+        if (!pCamera)
+            return;
+
+        static IM2DBATCH s_batch;
+        s_batch.m_nVertex = 0;
+        s_batch.m_fZ = RwIm2DGetNearScreenZ();
+        s_batch.m_fRhw = 1.0f / RwCameraGetNearClipPlane(pCamera);
+
+        bool bOn = CCustomComboArchitect::IsEnabled();
+        bool bBadge = (CCustomComboArchitect::GetBadgeTime() < 2.5f);
+        const float h = 16.0f * scale;
+        const float halfW = 190.0f * scale;
+        const char* pszBadge = (bOn ? "CUSTOM COMBOS ON - LEONARDO" : "CUSTOM COMBOS OFF - RETAIL TREE");
+
+        char szLine1[128];
+        char szLine2[128];
+        bool bHud = (!m_bOpen && CCustomComboArchitect::GetHudText(CTurtleCompanions::GetHumanPlayerNo(), szLine1, szLine2, sizeof(szLine1)));
+        const float hudH = 13.0f * scale;
+        const float hudX = 12.0f * scale;
+        const float hudY = sh - (62.0f * scale);
+        const float hudW = 330.0f * scale;
+
+        if (!bBadge && !bHud)
+            return;
+
+        RwRGBA back = { 0x00, 0x00, 0x00, 0xB0 };
+        RwRGBA edge = (bOn ? RwRGBA{ 0x50, 0xA0, 0xFF, 0xF0 } : RwRGBA{ 0xC8, 0xC8, 0xD0, 0xF0 });
+        if (bBadge)
+        {
+            Im2DQuad(s_batch, (sw * 0.5f) - halfW, badgeY - (5.0f * scale), (sw * 0.5f) + halfW, badgeY + h + (7.0f * scale), back);
+            OverhaulFrame(s_batch, (sw * 0.5f) - halfW, badgeY - (5.0f * scale), (sw * 0.5f) + halfW, badgeY + h + (7.0f * scale), 2.0f * scale, edge);
+        };
+        if (bHud)
+        {
+            Im2DQuad(s_batch, hudX - (6.0f * scale), hudY - (5.0f * scale), hudX + hudW, hudY + (2.0f * hudH) + (12.0f * scale), back);
+            OverhaulFrame(s_batch, hudX - (6.0f * scale), hudY - (5.0f * scale), hudX + hudW, hudY + (2.0f * hudH) + (12.0f * scale), 1.5f * scale, edge);
+        };
+
+        CSystem2D::PushRenderState();
+        RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
+        RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, s_batch.m_aVertex, s_batch.m_nVertex);
+        CSystem2D::PopRenderState();
+
+        if (CGameFont::IsOpen())
+        {
+            CSystem2D::PushRenderState();
+            if (bBadge)
+            {
+                RwRGBA color = (bOn ? RwRGBA{ 0x90, 0xC8, 0xFF, 0xFF } : RwRGBA{ 0xE8, 0xE8, 0xF0, 0xFF });
+                DrawOverhaulText(pszBadge, sw * 0.5f, badgeY, h, color, true);
+            };
+            if (bHud)
+            {
+                DrawOverhaulText(szLine1, hudX, hudY, hudH, RwRGBA{ 0x90, 0xC8, 0xFF, 0xFF }, false);
+                DrawOverhaulText(szLine2, hudX, hudY + hudH + (5.0f * scale), hudH, RwRGBA{ 0xE8, 0xE8, 0xF0, 0xFF }, false);
+            };
+            CSystem2D::PopRenderState();
+        };
+
+        (void)sw;
     };
 
 

@@ -19,6 +19,7 @@
 #if defined(TMNT2_DEBUG_TOOLS)
 #include "Game/Component/CombatOverhaul/CombatOverhaul.hpp"
 #include "Game/Component/TurtleCompanions/TurtleCompanions.hpp"
+#include "Game/Component/CustomComboArchitect/CustomComboArchitect.hpp"
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 #if defined(TARGET_PC)
@@ -115,6 +116,11 @@ void CManipulator::Run(void)
     SetConfusionInput();
     SetSpecificAbilityFlag();
 #if defined(TMNT2_DEBUG_TOOLS)
+    // Custom Combo Architect: who drives this slot (pad, not AI / demo) and
+    // the Weak / Strong press for the next slot of the string.
+    CCustomComboArchitect::OnManipulatorInput(*m_pPlayerChr,
+                                              ((InputPort() >= 0) && !CPadStreamSwitch::m_mode),
+                                              static_cast<int32>(m_input.m_attack));
     if (RunCombatOverhaul(m_pPlayerChr->GetStatus()))
         return;
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
@@ -489,6 +495,14 @@ void CManipulator::RunGrounding(void)
         CCombatOverhaul::IsOn(CCombatOverhaul::FEATURE_DASH_STICK))
     {
         m_pPlayerChr->SetDirection(m_input.m_fDirection);
+    };
+
+    // Custom Combo Architect: slot 1 of the string, when it is not the
+    // retail opener for that button (A / charge).
+    if (((status == PLAYERTYPES::STATUS_ATTACK_A) || (status == PLAYERTYPES::STATUS_ATTACK_B)) &&
+        CCustomComboArchitect::TryOpener(*m_pPlayerChr, static_cast<int32>(m_input.m_attack)))
+    {
+        bChangeStatus = false;
     };
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
 

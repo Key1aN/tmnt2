@@ -54,6 +54,7 @@ static const float COMBO_LATE_WINDOW = 0.30f;
 #if defined(TMNT2_DEBUG_TOOLS)
 #include "Game/Component/CombatOverhaul/CombatOverhaul.hpp"
 #include "Game/Component/TurtleCompanions/TurtleCompanions.hpp"
+#include "Game/Component/CustomComboArchitect/CustomComboArchitect.hpp"
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 
@@ -188,6 +189,8 @@ void CPlayerCharacter::Run(void)
     m_pStateMachine->Run();
 #if defined(TMNT2_DEBUG_TOOLS)
     CCombatOverhaul::OnPlayerRun(*this);
+    // Custom Combo Architect: the next slot's move at the connect point
+    CCustomComboArchitect::OnPlayerRun(*this);
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
     CCharacter::Run();
 };
@@ -971,6 +974,12 @@ void CPlayerCharacter::ForceIdle(void)
 };
 
 
+void CPlayerCharacter::ForceChangeStatus(PLAYERTYPES::STATUS status)
+{
+    m_pStateMachine->ForceChangeStatus(status);
+};
+
+
 void CPlayerCharacter::ApplyParryCrystal(int32 iCrystal, float fTime)
 {
     // Same attribute + aura the crystal pickups give (GenerateItemEffect),
@@ -1355,6 +1364,13 @@ void CPlayerCharacter::RequestAttackC(void)
 PLAYERTYPES::FLAG CPlayerCharacter::CheckAttackConnect(PLAYERTYPES::FLAG mask)
 {
     PLAYERTYPES::FLAG result = PLAYERTYPES::FLAG_NONE;
+
+#if defined(TMNT2_DEBUG_TOOLS)
+    // Custom Combo Architect routes this character's string itself; the
+    // retail tree in the attack statuses sees no request.
+    if (CCustomComboArchitect::OwnsChain(*this))
+        return result;
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
     if (TestPlayerFlag(PLAYERTYPES::FLAG_ENABLE_ATTACK_CONNECT))
     {

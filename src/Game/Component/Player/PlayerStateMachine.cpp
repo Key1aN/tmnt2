@@ -106,6 +106,33 @@ PLAYERTYPES::STATUS CPlayerStateMachine::PrevStatus(void) const
 };
 
 
+#if defined(TMNT2_DEBUG_TOOLS)
+void CPlayerStateMachine::ForceChangeStatus(PLAYERTYPES::STATUS status)
+{
+    // Same as ChangeStatus without the "which status may come before" rule
+    // (DEFINE_ENABLED_STATUS_FOR). Detach / attach run exactly as retail.
+    ASSERT(status >= 0);
+    ASSERT(status < m_iStatusMax);
+
+    if (!m_apStatus[status])
+        return;
+
+    if (m_pCurrentStatus)
+    {
+        m_statusBefore = m_pCurrentStatus->m_status;
+        m_pCurrentStatus->OnDetach();
+    };
+
+    m_pCurrentStatus = m_apStatus[status];
+    m_statusNow      = m_pCurrentStatus->m_status;
+
+    m_pCurrentStatus->OnAttach();
+
+    m_fElapsedTimeOfStatus = 0.0f;
+};
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
+
+
 bool CPlayerStateMachine::IsEnableChangeStatus(PLAYERTYPES::STATUS status) const
 {
     ASSERT(status >= 0);

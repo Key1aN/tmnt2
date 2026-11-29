@@ -15,6 +15,7 @@ public:
     static bool IsComboAssistEnabled(void);
     static bool IsEnhancedGraphicsEnabled(void);
     static bool IsCoolLightingEnabled(void);
+    static bool IsCustomComboEnabled(void);
 
 private:
     enum FLAG
@@ -28,6 +29,7 @@ private:
         FLAG_COMBO_ASSIST        = (1 << 6),
         FLAG_ENHANCED_GRAPHICS   = (1 << 7),
         FLAG_COOL_LIGHTING       = (1 << 8),
+        FLAG_CUSTOM_COMBO        = (1 << 9),
     };
 
     static unsigned int m_flags;
