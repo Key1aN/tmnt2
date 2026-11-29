@@ -361,7 +361,7 @@ namespace
 
     // ---- v1.2.10 menu renderer (game font + flat panels) ----
 
-    static const char* MENU_VERSION = "v1.2.29";
+    static const char* MENU_VERSION = "v1.2.30";
 
     enum MENUSIZE
     {
@@ -682,7 +682,7 @@ namespace
 
 
     // filled disc (inner = 0) or ring between two radii
-    static void Im2DDisc(IM2DBATCH& batch, float cx, float cy, float outer, float inner, const RwRGBA& color, int32 segments = 20)
+    static void Im2DDisc(IM2DBATCH& batch, float cx, float cy, float outer, float inner, const RwRGBA& color, int32 segments = 12)
     {
         for (int32 i = 0; i < segments; ++i)
         {
@@ -844,7 +844,7 @@ public:
     , m_fSavedDirection(0.0f)
     , m_iCameraMode(CMapCamera::MODE_AUTOCHANGE)
     , m_aiResumeHandles()
-    , m_bFrameGraph(true)
+    , m_bFrameGraph(false)
     , m_bDropLog(true)
     , m_bMoveLog(true)
     , m_iLabelMode(LABELMODE_BOSSES)
@@ -1564,7 +1564,7 @@ private:
         switch (selected)
         {
         case 0: m_bTelemetryEnabled = false; break;
-        case 2: m_bFrameGraph = true; break;
+        case 2: m_bFrameGraph = false; break;
         case 3: m_bDropLog = true; break;
         case 4: m_fDropThresholdMs = 20.0f; break;
         case 5: m_iLabelMode = LABELMODE_BOSSES; break;

@@ -211,7 +211,7 @@ namespace
         {
             std::memset(&s_tc, 0x00, sizeof(s_tc));
             s_tc.m_bInit = true;
-            s_tc.m_bEnabled = CPCModFeatures::IsDebugToolsEnabled();
+            s_tc.m_bEnabled = false;     // off by default since Debug Tools v1.2.30 (F9 / TEAM tab switches it on)
             s_tc.m_bInstant = true;
             s_tc.m_bFillTeam = true;
             s_tc.m_bSwitchEffect = true;

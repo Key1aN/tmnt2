@@ -48,6 +48,10 @@ namespace
     RwRaster* s_pFontRaster = nullptr;
 
     enum { VERTEX_MAX = 65535 };
+
+    // one RwIm2DRenderIndexedPrimitive call at most (see RenderDrawData)
+    enum { BATCH_VERTEX_MAX = 2048, BATCH_INDEX_MAX = 6144 };
+    static RwImVertexIndex s_aBatchIndex[BATCH_INDEX_MAX];
     RwIm2DVertex* s_pVertex = nullptr;
 
 
@@ -309,14 +313,42 @@ namespace
                 RwRaster* pRaster = reinterpret_cast<RwRaster*>(static_cast<intptr_t>(rCmd.GetTexID()));
                 RwRenderStateSet(rwRENDERSTATETEXTURERASTER, pRaster);
 
-                // ImDrawIdx and RwImVertexIndex are both 16-bit
-                RwIm2DRenderIndexedPrimitive(
-                    rwPRIMTYPETRILIST,
-                    s_pVertex,
-                    vertexCount,
-                    reinterpret_cast<RwImVertexIndex*>(const_cast<ImDrawIdx*>(&pList->IdxBuffer[rCmd.IdxOffset])),
-                    static_cast<RwInt32>(rCmd.ElemCount)
-                );
+                // ImDrawIdx and RwImVertexIndex are both 16-bit. Large
+                // commands (the Combo Board draws ~10k vertices in one) are
+                // sent in small batches: RW's Im2D path copies the whole
+                // vertex range of a call into its own buffer, and a range
+                // that does not fit is dropped (the tab stayed empty).
+                const ImDrawIdx* pIdx = &pList->IdxBuffer[rCmd.IdxOffset];
+                const int32 total = static_cast<int32>(rCmd.ElemCount);
+                int32 start = 0;
+                while (start < total)
+                {
+                    int32 lo = 0x7FFFFFFF, hi = -1, end = start;
+                    while ((end + 3) <= total)
+                    {
+                        int32 tlo = lo, thi = hi;
+                        for (int32 k = 0; k < 3; ++k)
+                        {
+                            int32 v = static_cast<int32>(pIdx[end + k]);
+                            tlo = ((v < tlo) ? v : tlo);
+                            thi = ((v > thi) ? v : thi);
+                        };
+                        if ((end > start) && (((thi - tlo + 1) > BATCH_VERTEX_MAX) || ((end - start + 3) > BATCH_INDEX_MAX)))
+                            break;
+                        lo = tlo;
+                        hi = thi;
+                        end += 3;
+                    };
+                    if ((end == start) || (hi < lo) || (hi >= vertexCount))
+                        break;
+
+                    for (int32 i = start; i < end; ++i)
+                        s_aBatchIndex[i - start] = static_cast<RwImVertexIndex>(static_cast<int32>(pIdx[i]) - lo);
+
+                    RwIm2DRenderIndexedPrimitive(rwPRIMTYPETRILIST, &s_pVertex[lo], (hi - lo + 1),
+                                                 s_aBatchIndex, (end - start));
+                    start = end;
+                };
             };
         };
 
