@@ -165,6 +165,13 @@ namespace
     {
         int32 m_nLength;
         CCA::MOVE m_aSlot[CCA::SLOT_MAX][CCA::BUTTON_NUM];   // [slot][button], BUTTON_NONE column unused
+        uint8 m_auCut[CCA::SLOT_MAX];                         // cut links slot i -> i+1, bit (from-1)*2 + (to-1)
+    };
+
+
+    static uint8 LinkBit(CCA::BUTTON from, CCA::BUTTON to)
+    {
+        return static_cast<uint8>(1u << (((from - 1) * 2) + (to - 1)));
     };
 
     static const PRESETDATA s_aPresetData[PRESET_BUILD1] =
@@ -279,8 +286,9 @@ namespace
     };
 
 
-    static void ResetChain(CHAIN& c, const char* pszResult)
+    static void ResetChain(CHAIN& c, const char* pszResult, bool bKeepRefusal = false)
     {
+        bool bRefused = (bKeepRefusal && c.m_bRefused);
         bool bHuman = c.m_bHuman;
         const CPlayerCharacter* pChr = c.m_pChr;
         CCA::ROUTEINFO info = c.m_info;
@@ -296,12 +304,14 @@ namespace
         c.m_fEndTime = CGameProperty::GetTotalElapsedTime();
         c.m_info = info;
         c.m_info.m_bActive = false;
-        if (pszResult)
+        c.m_bRefused = bRefused;
+        if (pszResult && !bRefused)
             std::snprintf(c.m_info.m_szLastResult, sizeof(c.m_info.m_szLastResult), "%s", pszResult);
     };
 
 
     static void LoadSettings(STATE& st);
+    static void ResetBoardCursor(void);
 
 
     static STATE& St(void)
@@ -555,7 +565,8 @@ namespace
                 pszReason = "guard";
 
             LogLine(rPlayerChr, "END", pszReason);
-            ResetChain(c, pszReason);
+            // a refused press keeps its reason on the board and the HUD
+            ResetChain(c, pszReason, true);
         };
 
         if (!c.m_bActive && IsMoveStatus(status))
@@ -577,7 +588,8 @@ namespace
         c.m_latched = CCA::BUTTON_NONE;
 
         char szReason[64];
-        CCA::MOVE next = CCA::PreviewRoute(c.m_nSlot + 1, button, c.m_move, c.m_nRepeat, szReason, sizeof(szReason));
+        CCA::BUTTON buttonNow = ((c.m_info.m_nHistory > 0) ? c.m_info.m_aButton[c.m_info.m_nHistory - 1] : CCA::BUTTON_NONE);
+        CCA::MOVE next = CCA::PreviewRoute(c.m_nSlot + 1, button, c.m_move, c.m_nRepeat, szReason, sizeof(szReason), buttonNow);
         if (next == CCA::MOVE_NONE)
         {
             c.m_bClosed = true;
@@ -715,7 +727,7 @@ namespace
 
 /*static*/ CCustomComboArchitect::MOVE
 CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent, int32 nRepeat,
-                                    char* pszReason, size_t capacity)
+                                    char* pszReason, size_t capacity, BUTTON buttonCurrent)
 {
     STATE& st = St();
 
@@ -755,6 +767,15 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     if (!IsUnlocked(move))
     {
         std::snprintf(pszReason, capacity, "%s locked (crystal upgrade)", info.m_pszMotion);
+        return MOVE_NONE;
+    };
+
+    // cut link from the node the string is on to this one
+    if ((nSlot > 0) && ((buttonCurrent == BUTTON_WEAK) || (buttonCurrent == BUTTON_STRONG)) &&
+        (st.m_profile.m_auCut[nSlot - 1] & LinkBit(buttonCurrent, button)))
+    {
+        MOVE from = st.m_profile.m_aSlot[nSlot - 1][buttonCurrent];
+        std::snprintf(pszReason, capacity, "link cut: %s > %s", GetMoveInfo(from).m_pszName, info.m_pszName);
         return MOVE_NONE;
     };
 
@@ -948,7 +969,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 {
     switch (index)
     {
-    case ITEM_ENABLE:        return "CUSTOM COMBO ARCHITECT v0.2.1 (LEONARDO)";
+    case ITEM_ENABLE:        return "CUSTOM COMBO ARCHITECT v0.3.0 (LEONARDO)";
     case ITEM_SLOT_FIRST:    return "COMBO SLOTS  (W = WEAK / A,  S = STRONG / B)";
     case ITEM_RULE_CRYSTAL:  return "TRANSITION RULES";
     case ITEM_HUD:           return "DISPLAY";
@@ -1278,6 +1299,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     st.m_bExperimental = false;
     st.m_iHudMode = 1;
 
+    ResetBoardCursor();
     Save();
 };
 
@@ -1324,6 +1346,17 @@ namespace
             if (n > 0)
                 len += static_cast<size_t>(n);
         };
+
+        // cut links (v0.3.0): "|c1,c2,..." one bit mask per slot transition
+        bool bAnyCut = false;
+        for (int32 i = 0; i < CCA::SLOT_MAX; ++i)
+            bAnyCut = (bAnyCut || (data.m_auCut[i] != 0));
+        for (int32 i = 0; bAnyCut && (i < CCA::SLOT_MAX) && (len < capacity); ++i)
+        {
+            n = std::snprintf(pszBuffer + len, capacity - len, "%s%u", (i ? "," : "|"), static_cast<unsigned>(data.m_auCut[i]));
+            if (n > 0)
+                len += static_cast<size_t>(n);
+        };
     };
 
 
@@ -1335,11 +1368,18 @@ namespace
         if ((out.m_nLength < CCA::SLOT_MIN) || (out.m_nLength > CCA::SLOT_MAX))
             return false;
 
+        const char* pCut = std::strchr(psz, '|');
+        for (int32 i = 0; (i < CCA::SLOT_MAX) && pCut; ++i)
+        {
+            out.m_auCut[i] = static_cast<uint8>(std::atoi(pCut + 1) & 0x0F);
+            pCut = std::strchr(pCut + 1, ',');
+        };
+
         const char* p = std::strchr(psz, ';');
         for (int32 i = 0; (i < CCA::SLOT_MAX) && p; ++i)
         {
             char szW[16] = "", szS[16] = "";
-            if (std::sscanf(p + 1, "%15[^,;],%15[^,;\r\n]", szW, szS) != 2)
+            if (std::sscanf(p + 1, "%15[^,;|],%15[^,;|\r\n]", szW, szS) != 2)
                 return false;
             out.m_aSlot[i][CCA::BUTTON_WEAK] = MoveFromKey(szW);
             out.m_aSlot[i][CCA::BUTTON_STRONG] = MoveFromKey(szS);
@@ -1425,6 +1465,7 @@ namespace
         int32 m_iPalette;       // index in the palette list
         int32 m_iChip;          // index in the chip row
         bool  m_bPadUsed;       // show the pad cursor (hidden after a mouse click)
+        int32 m_iLinkTo;        // link mode: 0 = to the next Weak, 1 = to the next Strong
     };
 
     enum
@@ -1432,6 +1473,7 @@ namespace
         FOCUS_BOARD = 0,
         FOCUS_PALETTE,
         FOCUS_CHIPS,
+        FOCUS_LINKS,            // links out of the selected circle (pad / keys)
     };
 
     enum CHIP
@@ -1451,7 +1493,14 @@ namespace
         CHIP_NUM,
     };
 
-    static BOARD s_board = { FOCUS_BOARD, 0, 0, 0, 0, false };
+    static BOARD s_board = { FOCUS_BOARD, 0, 0, 0, 0, false, 0 };
+
+
+    static void ResetBoardCursor(void)
+    {
+        BOARD reset = { FOCUS_BOARD, 0, 0, 0, 0, false, 0 };
+        s_board = reset;
+    };
 
 
     static CCA::BUTTON RowButton(int32 row)
@@ -1613,9 +1662,10 @@ namespace
     if (!fp)
         return;
 
-    char sz[160];
-    std::fprintf(fp, "# TMNT2 Custom Combo Architect v0.2.0 - written by the game, edit in the COMBO EDITOR tab\r\n");
+    char sz[200];
+    std::fprintf(fp, "# TMNT2 Custom Combo Architect v0.3.0 - written by the game, edit in the COMBO EDITOR tab\r\n");
     std::fprintf(fp, "# profile / buildN = slots;W,S per slot (NONE A AA AAB AAC AABB AABC AABBB AABBC B RUN CHARGE)\r\n");
+    std::fprintf(fp, "# optional |c1,...,c6 = cut links per slot transition (bit 1 W>W, 2 W>S, 4 S>W, 8 S>S)\r\n");
     FormatProfile(st.m_profile, sz, sizeof(sz));
     std::fprintf(fp, "profile=%s\r\n", sz);
     std::fprintf(fp, "preset=%d\r\n", st.m_iPreset);
@@ -1629,6 +1679,29 @@ namespace
     std::fprintf(fp, "sandbox=%d\r\nrecovery=%d\r\nrepeat=%d\r\nexperimental=%d\r\nhud=%d\r\n",
                  st.m_bSandbox ? 1 : 0, st.m_iRecovery, st.m_nMaxRepeat, st.m_bExperimental ? 1 : 0, st.m_iHudMode);
     std::fclose(fp);
+};
+
+
+/*static*/ void CCustomComboArchitect::SetLinkCut(int32 nFromSlot, BUTTON from, BUTTON to, bool bCut)
+{
+    if ((nFromSlot < 0) || ((nFromSlot + 1) >= SLOT_MAX) || (from < BUTTON_WEAK) || (from > BUTTON_STRONG) ||
+        (to < BUTTON_WEAK) || (to > BUTTON_STRONG))
+        return;
+
+    STATE& st = St();
+    uint8& mask = st.m_profile.m_auCut[nFromSlot];
+    mask = static_cast<uint8>(bCut ? (mask | LinkBit(from, to)) : (mask & ~LinkBit(from, to)));
+    st.m_iPreset = PRESET_CUSTOM;
+    Save();
+};
+
+
+/*static*/ bool CCustomComboArchitect::IsLinkCut(int32 nFromSlot, BUTTON from, BUTTON to)
+{
+    if ((nFromSlot < 0) || ((nFromSlot + 1) >= SLOT_MAX) || (from < BUTTON_WEAK) || (from > BUTTON_STRONG) ||
+        (to < BUTTON_WEAK) || (to > BUTTON_STRONG))
+        return false;
+    return ((St().m_profile.m_auCut[nFromSlot] & LinkBit(from, to)) != 0);
 };
 
 
@@ -1720,6 +1793,28 @@ namespace
         return true;
     };
 
+    if (bd.m_iFocus == FOCUS_LINKS)
+    {
+        switch (input)
+        {
+        case BOARDINPUT_UP:     bd.m_iLinkTo = 0; break;
+        case BOARDINPUT_DOWN:   bd.m_iLinkTo = 1; break;
+        case BOARDINPUT_LEFT:   if (bd.m_iSlot > 0) --bd.m_iSlot; break;
+        case BOARDINPUT_RIGHT:  if ((bd.m_iSlot + 2) < nLength) ++bd.m_iSlot; break;
+        case BOARDINPUT_ACCEPT:
+            SetLinkCut(bd.m_iSlot, RowButton(bd.m_iRow), RowButton(bd.m_iLinkTo),
+                       !IsLinkCut(bd.m_iSlot, RowButton(bd.m_iRow), RowButton(bd.m_iLinkTo)));
+            break;
+        case BOARDINPUT_LINKS:
+        case BOARDINPUT_BACK:
+        case BOARDINPUT_CLEAR:
+            bd.m_iFocus = FOCUS_BOARD;
+            break;
+        default: return false;
+        };
+        return true;
+    };
+
     if (bd.m_iFocus == FOCUS_BOARD)
     {
         switch (input)
@@ -1752,6 +1847,14 @@ namespace
                 ClearSlot(bd.m_iSlot, RowButton(bd.m_iRow));
             else if (nLength > SLOT_MIN)
                 SetLength(nLength - 1);
+            break;
+        case BOARDINPUT_LINKS:
+            // links out of this circle (not from the last slot or from END)
+            if (((bd.m_iSlot + 1) < nLength) && (st.m_profile.m_aSlot[bd.m_iSlot][RowButton(bd.m_iRow)] != MOVE_NONE))
+            {
+                bd.m_iLinkTo = bd.m_iRow;
+                bd.m_iFocus = FOCUS_LINKS;
+            };
             break;
         default: return false;
         };
@@ -2080,6 +2183,77 @@ namespace
         Link(ImVec2(start.x + startR, start.y), ImVec2(NodeX(0) - r, NodeY(row)),
              (bLive ? COL_LIVE : IM_COL32(120, 130, 155, 150)), (bLive ? 4.0f : 2.0f));
     };
+    // links between slots: hover a link to see it, click to cut / restore it
+    struct LINKHIT
+    {
+        int32 m_iCol;
+        int32 m_iFrom;
+        int32 m_iTo;
+    };
+    LINKHIT hit = { -1, -1, -1 };
+    {
+        const ImVec2 mouse = ImGui::GetIO().MousePos;
+        bool bMouseOnBoard = ImGui::IsWindowHovered() && !ImGui::IsAnyItemHovered() &&
+                             (mouse.x >= origin.x) && (mouse.x <= origin.x + width) &&
+                             (mouse.y >= origin.y) && (mouse.y <= origin.y + boardH);
+        // not over a circle
+        for (int32 col = 0; bMouseOnBoard && (col < nLength); ++col)
+        {
+            for (int32 row = 0; row < 2; ++row)
+            {
+                float ddx = mouse.x - NodeX(col), ddy = mouse.y - NodeY(row);
+                if (((ddx * ddx) + (ddy * ddy)) <= ((r + 4.0f) * (r + 4.0f)))
+                    bMouseOnBoard = false;
+            };
+        };
+
+        float best = em * 0.6f;
+        for (int32 col = 0; bMouseOnBoard && ((col + 1) < nLength); ++col)
+        {
+            for (int32 a = 0; a < 2; ++a)
+            {
+                if (st.m_profile.m_aSlot[col][RowButton(a)] == MOVE_NONE)
+                    continue;
+                for (int32 b = 0; b < 2; ++b)
+                {
+                    if (st.m_profile.m_aSlot[col + 1][RowButton(b)] == MOVE_NONE)
+                        continue;
+                    ImVec2 p1(NodeX(col) + r, NodeY(a)), p4(NodeX(col + 1) - r, NodeY(b));
+                    float k = (p4.x - p1.x) * 0.45f;
+                    ImVec2 p2(p1.x + k, p1.y), p3(p4.x - k, p4.y);
+                    for (int32 i = 0; i <= 24; ++i)
+                    {
+                        float t = static_cast<float>(i) / 24.0f, u = 1.0f - t;
+                        float x = (u * u * u * p1.x) + (3.0f * u * u * t * p2.x) + (3.0f * u * t * t * p3.x) + (t * t * t * p4.x);
+                        float y = (u * u * u * p1.y) + (3.0f * u * u * t * p2.y) + (3.0f * u * t * t * p3.y) + (t * t * t * p4.y);
+                        float d = std::sqrt(((mouse.x - x) * (mouse.x - x)) + ((mouse.y - y) * (mouse.y - y)));
+                        if (d < best)
+                        {
+                            best = d;
+                            hit.m_iCol = col;
+                            hit.m_iFrom = a;
+                            hit.m_iTo = b;
+                        };
+                    };
+                };
+            };
+        };
+
+        if (hit.m_iCol >= 0)
+        {
+            bool bCut = IsLinkCut(hit.m_iCol, RowButton(hit.m_iFrom), RowButton(hit.m_iTo));
+            ImGui::SetTooltip("%s (slot %d %s)  >  %s (slot %d %s)\n%s",
+                              NodeLabel(st.m_profile.m_aSlot[hit.m_iCol][RowButton(hit.m_iFrom)]), hit.m_iCol + 1, (hit.m_iFrom ? "S" : "W"),
+                              NodeLabel(st.m_profile.m_aSlot[hit.m_iCol + 1][RowButton(hit.m_iTo)]), hit.m_iCol + 2, (hit.m_iTo ? "S" : "W"),
+                              (bCut ? "CUT - the string stops here. Click to restore." : "Click to cut this link (the other links stay)."));
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+            {
+                SetLinkCut(hit.m_iCol, RowButton(hit.m_iFrom), RowButton(hit.m_iTo), !bCut);
+                bd.m_bPadUsed = false;
+            };
+        };
+    };
+
     for (int32 col = 0; (col + 1) < nLength; ++col)
     {
         for (int32 a = 0; a < 2; ++a)
@@ -2090,8 +2264,40 @@ namespace
             {
                 bool bEnd = (st.m_profile.m_aSlot[col + 1][RowButton(b)] == MOVE_NONE);
                 bool bLive = ((aLiveRow[col] == a) && (aLiveRow[col + 1] == b));
+                bool bCut = IsLinkCut(col, RowButton(a), RowButton(b));
+                bool bHover = ((hit.m_iCol == col) && (hit.m_iFrom == a) && (hit.m_iTo == b));
+                bool bPadLink = (bd.m_bPadUsed && (bd.m_iFocus == FOCUS_LINKS) && (bd.m_iSlot == col) &&
+                                 (bd.m_iRow == a) && (bd.m_iLinkTo == b));
+                ImVec2 p1(NodeX(col) + r, NodeY(a)), p4(NodeX(col + 1) - r, NodeY(b));
+
+                if (bCut && !bEnd)
+                {
+                    // dashed red line with a cross in the middle
+                    float k = (p4.x - p1.x) * 0.45f;
+                    ImVec2 p2(p1.x + k, p1.y), p3(p4.x - k, p4.y);
+                    ImVec2 prev = p1, mid = p1;
+                    for (int32 i = 1; i <= 24; ++i)
+                    {
+                        float t = static_cast<float>(i) / 24.0f, u = 1.0f - t;
+                        ImVec2 q((u * u * u * p1.x) + (3.0f * u * u * t * p2.x) + (3.0f * u * t * t * p3.x) + (t * t * t * p4.x),
+                                 (u * u * u * p1.y) + (3.0f * u * u * t * p2.y) + (3.0f * u * t * t * p3.y) + (t * t * t * p4.y));
+                        if (i % 2)
+                            dl->AddLine(prev, q, ((bHover || bPadLink) ? COL_TEXT : WithAlpha(COL_LOCK, 200)), 2.0f);
+                        if (i == 12)
+                            mid = q;
+                        prev = q;
+                    };
+                    float c = em * 0.38f;
+                    dl->AddCircleFilled(mid, c * 1.5f, IM_COL32(16, 19, 25, 255), 16);
+                    dl->AddLine(ImVec2(mid.x - c, mid.y - c), ImVec2(mid.x + c, mid.y + c), COL_LOCK, 2.5f);
+                    dl->AddLine(ImVec2(mid.x - c, mid.y + c), ImVec2(mid.x + c, mid.y - c), COL_LOCK, 2.5f);
+                    continue;
+                };
+
                 ImU32 colLink = (bLive ? COL_LIVE : (bEnd ? IM_COL32(110, 115, 130, 45) : WithAlpha((b == 0) ? COL_WEAK : COL_STRONG, 95)));
-                Link(ImVec2(NodeX(col) + r, NodeY(a)), ImVec2(NodeX(col + 1) - r, NodeY(b)), colLink, (bLive ? 4.0f : 2.0f));
+                if ((bHover || bPadLink) && !bEnd)
+                    colLink = COL_TEXT;
+                Link(p1, p4, colLink, ((bLive || bHover || bPadLink) ? 4.0f : 2.0f));
             };
         };
     };
@@ -2334,8 +2540,12 @@ namespace
     };
 
     ImGui::Spacing();
-    ImGui::TextDisabled("Pad: D-pad moves  A pick / place  B back  X clear  Y custom combos ON/OFF  LB/RB tabs.  "
-                        "Keys: arrows  Enter  Esc  Backspace  Delete  -  F3 opens this board in game, F5 switches.");
+    if (bd.m_iFocus == FOCUS_LINKS)
+        ImGui::TextColored(ImVec4(1.0f, 0.85f, 0.4f, 1.0f), "LINK MODE: up / down picks the link to slot %d W or S,  A cuts / restores it,  "
+                           "left / right moves along,  B or Y back.", bd.m_iSlot + 2);
+    else
+        ImGui::TextDisabled("Mouse: click a link to cut / restore it.  Pad: D-pad  A pick / place  B back  X clear  Y links  LB/RB tabs.  "
+                            "Keys: arrows  Enter  Esc  Backspace  Delete (links).  F3 board, F5 custom combos ON/OFF.");
 
     ImGui::EndChild();
 };

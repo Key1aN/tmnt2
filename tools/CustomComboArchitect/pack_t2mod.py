@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Custom_Combo_Architect_v0.2.1_US.t2mod in the T2 Mod Manager package format
+"""Builds Custom_Combo_Architect_v0.3.0_US.t2mod in the T2 Mod Manager package format
 (same code path as tools/EnhancedGraphics/pack_t2mod.py).
 
 Format (identical to the packages produced by T2ModManager.Packager pack-composable-exe):
@@ -24,8 +24,8 @@ CHUNK = 1024 * 1024
 
 PACKAGE_ID = "Custom_Combo_Architect"
 FEATURE = "custom-combo-architect"
-VERSION = "0.2.1"
-DISPLAY_NAME = "Custom Combo Architect v0.2.1 (God Hand style Combo Board, Leonardo)"
+VERSION = "0.3.0"
+DISPLAY_NAME = "Custom Combo Architect v0.3.0 (God Hand style Combo Board, Leonardo)"
 DESCRIPTION = (
     "Build your own ground strings on a visual Combo Board: every slot is a Weak (A) circle and a Strong (B) "
     "circle, branch lines show every path, and the path you play lights up live. Pick moves from a row of "
@@ -35,8 +35,9 @@ DESCRIPTION = (
     "Run Attack. Each move starts at the previous move's own connect point (no skipped or doubled hits); crystal "
     "unlocks respected by default. F3 opens the board in game (paused), F5 = custom strings / retail tree, "
     "compact circle HUD while you fight. Off by default; other characters, AI companions and demos keep the "
-    "retail tree. v0.2.1: the board now draws in game (large ImGui draws are batched), the frame-time graph and "
-    "Turtle Companions start OFF. Needs the Debug Tools v1.2.27 package (F4 menu). Core includes Debug Tools v1.2.30, Combat "
+    "retail tree. v0.3.0: cut single links on the board (click a link, or Y + A on the pad) so one path into a slot "
+    "ends while the others still play. Frame-time graph and Turtle Companions start OFF. Needs the Debug Tools "
+    "v1.2.27 package (F4 menu). Core includes Debug Tools v1.2.31, Combat "
     "Overhaul v1.1.5, Turtle Companions v1.0.2, Enhanced Graphics v1.1.5 and Cool Lighting v1.0.0 (each stays "
     "off unless its own package is enabled). EXE-only: does not modify TMNT.DAT, LPAC resources or save data."
 )

@@ -389,6 +389,51 @@ int main()
                    !std::strcmp(CCA::GetMoveRole(CCA::MOVE_AABBB), "Aerial") && !std::strcmp(CCA::GetMoveRole(CCA::MOVE_AABBC), "Charge"));
     }
 
+    // ---- v0.3.0: cut links (your example: cut Blow > Stun, keep the other link into Stun) ----
+    {
+        CCA::ResetAll();
+        CCA::SetEnabled(true);
+        CGameData::s_rec.m_secret = { 3, 3, 3, 3 };
+        // Showcase: slot 3 W = Quadruple (AABB), slot 3 S = Blow (AAC), slot 4 S = Stun (AABC)
+        Expect("before: W-S-S-S = A, AAB, AAC, AABC", Run(chr, { { 0.05f, 1, 0 }, { 0.2f, 2, 0 }, { 0.5f, 2, 0 }, { 1.2f, 2, 0 } }, 5.0f), "A AAB AAC AABC");
+        CCA::SetLinkCut(2, CCA::BUTTON_STRONG, CCA::BUTTON_STRONG, true);       // slot 3 S -> slot 4 S
+        Expect("cut Blow > Stun: W-S-S-S stops after Blow", Run(chr, { { 0.05f, 1, 0 }, { 0.2f, 2, 0 }, { 0.5f, 2, 0 }, { 1.2f, 2, 0 } }, 5.0f), "A AAB AAC");
+        char l1[128], l2[128];
+        CCA::GetHudText(0, l1, l2, sizeof(l1));
+        ExpectTrue("router says: link cut: Blow > Stun", std::strstr(l2, "link cut: Blow > Stun") != nullptr);
+        Expect("other link into Stun intact: W-S-W-S = A, AAB, AABB, AABC", Run(chr, { { 0.05f, 1, 0 }, { 0.2f, 2, 0 }, { 0.5f, 1, 0 }, { 0.9f, 2, 0 } }, 5.0f), "A AAB AABB AABC");
+        Expect("Blow > slot 4 Weak still works: W-S-S-W = A, AAB, AAC, AABBB", Run(chr, { { 0.05f, 1, 0 }, { 0.2f, 2, 0 }, { 0.5f, 2, 0 }, { 1.2f, 1, 0 } }, 5.0f), "A AAB AAC AABBB");
+
+        FILE* fp = std::fopen("TMNT2_combos.ini", "rb");
+        char buf[1024] = "";
+        size_t n = fp ? std::fread(buf, 1, sizeof(buf) - 1, fp) : 0;
+        buf[n] = 0;
+        if (fp) std::fclose(fp);
+        ExpectTrue("cut saved in the profile line (|0,0,8,...)", std::strstr(buf, "|0,0,8,0,0,0") != nullptr);
+
+        // pad: Reset puts the cursor on slot 1 W; right, right, down = slot 3 S;
+        // Y = link mode (starts on the link to the same row: slot 4 S); A toggles
+        CCA::ResetAll();
+        CCA::SetLinkCut(2, CCA::BUTTON_STRONG, CCA::BUTTON_STRONG, true);
+        CCA::BoardInput(CCA::BOARDINPUT_RIGHT);
+        CCA::BoardInput(CCA::BOARDINPUT_RIGHT);
+        CCA::BoardInput(CCA::BOARDINPUT_DOWN);
+        CCA::BoardInput(CCA::BOARDINPUT_LINKS);
+        ExpectTrue("pad: Y opens link mode (B goes back)", CCA::BoardWantsBack());
+        CCA::BoardInput(CCA::BOARDINPUT_ACCEPT);
+        ExpectTrue("pad: A restores the cut link Blow > Stun", !CCA::IsLinkCut(2, CCA::BUTTON_STRONG, CCA::BUTTON_STRONG));
+        CCA::BoardInput(CCA::BOARDINPUT_UP);
+        CCA::BoardInput(CCA::BOARDINPUT_ACCEPT);
+        ExpectTrue("pad: up + A cuts Blow > slot 4 W instead", CCA::IsLinkCut(2, CCA::BUTTON_STRONG, CCA::BUTTON_WEAK));
+        CCA::BoardInput(CCA::BOARDINPUT_ACCEPT);
+        CCA::BoardInput(CCA::BOARDINPUT_BACK);
+        ExpectTrue("pad: B leaves link mode", !CCA::BoardWantsBack());
+        CCA::SetLinkCut(2, CCA::BUTTON_STRONG, CCA::BUTTON_STRONG, false);
+        ExpectTrue("restore: link back", !CCA::IsLinkCut(2, CCA::BUTTON_STRONG, CCA::BUTTON_STRONG));
+        Expect("restored: W-S-S-S = A, AAB, AAC, AABC again", Run(chr, { { 0.05f, 1, 0 }, { 0.2f, 2, 0 }, { 0.5f, 2, 0 }, { 1.2f, 2, 0 } }, 5.0f), "A AAB AAC AABC");
+        CCA::ResetAll();
+    }
+
     // ---- the router log records each decision ----
     {
         bool bRoute = false, bRefused = false, bOpen = false;

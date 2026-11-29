@@ -361,7 +361,7 @@ namespace
 
     // ---- v1.2.10 menu renderer (game font + flat panels) ----
 
-    static const char* MENU_VERSION = "v1.2.30";
+    static const char* MENU_VERSION = "v1.2.31";
 
     enum MENUSIZE
     {
@@ -1100,7 +1100,7 @@ public:
             else if (CPCSpecific::IsKeyTrigger(DIK_BACK) || (controllerTrigger & CController::DIGITAL_RLEFT))
                 CCA::BoardInput(CCA::BOARDINPUT_CLEAR);
             else if (CPCSpecific::IsKeyTrigger(DIK_DELETE) || (controllerTrigger & CController::DIGITAL_RUP))
-                CCA::BoardInput(CCA::BOARDINPUT_TOGGLE);
+                CCA::BoardInput(CCA::BOARDINPUT_LINKS);
             return;
         };
 

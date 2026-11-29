@@ -9,7 +9,7 @@ class CPlayerCharacter;
 
 
 //
-//  Custom Combo Architect v0.2.0 (Debug Tools builds only).
+//  Custom Combo Architect v0.3.0 (Debug Tools builds only).
 //
 //  A God Hand style combo editor for the ground string: every position of the
 //  string (slot) has one move for the Weak button (A) and one for the Strong
@@ -126,7 +126,8 @@ public:
         BOARDINPUT_ACCEPT,      // Enter / A
         BOARDINPUT_BACK,        // Esc / B (only while BoardWantsBack)
         BOARDINPUT_CLEAR,       // Backspace / X
-        BOARDINPUT_TOGGLE,      // Delete / Y: custom combos ON / OFF
+        BOARDINPUT_TOGGLE,      // custom combos ON / OFF
+        BOARDINPUT_LINKS,       // Delete / Y: edit the links out of the selected circle
     };
 
     struct HUDSTATE
@@ -154,7 +155,13 @@ public:
     // test support (deterministic, no game objects): returns the move the
     // router would pick, or MOVE_NONE with the reason in pszReason.
     static MOVE PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent, int32 nRepeat,
-                             char* pszReason, size_t capacity);
+                             char* pszReason, size_t capacity, BUTTON buttonCurrent = BUTTON_NONE);
+
+    // v0.3.0: cut links. A cut link from slot N (button "from") to slot N+1
+    // (button "to") stops the string there; the other links into that slot
+    // still work. nFromSlot is 0-based.
+    static void SetLinkCut(int32 nFromSlot, BUTTON from, BUTTON to, bool bCut);
+    static bool IsLinkCut(int32 nFromSlot, BUTTON from, BUTTON to);
 };
 
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
