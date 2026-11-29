@@ -142,6 +142,7 @@ namespace
         float       m_fFade;        /* fade-out after a followed effect ended */
         float       m_fPhase;
         float       m_fNow;         /* current intensity (rule * setting * envelope) */
+        bool        m_bPending;     /* traced effect: wait until it has placed itself */
     };
 
 
@@ -695,6 +696,25 @@ namespace
         if (!l.m_bUsed)
             continue;
 
+        if (l.m_bPending)
+        {
+            /* a traced effect: dark until it has run a few frames and moved
+               itself to its tracer, then lit from there */
+            l.m_fAge += dt;
+            l.m_fNow = 0.0f;
+            if (l.m_fAge < 0.05f)
+                continue;
+            RwV3d vPos = l.m_vPos;
+            if (!CEffectManager::GetEffectPosition(l.m_hEffect, &vPos) || CEffectManager::IsEnd(l.m_hEffect))
+            {
+                l.m_bUsed = false;
+                continue;
+            };
+            l.m_vPos = vPos;
+            l.m_bPending = false;
+            l.m_fAge = 0.0f;
+        };
+
         l.m_fAge += dt;
         if (l.m_pRule->m_bFollow)
         {
@@ -747,7 +767,6 @@ namespace
 
 /*static*/ void CCoolLighting::OnEffectPlay(const char* pszName, const void* pvPosition, unsigned int hEffect, bool bTrace)
 {
-    (void)bTrace;
     if (!s_cl.m_bAvailable || !s_cl.m_bStage || !pszName || !pvPosition || (hEffect == 0))
         return;
 
@@ -782,6 +801,7 @@ namespace
     l.m_fFade = 1.0f;
     l.m_fPhase = static_cast<float>(hEffect % 97u) * 0.37f;
     l.m_fNow = 0.0f;
+    l.m_bPending = bTrace;
     ++s_cl.m_nLightsSeen;
 };
 

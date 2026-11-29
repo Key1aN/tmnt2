@@ -361,7 +361,7 @@ namespace
 
     // ---- v1.2.10 menu renderer (game font + flat panels) ----
 
-    static const char* MENU_VERSION = "v1.2.31";
+    static const char* MENU_VERSION = "v1.2.32";
 
     enum MENUSIZE
     {

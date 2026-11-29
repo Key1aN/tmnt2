@@ -969,7 +969,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 {
     switch (index)
     {
-    case ITEM_ENABLE:        return "CUSTOM COMBO ARCHITECT v0.3.0 (LEONARDO)";
+    case ITEM_ENABLE:        return "CUSTOM COMBO ARCHITECT v0.3.1 (LEONARDO)";
     case ITEM_SLOT_FIRST:    return "COMBO SLOTS  (W = WEAK / A,  S = STRONG / B)";
     case ITEM_RULE_CRYSTAL:  return "TRANSITION RULES";
     case ITEM_HUD:           return "DISPLAY";

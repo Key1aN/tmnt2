@@ -525,15 +525,18 @@ static inline CEffect* EffectFromHandle(uint32 hEffect)
 
 
 /* Cool Lighting: effects that give off light (hits, fire, specials, torches...) */
-static void NotifyCoolLighting(const char* pszName, CEffect* pEffect)
+static void NotifyCoolLighting(const char* pszName, CEffect* pEffect, bool bTrace = false)
 {
     if (!CCoolLighting::IsAvailable() || !pEffect)
         return;
 
+    // Never ask the tracer here: a traced effect can be started inside its
+    // owner's constructor (Hun's white smoke in CBaseHunChr's thinking
+    // observer), before the owner has a model, and reading its body position
+    // then crashes (null model, Debug Tools v1.2.31 report). The light of a
+    // traced effect waits until the effect has run and placed itself.
     RwV3d vPosition = Math::VECTOR3_ZERO;
-    bool bTrace = pEffect->GetPositionFromObject(&vPosition);
-    if (!bTrace)
-        pEffect->GetPosition(&vPosition);
+    pEffect->GetPosition(&vPosition);
     CCoolLighting::OnEffectPlay(pszName, &vPosition, pEffect->GetHandle(), bTrace);
 };
 
@@ -652,7 +655,7 @@ static void NotifyCoolLighting(const char* pszName, CEffect* pEffect)
     pEffectPlay->SetSoundPlay(bPlaySound);
 
     EffectContainer().Play(pEffectPlay);
-    NotifyCoolLighting(pszName, pEffectPlay);
+    NotifyCoolLighting(pszName, pEffectPlay, true);
 
     return pEffectPlay->GetHandle();
 };
@@ -688,7 +691,7 @@ static void NotifyCoolLighting(const char* pszName, CEffect* pEffect)
     pEffectPlay->SetSoundPlay(bPlaySound);
 
     EffectContainer().Play(pEffectPlay);
-    NotifyCoolLighting(pszName, pEffectPlay);
+    NotifyCoolLighting(pszName, pEffectPlay, true);
 
     return pEffectPlay->GetHandle();
 };
@@ -764,8 +767,9 @@ static void NotifyCoolLighting(const char* pszName, CEffect* pEffect)
     if (!pEffect || !EffectContainer().IsExist(pEffect))
         return false;
 
-    if (!pEffect->GetPositionFromObject(pvPosition))
-        pEffect->GetPosition(pvPosition);
+    // the position the effect placed itself at in its own Run (a traced
+    // effect follows its tracer there); the tracer is not read here
+    pEffect->GetPosition(pvPosition);
     return true;
 };
 
