@@ -114,8 +114,8 @@ time and the motion time the transition happened at.
 * Core EXE SHA-256 `883d3cf6161d9d68de1fec56962aaf97b57d50c933771f84aefa7f1727df7967` (6,306,304 bytes).
 * Package SHA-256 `9e1b1671bae6d9935a3d403da4678df9c574cf54ad9fd5b610d3cb846f085bd4`.
 * T2DELTA1 stream of DATA instructions only: no retail EXE or DAT bytes.
-* Branch `claude/custom-combo-architect-v0.1.0-us` on `b2063df` (Enhanced Graphics v1.1.5). It is in the
-  zip as a bundle and a patch; the GitHub push is blocked in this environment.
+* Branch `claude/custom-combo-architect-v0.1.0-us` on `b2063df` (Enhanced Graphics v1.1.5, now also on GitHub as
+  `claude/cool-lighting-v1-0-0-us`). Package: `build-drops/custom-combo-architect-v0-1-0-package-us`.
 
 ## Validation
 
@@ -126,7 +126,7 @@ time and the motion time the transition happened at.
 | Forced full MinGW i686 release build (611 units) | PASS; byte-identical to the incremental build |
 | Same toolchain on the unmodified `b2063df` | reproduces the released EG 1.1.5 core (`ada99408…`, 6,285,312 bytes) except 129 bytes: the embedded build path and the PE checksum |
 | Package: delta applied to the genuine retail `TMNT2.exe` (`b8274784…`) | PASS, output = core SHA above |
-| GitHub Actions MSVC build | not run (push blocked); workflow `build-custom-combo-architect-v0-1-0-us.yml` included |
+| GitHub Actions MSVC build (`build-custom-combo-architect-v0-1-0-us.yml`) | PASS, run 46287543059 (scope check, hook-guard check, Win32 Release build, output markers) |
 | Wine | not possible here (Wine aborts during its own start-up in this sandbox) |
 | Your GTX 1660 Ti PC | **pending** — see the test plan |
 
