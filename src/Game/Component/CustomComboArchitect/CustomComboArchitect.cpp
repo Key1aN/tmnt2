@@ -13,8 +13,14 @@
 #include "System/PC/PCModFeatures.hpp"
 #include "System/PC/PCFrameStats.hpp"
 
+#if defined(TMNT2_IMGUI)
+#include "imgui.h"
+#endif /* defined(TMNT2_IMGUI) */
+
 #include <cstdio>
 #include <cstring>
+#include <cstdlib>
+#include <cmath>
 
 
 namespace
@@ -31,23 +37,113 @@ namespace
     //  CChainMotionParameter); 0 means the motion has no chain block, i.e. it
     //  is a retail finisher. Last hit end = the latest hit-sphere end time.
     //
-    //  Readable names only describe the data (hit count, reaction, power).
+    //  Names: the in-game combo names without the word "Combo" (AAB Triple,
+    //  AAC Blow, AABB Quadruple, AABC Stun, AABBB Aerial, AABBC Charge);
+    //  A / AA continue the series (Single, Double).
     //
     static const CCA::MOVEINFO s_aMove[CCA::MOVE_NUM] =
     {
         //  move              motion        readable name (from data)       status                                chain    lastHit  length  open   follow exper.
-        { CCA::MOVE_NONE,    "-",          "(empty)",                      PLAYERTYPES::STATUS_INVALID,          0.0f,    0.0f,    0.0f,   false, false, false },
-        { CCA::MOVE_A,       "A",          "1 hit, knock, power 5",        PLAYERTYPES::STATUS_ATTACK_A,         0.2333f, 0.2000f, 0.5333f, true, true,  false },
-        { CCA::MOVE_AA,      "AA",         "1 hit, knock, power 5",        PLAYERTYPES::STATUS_ATTACK_AA,        0.2000f, 0.2000f, 0.6000f, true, true,  false },
-        { CCA::MOVE_AAB,     "AAB",        "2 hits, knock, 5+5",           PLAYERTYPES::STATUS_ATTACK_AAB,       0.4333f, 0.4333f, 0.7333f, true, true,  false },
-        { CCA::MOVE_AAC,     "AAC",        "2 hits, launch, 5+10",         PLAYERTYPES::STATUS_ATTACK_AAC,       0.0f,    0.5000f, 1.0000f, true, true,  false },
-        { CCA::MOVE_AABB,    "AABB",       "1 hit, knock, power 15",       PLAYERTYPES::STATUS_ATTACK_AABB,      0.4667f, 0.4000f, 0.7333f, true, true,  false },
-        { CCA::MOVE_AABC,    "AABC",       "1 hit, stun 4 s, power 10",    PLAYERTYPES::STATUS_ATTACK_AABC,      0.0f,    0.4333f, 0.6667f, true, true,  false },
-        { CCA::MOVE_AABBB,   "AABBB",      "4 hits, knock, 3+3+3+6",       PLAYERTYPES::STATUS_ATTACK_AABBB,     0.0f,    0.6667f, 0.7333f, true, true,  false },
-        { CCA::MOVE_AABBC,   "AABBC",      "1 hit + charge wave, 5",       PLAYERTYPES::STATUS_ATTACK_AABBC,     0.0f,    0.4333f, 0.7333f, true, true,  false },
-        { CCA::MOVE_B,       "B",          "uncharged, launch, power 10",  PLAYERTYPES::STATUS_ATTACK_B,         0.0f,    0.4000f, 0.9000f, true, true,  true  },
-        { CCA::MOVE_RUN,     "RunAttack",  "2 hits, launch, 4+6",          PLAYERTYPES::STATUS_ATTACK_RUN,       0.0f,    0.4333f, 0.8333f, true, true,  true  },
-        { CCA::MOVE_CHARGE,  "B (hold)",   "retail charge attack",         PLAYERTYPES::STATUS_ATTACK_B_CHARGE,  0.0f,    0.4000f, 0.9000f, true, false, false },
+        { CCA::MOVE_NONE,    "-",          "End of string",                PLAYERTYPES::STATUS_INVALID,          0.0f,    0.0f,    0.0f,   false, false, false },
+        { CCA::MOVE_A,       "A",          "Single",                       PLAYERTYPES::STATUS_ATTACK_A,         0.2333f, 0.2000f, 0.5333f, true, true,  false },
+        { CCA::MOVE_AA,      "AA",         "Double",                       PLAYERTYPES::STATUS_ATTACK_AA,        0.2000f, 0.2000f, 0.6000f, true, true,  false },
+        { CCA::MOVE_AAB,     "AAB",        "Triple",                       PLAYERTYPES::STATUS_ATTACK_AAB,       0.4333f, 0.4333f, 0.7333f, true, true,  false },
+        { CCA::MOVE_AAC,     "AAC",        "Blow",                         PLAYERTYPES::STATUS_ATTACK_AAC,       0.0f,    0.5000f, 1.0000f, true, true,  false },
+        { CCA::MOVE_AABB,    "AABB",       "Quadruple",                    PLAYERTYPES::STATUS_ATTACK_AABB,      0.4667f, 0.4000f, 0.7333f, true, true,  false },
+        { CCA::MOVE_AABC,    "AABC",       "Stun",                         PLAYERTYPES::STATUS_ATTACK_AABC,      0.0f,    0.4333f, 0.6667f, true, true,  false },
+        { CCA::MOVE_AABBB,   "AABBB",      "Aerial",                       PLAYERTYPES::STATUS_ATTACK_AABBB,     0.0f,    0.6667f, 0.7333f, true, true,  false },
+        { CCA::MOVE_AABBC,   "AABBC",      "Charge",                       PLAYERTYPES::STATUS_ATTACK_AABBC,     0.0f,    0.4333f, 0.7333f, true, true,  false },
+        { CCA::MOVE_B,       "B",          "Strong Attack",                PLAYERTYPES::STATUS_ATTACK_B,         0.0f,    0.4000f, 0.9000f, true, true,  true  },
+        { CCA::MOVE_RUN,     "RunAttack",  "Run Attack",                   PLAYERTYPES::STATUS_ATTACK_RUN,       0.0f,    0.4333f, 0.8333f, true, true,  true  },
+        { CCA::MOVE_CHARGE,  "B (hold)",   "Charge Attack",                PLAYERTYPES::STATUS_ATTACK_B_CHARGE,  0.0f,    0.4000f, 0.9000f, true, false, false },
+    };
+
+
+    //
+    //  Hit spheres per move (same retail data): active window in motion
+    //  seconds, base power (before crystal / power-up multipliers) and the
+    //  reaction. Shown on the move card and checked by verify_move_table.py.
+    //
+    struct HITINFO
+    {
+        float m_fStart;
+        float m_fEnd;
+        int32 m_nPower;
+        char  m_reaction;       // 'K' knock, 'F' flyaway (launch), 'S' stun
+    };
+
+    struct HITSET
+    {
+        int32   m_nHit;
+        HITINFO m_aHit[4];
+        float   m_fWave;        // charge-wave timing, 0 = none
+    };
+
+    static const HITSET s_aHits[CCA::MOVE_NUM] =
+    {
+        { 0, {},                                                                                   0.0f    },  // NONE
+        { 1, { { 0.100f, 0.200f,  5, 'K' } },                                                      0.0f    },  // A
+        { 1, { { 0.100f, 0.200f,  5, 'K' } },                                                      0.0f    },  // AA
+        { 2, { { 0.233f, 0.300f,  5, 'K' }, { 0.333f, 0.433f,  5, 'K' } },                         0.0f    },  // AAB
+        { 2, { { 0.167f, 0.500f,  5, 'K' }, { 0.167f, 0.500f, 10, 'F' } },                         0.0f    },  // AAC
+        { 1, { { 0.267f, 0.400f, 15, 'K' } },                                                      0.0f    },  // AABB
+        { 1, { { 0.267f, 0.433f, 10, 'S' } },                                                      0.0f    },  // AABC
+        { 4, { { 0.233f, 0.400f,  3, 'K' }, { 0.300f, 0.433f,  3, 'K' },
+               { 0.433f, 0.600f,  3, 'K' }, { 0.467f, 0.667f,  6, 'K' } },                         0.0f    },  // AABBB
+        { 1, { { 0.200f, 0.433f,  5, 'K' } },                                                      0.3333f },  // AABBC
+        { 1, { { 0.300f, 0.400f, 10, 'F' } },                                                      0.0f    },  // B (no charge)
+        { 2, { { 0.267f, 0.400f,  4, 'K' }, { 0.333f, 0.433f,  6, 'F' } },                         0.0f    },  // RunAttack
+        { 1, { { 0.300f, 0.400f, 10, 'F' } },                                                      0.3000f },  // B (hold): wave by charge
+    };
+
+
+    // strongest reaction of a move: 'F' launch > 'S' stun > 'W' wave > 'K' knock
+    static char MoveReaction(CCA::MOVE move)
+    {
+        const HITSET& h = s_aHits[move];
+        char r = 'K';
+        for (int32 i = 0; i < h.m_nHit; ++i)
+        {
+            if (h.m_aHit[i].m_reaction == 'F')
+                return 'F';
+            if (h.m_aHit[i].m_reaction == 'S')
+                r = 'S';
+        };
+        if ((r == 'K') && (h.m_fWave > 0.0f))
+            r = 'W';
+        return r;
+    };
+
+
+    // "2 hits, knock, 5+5" (from the hit table)
+    static void MoveSummary(CCA::MOVE move, char* pszBuffer, size_t capacity)
+    {
+        const HITSET& h = s_aHits[move];
+        if (h.m_nHit == 0)
+        {
+            std::snprintf(pszBuffer, capacity, "%s", "the string ends here");
+            return;
+        };
+
+        char szPower[32] = "";
+        size_t len = 0;
+        for (int32 i = 0; i < h.m_nHit; ++i)
+        {
+            int n = std::snprintf(szPower + len, sizeof(szPower) - len, "%s%d", (i ? "+" : ""), h.m_aHit[i].m_nPower);
+            if (n > 0)
+                len += static_cast<size_t>(n);
+        };
+
+        const char* pszReaction = "knock";
+        switch (MoveReaction(move))
+        {
+        case 'F': pszReaction = "launch"; break;
+        case 'S': pszReaction = "stun 4 s"; break;
+        case 'W': pszReaction = "knock + wave"; break;
+        default: break;
+        };
+
+        std::snprintf(pszBuffer, capacity, "%d hit%s, %s, power %s", h.m_nHit, (h.m_nHit > 1 ? "s" : ""), pszReaction, szPower);
     };
 
 
@@ -55,11 +151,15 @@ namespace
     {
         PRESET_SHOWCASE = 0,
         PRESET_CLASSIC,
+        PRESET_BUILD1,
+        PRESET_BUILD2,
+        PRESET_BUILD3,
         PRESET_CUSTOM,
         PRESET_NUM,
+        BUILD_NUM = 3,
     };
 
-    static const char* s_apszPreset[PRESET_NUM] = { "Showcase mix", "Classic path (A A B B B)", "Custom" };
+    static const char* s_apszPreset[PRESET_NUM] = { "Showcase mix", "Classic path (A A B B B)", "Build 1", "Build 2", "Build 3", "Custom" };
 
     struct PRESETDATA
     {
@@ -67,7 +167,7 @@ namespace
         CCA::MOVE m_aSlot[CCA::SLOT_MAX][CCA::BUTTON_NUM];   // [slot][button], BUTTON_NONE column unused
     };
 
-    static const PRESETDATA s_aPresetData[PRESET_CUSTOM] =
+    static const PRESETDATA s_aPresetData[PRESET_BUILD1] =
     {
         // Showcase mix: every slot plays a different retail move per button.
         //   W-W-S = A > AA > AAC     S-W-W = B (charge) > AA > AABB
@@ -113,6 +213,8 @@ namespace
         PLAYERTYPES::STATUS m_status;
         int32               m_nRepeat;
         CCA::BUTTON         m_latched;
+        bool                m_bRefused;     // the last press was not used (HUD)
+        float               m_fEndTime;     // when the string ended (HUD fade)
         CCA::ROUTEINFO      m_info;
     };
 
@@ -126,8 +228,10 @@ namespace
         int32     m_iRecovery;
         int32     m_nMaxRepeat;         // same move in a row; SLOT_MAX = no limit
         bool      m_bExperimental;
-        bool      m_bHud;
+        int32     m_iHudMode;           // 0 off, 1 fade after the string, 2 always
         float     m_fBadgeStart;
+        PRESETDATA m_aBuild[BUILD_NUM];
+        bool      m_abBuild[BUILD_NUM];
         CHAIN     m_aChain[GAMETYPES::PLAYERS_MAX];
     };
 
@@ -141,8 +245,37 @@ namespace
         if ((iPreset < 0) || (iPreset >= PRESET_CUSTOM))
             return;
 
+        if (iPreset >= PRESET_BUILD1)
+        {
+            if (!st.m_abBuild[iPreset - PRESET_BUILD1])
+                return;     // empty build: nothing to load
+            st.m_profile = st.m_aBuild[iPreset - PRESET_BUILD1];
+        }
+        else
+        {
+            st.m_profile = s_aPresetData[iPreset];
+        };
         st.m_iPreset = iPreset;
-        st.m_profile = s_aPresetData[iPreset];
+    };
+
+
+    // next loadable preset (skips empty builds)
+    static void CyclePreset(STATE& st, int32 step)
+    {
+        int32 p = ((st.m_iPreset >= PRESET_CUSTOM) ? ((step > 0) ? -1 : PRESET_CUSTOM) : st.m_iPreset);
+        for (int32 i = 0; i < PRESET_CUSTOM; ++i)
+        {
+            p += ((step < 0) ? -1 : 1);
+            if (p < 0)
+                p = PRESET_CUSTOM - 1;
+            if (p >= PRESET_CUSTOM)
+                p = 0;
+            if ((p < PRESET_BUILD1) || st.m_abBuild[p - PRESET_BUILD1])
+            {
+                ApplyPreset(st, p);
+                return;
+            };
+        };
     };
 
 
@@ -160,11 +293,15 @@ namespace
         c.m_latched = CCA::BUTTON_NONE;
 
         // keep the finished string on screen until the next one starts
+        c.m_fEndTime = CGameProperty::GetTotalElapsedTime();
         c.m_info = info;
         c.m_info.m_bActive = false;
         if (pszResult)
             std::snprintf(c.m_info.m_szLastResult, sizeof(c.m_info.m_szLastResult), "%s", pszResult);
     };
+
+
+    static void LoadSettings(STATE& st);
 
 
     static STATE& St(void)
@@ -178,11 +315,12 @@ namespace
             s_cca.m_iRecovery = RECOVERY_FULL;
             s_cca.m_nMaxRepeat = 2;
             s_cca.m_bExperimental = false;
-            s_cca.m_bHud = true;
+            s_cca.m_iHudMode = 1;
             s_cca.m_fBadgeStart = -1000.0f;
             ApplyPreset(s_cca, PRESET_SHOWCASE);
             for (CHAIN& c : s_cca.m_aChain)
                 ResetChain(c, nullptr);
+            LoadSettings(s_cca);
         };
 
         return s_cca;
@@ -443,6 +581,8 @@ namespace
         if (next == CCA::MOVE_NONE)
         {
             c.m_bClosed = true;
+            c.m_bRefused = true;
+            c.m_fEndTime = Now();
             std::snprintf(c.m_info.m_szLastResult, sizeof(c.m_info.m_szLastResult), "%s", szReason);
             LogLine(rPlayerChr, "REFUSED", szReason);
             return;
@@ -687,7 +827,11 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     {
         // a locked / hidden opener falls back to the retail button
         if (pChain)
-            std::snprintf(pChain->m_info.m_szLastResult, sizeof(pChain->m_info.m_szLastResult), "%s", szReason);
+        {
+            std::snprintf(pChain->m_info.m_szLastResult, sizeof(pChain->m_info.m_szLastResult), "%s (retail opener)", szReason);
+            pChain->m_bRefused = true;
+            pChain->m_fEndTime = Now();
+        };
         return false;
     };
 
@@ -742,6 +886,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     if ((fWindow <= 0.0f) || (fTime >= (fConnect + fWindow)) || rPlayerChr.IsMotionEnd())
     {
         c.m_bClosed = true;
+        c.m_fEndTime = Now();
         std::snprintf(c.m_info.m_szLastResult, sizeof(c.m_info.m_szLastResult), "no press by slot %d connect point", c.m_nSlot + 1);
         LogLine(rPlayerChr, "CLOSED", c.m_info.m_szLastResult);
         ComboLog().Flush();
@@ -752,7 +897,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 /*static*/ bool CCustomComboArchitect::GetHudText(int32 nPlayerNo, char* pszLine1, char* pszLine2, size_t capacity)
 {
     STATE& st = St();
-    if (!st.m_bEnabled || !st.m_bHud)
+    if (!st.m_bEnabled || (st.m_iHudMode == 0))
         return false;
 
     if ((nPlayerNo < 0) || (nPlayerNo >= GAMETYPES::PLAYERS_MAX))
@@ -770,7 +915,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 
 /*static*/ bool CCustomComboArchitect::IsHudEnabled(void)
 {
-    return (St().m_bEnabled && St().m_bHud);
+    return (St().m_bEnabled && (St().m_iHudMode != 0));
 };
 
 
@@ -803,7 +948,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 {
     switch (index)
     {
-    case ITEM_ENABLE:        return "CUSTOM COMBO ARCHITECT v0.1.0 (LEONARDO)";
+    case ITEM_ENABLE:        return "CUSTOM COMBO ARCHITECT v0.2.0 (LEONARDO)";
     case ITEM_SLOT_FIRST:    return "COMBO SLOTS  (W = WEAK / A,  S = STRONG / B)";
     case ITEM_RULE_CRYSTAL:  return "TRANSITION RULES";
     case ITEM_HUD:           return "DISPLAY";
@@ -861,7 +1006,9 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
                 pszTag = "  [LOCKED]";
             else if (info.m_bExperimental)
                 pszTag = "  [TEST]";
-            std::snprintf(pszBuffer, capacity, "%-29s  %s  %s%s", szLabel, info.m_pszMotion, info.m_pszName, pszTag);
+            char szSummary[48];
+            MoveSummary(move, szSummary, sizeof(szSummary));
+            std::snprintf(pszBuffer, capacity, "%-29s  %s  %s (%s)%s", szLabel, info.m_pszMotion, info.m_pszName, szSummary, pszTag);
         };
     }
     else if (index == ITEM_RULE_CRYSTAL)
@@ -886,7 +1033,8 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     }
     else if (index == ITEM_HUD)
     {
-        std::snprintf(pszBuffer, capacity, "%-29s  %s", "Combo HUD", st.m_bHud ? "ON" : "OFF");
+        static const char* s_apszHud[] = { "Off", "Fade after the string", "Always" };
+        std::snprintf(pszBuffer, capacity, "%-29s  %s", "Combo HUD", s_apszHud[st.m_iHudMode % 3]);
     }
     else if (index == ITEM_STATUS_MODE)
     {
@@ -1004,12 +1152,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     }
     else if (index == ITEM_PRESET)
     {
-        int32 p = st.m_iPreset + step;
-        if (p < 0)
-            p = PRESET_CUSTOM - 1;
-        if (p >= PRESET_CUSTOM)
-            p = 0;
-        ApplyPreset(st, p);
+        CyclePreset(st, step);
     }
     else if (index == ITEM_LENGTH)
     {
@@ -1064,7 +1207,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     }
     else if (index == ITEM_HUD)
     {
-        st.m_bHud = !st.m_bHud;
+        st.m_iHudMode = ((st.m_iHudMode + 1) % 3);
     }
     else if (index == ITEM_RESET_DEFAULT)
     {
@@ -1074,6 +1217,8 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     {
         SetEnabled(false);
     };
+
+    Save();
 };
 
 
@@ -1116,8 +1261,10 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     }
     else if (index == ITEM_HUD)
     {
-        st.m_bHud = true;
+        st.m_iHudMode = 1;
     };
+
+    Save();
 };
 
 
@@ -1129,7 +1276,1076 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     st.m_iRecovery = RECOVERY_FULL;
     st.m_nMaxRepeat = 2;
     st.m_bExperimental = false;
-    st.m_bHud = true;
+    st.m_iHudMode = 1;
+
+    Save();
 };
+
+
+//
+//  ---- settings file: TMNT2_combos.ini next to the game ----
+//
+//  The current profile, the rules and three saved builds. Custom combos
+//  themselves always start OFF (BEFORE / AFTER stays a deliberate switch).
+//
+namespace
+{
+    static const char* SETTINGS_FILE = "TMNT2_combos.ini";
+
+    static const char* MoveKey(CCA::MOVE move)
+    {
+        static const char* s_apszKey[CCA::MOVE_NUM] =
+        { "NONE", "A", "AA", "AAB", "AAC", "AABB", "AABC", "AABBB", "AABBC", "B", "RUN", "CHARGE" };
+        return s_apszKey[((move >= 0) && (move < CCA::MOVE_NUM)) ? move : 0];
+    };
+
+
+    static CCA::MOVE MoveFromKey(const char* psz)
+    {
+        for (int32 i = 0; i < CCA::MOVE_NUM; ++i)
+        {
+            if (std::strcmp(psz, MoveKey(static_cast<CCA::MOVE>(i))) == 0)
+                return static_cast<CCA::MOVE>(i);
+        };
+        return CCA::MOVE_NONE;
+    };
+
+
+    // "4;A,CHARGE;AA,AAB;..." <-> PRESETDATA
+    static void FormatProfile(const PRESETDATA& data, char* pszBuffer, size_t capacity)
+    {
+        size_t len = 0;
+        int n = std::snprintf(pszBuffer, capacity, "%d", data.m_nLength);
+        len = ((n > 0) ? static_cast<size_t>(n) : 0);
+        for (int32 i = 0; (i < CCA::SLOT_MAX) && (len < capacity); ++i)
+        {
+            n = std::snprintf(pszBuffer + len, capacity - len, ";%s,%s",
+                              MoveKey(data.m_aSlot[i][CCA::BUTTON_WEAK]), MoveKey(data.m_aSlot[i][CCA::BUTTON_STRONG]));
+            if (n > 0)
+                len += static_cast<size_t>(n);
+        };
+    };
+
+
+    static bool ParseProfile(const char* psz, PRESETDATA& data)
+    {
+        PRESETDATA out;
+        std::memset(&out, 0, sizeof(out));
+        out.m_nLength = std::atoi(psz);
+        if ((out.m_nLength < CCA::SLOT_MIN) || (out.m_nLength > CCA::SLOT_MAX))
+            return false;
+
+        const char* p = std::strchr(psz, ';');
+        for (int32 i = 0; (i < CCA::SLOT_MAX) && p; ++i)
+        {
+            char szW[16] = "", szS[16] = "";
+            if (std::sscanf(p + 1, "%15[^,;],%15[^,;\r\n]", szW, szS) != 2)
+                return false;
+            out.m_aSlot[i][CCA::BUTTON_WEAK] = MoveFromKey(szW);
+            out.m_aSlot[i][CCA::BUTTON_STRONG] = MoveFromKey(szS);
+            p = std::strchr(p + 1, ';');
+        };
+
+        // slot 1 never empty; the charge only in slot 1
+        if (out.m_aSlot[0][CCA::BUTTON_WEAK] == CCA::MOVE_NONE)
+            out.m_aSlot[0][CCA::BUTTON_WEAK] = CCA::MOVE_A;
+        if (out.m_aSlot[0][CCA::BUTTON_STRONG] == CCA::MOVE_NONE)
+            out.m_aSlot[0][CCA::BUTTON_STRONG] = CCA::MOVE_CHARGE;
+        for (int32 i = 1; i < CCA::SLOT_MAX; ++i)
+        {
+            for (int32 b = CCA::BUTTON_WEAK; b < CCA::BUTTON_NUM; ++b)
+            {
+                if (out.m_aSlot[i][b] == CCA::MOVE_CHARGE)
+                    out.m_aSlot[i][b] = CCA::MOVE_NONE;
+            };
+        };
+
+        data = out;
+        return true;
+    };
+
+
+    static void LoadSettings(STATE& st)
+    {
+        FILE* fp = std::fopen(SETTINGS_FILE, "rb");
+        if (!fp)
+            return;
+
+        char line[256];
+        while (std::fgets(line, sizeof(line), fp))
+        {
+            char* eq = std::strchr(line, '=');
+            if (!eq || (line[0] == '#') || (line[0] == ';') || (line[0] == '['))
+                continue;
+            *eq = '\0';
+            const char* key = line;
+            const char* val = eq + 1;
+
+            if (std::strcmp(key, "profile") == 0)
+            {
+                ParseProfile(val, st.m_profile);
+            }
+            else if (std::strcmp(key, "preset") == 0)
+            {
+                int32 p = std::atoi(val);
+                st.m_iPreset = (((p >= 0) && (p < PRESET_NUM)) ? p : PRESET_CUSTOM);
+            }
+            else if (std::strncmp(key, "build", 5) == 0)
+            {
+                int32 b = std::atoi(key + 5) - 1;
+                if ((b >= 0) && (b < BUILD_NUM))
+                    st.m_abBuild[b] = ParseProfile(val, st.m_aBuild[b]);
+            }
+            else if (std::strcmp(key, "sandbox") == 0)
+                st.m_bSandbox = (std::atoi(val) != 0);
+            else if (std::strcmp(key, "recovery") == 0)
+                st.m_iRecovery = ((std::atoi(val) == RECOVERY_LAST_HIT) ? RECOVERY_LAST_HIT : RECOVERY_FULL);
+            else if (std::strcmp(key, "repeat") == 0)
+            {
+                int32 n = std::atoi(val);
+                st.m_nMaxRepeat = (((n >= 1) && (n <= CCA::SLOT_MAX)) ? n : 2);
+            }
+            else if (std::strcmp(key, "experimental") == 0)
+                st.m_bExperimental = (std::atoi(val) != 0);
+            else if (std::strcmp(key, "hud") == 0)
+            {
+                int32 n = std::atoi(val);
+                st.m_iHudMode = (((n >= 0) && (n <= 2)) ? n : 1);
+            };
+        };
+        std::fclose(fp);
+    };
+
+
+    struct BOARD
+    {
+        int32 m_iFocus;         // FOCUS_*
+        int32 m_iSlot;          // board column (== length: the "add slot" column)
+        int32 m_iRow;           // 0 Weak, 1 Strong
+        int32 m_iPalette;       // index in the palette list
+        int32 m_iChip;          // index in the chip row
+        bool  m_bPadUsed;       // show the pad cursor (hidden after a mouse click)
+    };
+
+    enum
+    {
+        FOCUS_BOARD = 0,
+        FOCUS_PALETTE,
+        FOCUS_CHIPS,
+    };
+
+    enum CHIP
+    {
+        CHIP_ENABLE = 0,
+        CHIP_PRESET,
+        CHIP_SAVE1,
+        CHIP_SAVE2,
+        CHIP_SAVE3,
+        CHIP_SLOTS,
+        CHIP_CRYSTAL,
+        CHIP_RECOVERY,
+        CHIP_REPEAT,
+        CHIP_EXPERIMENTAL,
+        CHIP_HUD,
+        CHIP_RESET,
+        CHIP_NUM,
+    };
+
+    static BOARD s_board = { FOCUS_BOARD, 0, 0, 0, 0, false };
+
+
+    static CCA::BUTTON RowButton(int32 row)
+    {
+        return ((row == 0) ? CCA::BUTTON_WEAK : CCA::BUTTON_STRONG);
+    };
+
+
+    // moves the palette offers for a slot, in display order
+    static int32 PaletteList(int32 nSlot, CCA::MOVE* pMove, int32 capacity)
+    {
+        int32 n = 0;
+        for (int32 m = 0; (m < CCA::MOVE_NUM) && (n < capacity); ++m)
+        {
+            if (IsOffered(nSlot, static_cast<CCA::MOVE>(m)))
+                pMove[n++] = static_cast<CCA::MOVE>(m);
+        };
+        return n;
+    };
+
+
+    static void AssignSlot(int32 nSlot, CCA::BUTTON button, CCA::MOVE move)
+    {
+        STATE& st = St();
+        if ((nSlot < 0) || (nSlot >= CCA::SLOT_MAX) || !IsOffered(nSlot, move))
+            return;
+        st.m_profile.m_aSlot[nSlot][button] = move;
+        st.m_iPreset = PRESET_CUSTOM;
+        CCA::Save();
+    };
+
+
+    static void ClearSlot(int32 nSlot, CCA::BUTTON button)
+    {
+        // slot 1 goes back to the retail opener of that button
+        AssignSlot(nSlot, button, ((nSlot > 0) ? CCA::MOVE_NONE : ((button == CCA::BUTTON_WEAK) ? CCA::MOVE_A : CCA::MOVE_CHARGE)));
+    };
+
+
+    static void SetLength(int32 n)
+    {
+        STATE& st = St();
+        n = ((n < CCA::SLOT_MIN) ? CCA::SLOT_MIN : ((n > CCA::SLOT_MAX) ? CCA::SLOT_MAX : n));
+        if (n == st.m_profile.m_nLength)
+            return;
+        st.m_profile.m_nLength = n;
+        st.m_iPreset = PRESET_CUSTOM;
+        if (s_board.m_iSlot > n)
+            s_board.m_iSlot = n;
+        CCA::Save();
+    };
+
+
+    static void SaveBuild(int32 b)
+    {
+        STATE& st = St();
+        st.m_aBuild[b] = st.m_profile;
+        st.m_abBuild[b] = true;
+        st.m_iPreset = PRESET_BUILD1 + b;
+        CCA::Save();
+    };
+
+
+    static void ActivateChip(int32 chip, int32 step)
+    {
+        STATE& st = St();
+        switch (chip)
+        {
+        case CHIP_ENABLE:       CCA::SetEnabled(!st.m_bEnabled); return;
+        case CHIP_PRESET:       CyclePreset(st, step); break;
+        case CHIP_SAVE1:        SaveBuild(0); return;
+        case CHIP_SAVE2:        SaveBuild(1); return;
+        case CHIP_SAVE3:        SaveBuild(2); return;
+        case CHIP_SLOTS:
+            {
+                int32 n = st.m_profile.m_nLength + step;
+                if (n > CCA::SLOT_MAX) n = CCA::SLOT_MIN;
+                if (n < CCA::SLOT_MIN) n = CCA::SLOT_MAX;
+                SetLength(n);
+            };
+            return;
+        case CHIP_CRYSTAL:      st.m_bSandbox = !st.m_bSandbox; break;
+        case CHIP_RECOVERY:     st.m_iRecovery = ((st.m_iRecovery == RECOVERY_FULL) ? RECOVERY_LAST_HIT : RECOVERY_FULL); break;
+        case CHIP_REPEAT:
+            st.m_nMaxRepeat += step;
+            if (st.m_nMaxRepeat > CCA::SLOT_MAX) st.m_nMaxRepeat = 1;
+            if (st.m_nMaxRepeat < 1) st.m_nMaxRepeat = CCA::SLOT_MAX;
+            break;
+        case CHIP_EXPERIMENTAL: CCA::AdjustItem(ITEM_RULE_EXPERIMENTAL, 1, 1); return;
+        case CHIP_HUD:          st.m_iHudMode = ((st.m_iHudMode + ((step < 0) ? 2 : 1)) % 3); break;
+        case CHIP_RESET:        CCA::ResetAll(); return;
+        default: return;
+        };
+        CCA::Save();
+    };
+
+
+    static void ChipLabel(int32 chip, char* pszBuffer, size_t capacity)
+    {
+        STATE& st = St();
+        static const char* s_apszHud[] = { "OFF", "FADE", "ALWAYS" };
+        switch (chip)
+        {
+        case CHIP_ENABLE:       std::snprintf(pszBuffer, capacity, "%s", st.m_bEnabled ? "CUSTOM COMBOS: ON" : "CUSTOM COMBOS: OFF (RETAIL)"); break;
+        case CHIP_PRESET:       std::snprintf(pszBuffer, capacity, "Preset: %s", s_apszPreset[st.m_iPreset]); break;
+        case CHIP_SAVE1:        std::snprintf(pszBuffer, capacity, "Save build 1%s", st.m_abBuild[0] ? "" : " (empty)"); break;
+        case CHIP_SAVE2:        std::snprintf(pszBuffer, capacity, "Save build 2%s", st.m_abBuild[1] ? "" : " (empty)"); break;
+        case CHIP_SAVE3:        std::snprintf(pszBuffer, capacity, "Save build 3%s", st.m_abBuild[2] ? "" : " (empty)"); break;
+        case CHIP_SLOTS:        std::snprintf(pszBuffer, capacity, "Slots: %d", st.m_profile.m_nLength); break;
+        case CHIP_CRYSTAL:      std::snprintf(pszBuffer, capacity, "Crystals: %s", st.m_bSandbox ? "SANDBOX" : "RETAIL"); break;
+        case CHIP_RECOVERY:     std::snprintf(pszBuffer, capacity, "Finisher recovery: %s", (st.m_iRecovery == RECOVERY_FULL) ? "FULL" : "SHORT"); break;
+        case CHIP_REPEAT:
+            if (st.m_nMaxRepeat >= CCA::SLOT_MAX)
+                std::snprintf(pszBuffer, capacity, "%s", "Same move: no limit");
+            else
+                std::snprintf(pszBuffer, capacity, "Same move: max %d", st.m_nMaxRepeat);
+            break;
+        case CHIP_EXPERIMENTAL: std::snprintf(pszBuffer, capacity, "Experimental: %s", st.m_bExperimental ? "ON" : "OFF"); break;
+        case CHIP_HUD:          std::snprintf(pszBuffer, capacity, "HUD: %s", s_apszHud[st.m_iHudMode % 3]); break;
+        case CHIP_RESET:        std::snprintf(pszBuffer, capacity, "%s", "Reset board"); break;
+        default:                if (capacity) pszBuffer[0] = '\0'; break;
+        };
+    };
+
+
+    static const char* UnlockText(CCA::MOVE move)
+    {
+        switch (move)
+        {
+        case CCA::MOVE_AAC:   return "Needs Attack crystal Lv1 (retail unlock)";
+        case CCA::MOVE_AABB:  return "Needs Attack crystal Lv2 (retail unlock)";
+        case CCA::MOVE_AABC:  return "Needs Defence crystal Lv2 (retail unlock)";
+        case CCA::MOVE_AABBB: return "Needs Aerial crystal Lv3 (retail unlock)";
+        case CCA::MOVE_AABBC: return "Needs Charge crystal Lv3 (retail unlock)";
+        default:              return "Always available";
+        };
+    };
+
+
+    // short name drawn inside a circle (the in-game combo names)
+    static const char* NodeLabel(CCA::MOVE move)
+    {
+        switch (move)
+        {
+        case CCA::MOVE_NONE:   return "END";
+        case CCA::MOVE_B:      return "Strong";
+        case CCA::MOVE_RUN:    return "Run";
+        case CCA::MOVE_CHARGE: return "Hold B";
+        default:               return s_aMove[move].m_pszName;
+        };
+    };
+}; /* namespace */
+
+
+/*static*/ void CCustomComboArchitect::Save(void)
+{
+    STATE& st = St();
+    FILE* fp = std::fopen(SETTINGS_FILE, "wb");
+    if (!fp)
+        return;
+
+    char sz[160];
+    std::fprintf(fp, "# TMNT2 Custom Combo Architect v0.2.0 - written by the game, edit in the COMBO EDITOR tab\r\n");
+    std::fprintf(fp, "# profile / buildN = slots;W,S per slot (NONE A AA AAB AAC AABB AABC AABBB AABBC B RUN CHARGE)\r\n");
+    FormatProfile(st.m_profile, sz, sizeof(sz));
+    std::fprintf(fp, "profile=%s\r\n", sz);
+    std::fprintf(fp, "preset=%d\r\n", st.m_iPreset);
+    for (int32 b = 0; b < BUILD_NUM; ++b)
+    {
+        if (!st.m_abBuild[b])
+            continue;
+        FormatProfile(st.m_aBuild[b], sz, sizeof(sz));
+        std::fprintf(fp, "build%d=%s\r\n", b + 1, sz);
+    };
+    std::fprintf(fp, "sandbox=%d\r\nrecovery=%d\r\nrepeat=%d\r\nexperimental=%d\r\nhud=%d\r\n",
+                 st.m_bSandbox ? 1 : 0, st.m_iRecovery, st.m_nMaxRepeat, st.m_bExperimental ? 1 : 0, st.m_iHudMode);
+    std::fclose(fp);
+};
+
+
+/*static*/ const char* CCustomComboArchitect::GetMoveRole(MOVE move)
+{
+    return GetMoveInfo(move).m_pszName;
+};
+
+
+/*static*/ int32 CCustomComboArchitect::GetHudMode(void)
+{
+    return St().m_iHudMode;
+};
+
+
+/*static*/ bool CCustomComboArchitect::GetHudState(int32 nPlayerNo, HUDSTATE& rState)
+{
+    STATE& st = St();
+    if (!st.m_bEnabled || (st.m_iHudMode == 0))
+        return false;
+
+    if ((nPlayerNo < 0) || (nPlayerNo >= GAMETYPES::PLAYERS_MAX))
+        nPlayerNo = HumanPlayerNo();
+
+    const CHAIN& c = st.m_aChain[nPlayerNo];
+    std::memset(&rState, 0, sizeof(rState));
+    rState.m_nLength = st.m_profile.m_nLength;
+    for (int32 i = 0; i < SLOT_MAX; ++i)
+    {
+        for (int32 b = BUTTON_WEAK; b < BUTTON_NUM; ++b)
+        {
+            rState.m_aSlot[i][b] = st.m_profile.m_aSlot[i][b];
+            rState.m_abLocked[i][b] = !IsUnlocked(st.m_profile.m_aSlot[i][b]);
+        };
+    };
+    rState.m_nHistory = c.m_info.m_nHistory;
+    for (int32 i = 0; i < c.m_info.m_nHistory; ++i)
+    {
+        rState.m_aMove[i] = c.m_info.m_aMove[i];
+        rState.m_aButton[i] = c.m_info.m_aButton[i];
+    };
+    rState.m_bActive = c.m_info.m_bActive && !c.m_bClosed;
+    rState.m_bRefused = c.m_bRefused;
+
+    // fade: full while the string runs, 2.5 s after it ends, then out
+    float fAlpha = 1.0f;
+    if (!rState.m_bActive)
+    {
+        float fSince = (Now() - c.m_fEndTime);
+        if (st.m_iHudMode == 1)
+            fAlpha = ((fSince < 2.5f) ? 1.0f : ((fSince < 3.0f) ? ((3.0f - fSince) / 0.5f) : 0.0f));
+        else
+            fAlpha = ((fSince < 2.5f) ? 1.0f : 0.55f);
+        if (c.m_info.m_nHistory == 0)
+            fAlpha = ((st.m_iHudMode == 2) ? 0.55f : 0.0f);
+    };
+    rState.m_fAlpha = fAlpha;
+
+    // upper case result for the game font
+    const char* pszResult = c.m_info.m_szLastResult;
+    size_t i = 0;
+    for (; pszResult[i] && (i + 1 < sizeof(rState.m_szResult)); ++i)
+    {
+        char ch = pszResult[i];
+        rState.m_szResult[i] = (((ch >= 'a') && (ch <= 'z')) ? static_cast<char>(ch - 'a' + 'A') : ch);
+    };
+    rState.m_szResult[i] = '\0';
+    return (fAlpha > 0.0f);
+};
+
+
+/*static*/ bool CCustomComboArchitect::BoardWantsBack(void)
+{
+    return (s_board.m_iFocus != FOCUS_BOARD);
+};
+
+
+/*static*/ bool CCustomComboArchitect::BoardInput(BOARDINPUT input)
+{
+    STATE& st = St();
+    BOARD& bd = s_board;
+    bd.m_bPadUsed = true;
+    int32 nLength = st.m_profile.m_nLength;
+    int32 nColumns = nLength + ((nLength < SLOT_MAX) ? 1 : 0);     // + the "add slot" column
+
+    if (input == BOARDINPUT_TOGGLE)
+    {
+        SetEnabled(!st.m_bEnabled);
+        return true;
+    };
+
+    if (bd.m_iFocus == FOCUS_BOARD)
+    {
+        switch (input)
+        {
+        case BOARDINPUT_LEFT:  bd.m_iSlot = ((bd.m_iSlot > 0) ? (bd.m_iSlot - 1) : (nColumns - 1)); break;
+        case BOARDINPUT_RIGHT: bd.m_iSlot = (((bd.m_iSlot + 1) < nColumns) ? (bd.m_iSlot + 1) : 0); break;
+        case BOARDINPUT_UP:    if (bd.m_iRow == 1) bd.m_iRow = 0; else { bd.m_iFocus = FOCUS_CHIPS; bd.m_iChip = 0; }; break;
+        case BOARDINPUT_DOWN:  if (bd.m_iRow == 0) bd.m_iRow = 1; else bd.m_iFocus = FOCUS_CHIPS; break;
+        case BOARDINPUT_ACCEPT:
+            if (bd.m_iSlot >= nLength)
+            {
+                SetLength(nLength + 1);
+            }
+            else
+            {
+                MOVE aList[MOVE_NUM];
+                int32 n = PaletteList(bd.m_iSlot, aList, MOVE_NUM);
+                MOVE cur = st.m_profile.m_aSlot[bd.m_iSlot][RowButton(bd.m_iRow)];
+                bd.m_iPalette = 0;
+                for (int32 i = 0; i < n; ++i)
+                {
+                    if (aList[i] == cur)
+                        bd.m_iPalette = i;
+                };
+                bd.m_iFocus = FOCUS_PALETTE;
+            };
+            break;
+        case BOARDINPUT_CLEAR:
+            if (bd.m_iSlot < nLength)
+                ClearSlot(bd.m_iSlot, RowButton(bd.m_iRow));
+            else if (nLength > SLOT_MIN)
+                SetLength(nLength - 1);
+            break;
+        default: return false;
+        };
+        return true;
+    };
+
+    if (bd.m_iFocus == FOCUS_PALETTE)
+    {
+        MOVE aList[MOVE_NUM];
+        int32 n = PaletteList(bd.m_iSlot, aList, MOVE_NUM);
+        switch (input)
+        {
+        case BOARDINPUT_LEFT:  bd.m_iPalette = ((bd.m_iPalette > 0) ? (bd.m_iPalette - 1) : (n - 1)); break;
+        case BOARDINPUT_RIGHT: bd.m_iPalette = (((bd.m_iPalette + 1) < n) ? (bd.m_iPalette + 1) : 0); break;
+        case BOARDINPUT_ACCEPT:
+            if ((bd.m_iPalette >= 0) && (bd.m_iPalette < n))
+                AssignSlot(bd.m_iSlot, RowButton(bd.m_iRow), aList[bd.m_iPalette]);
+            // God Hand style quick build: on to the next slot, same button
+            if ((bd.m_iSlot + 1) < st.m_profile.m_nLength)
+                ++bd.m_iSlot;
+            bd.m_iFocus = FOCUS_BOARD;
+            break;
+        case BOARDINPUT_UP:
+        case BOARDINPUT_DOWN:
+        case BOARDINPUT_BACK:
+            bd.m_iFocus = FOCUS_BOARD;
+            break;
+        case BOARDINPUT_CLEAR:
+            ClearSlot(bd.m_iSlot, RowButton(bd.m_iRow));
+            bd.m_iFocus = FOCUS_BOARD;
+            break;
+        default: return false;
+        };
+        return true;
+    };
+
+    // chips
+    switch (input)
+    {
+    case BOARDINPUT_LEFT:   bd.m_iChip = ((bd.m_iChip > 0) ? (bd.m_iChip - 1) : (CHIP_NUM - 1)); break;
+    case BOARDINPUT_RIGHT:  bd.m_iChip = (((bd.m_iChip + 1) < CHIP_NUM) ? (bd.m_iChip + 1) : 0); break;
+    case BOARDINPUT_ACCEPT: ActivateChip(bd.m_iChip, 1); break;
+    case BOARDINPUT_CLEAR:  ActivateChip(bd.m_iChip, -1); break;
+    case BOARDINPUT_UP:     bd.m_iFocus = FOCUS_BOARD; bd.m_iRow = 1; break;
+    case BOARDINPUT_DOWN:   bd.m_iFocus = FOCUS_BOARD; bd.m_iRow = 0; break;
+    case BOARDINPUT_BACK:   bd.m_iFocus = FOCUS_BOARD; break;
+    default: return false;
+    };
+    return true;
+};
+
+
+#if defined(TMNT2_IMGUI)
+
+namespace
+{
+    static const ImU32 COL_WEAK      = IM_COL32( 70, 150, 255, 255);
+    static const ImU32 COL_STRONG    = IM_COL32(255, 150,  50, 255);
+    static const ImU32 COL_LIVE      = IM_COL32(120, 235, 255, 255);
+    static const ImU32 COL_LOCK      = IM_COL32(235,  75,  75, 255);
+    static const ImU32 COL_TEST      = IM_COL32(255, 205,  70, 255);
+    static const ImU32 COL_TEXT      = IM_COL32(235, 238, 245, 255);
+    static const ImU32 COL_DIM       = IM_COL32(150, 155, 170, 255);
+    static const ImU32 COL_EMPTY     = IM_COL32( 95, 100, 115, 255);
+    static const ImU32 COL_CURSOR    = IM_COL32(255, 255, 255, 255);
+
+    static inline float MAXF(float a, float b) { return ((a > b) ? a : b); };
+    static inline float MINF(float a, float b) { return ((a < b) ? a : b); };
+
+
+    static ImU32 WithAlpha(ImU32 col, int32 alpha)
+    {
+        return ((col & ~IM_COL32_A_MASK) | (static_cast<ImU32>(alpha & 0xFF) << IM_COL32_A_SHIFT));
+    };
+
+
+    static ImU32 ReactionColor(char r)
+    {
+        switch (r)
+        {
+        case 'F': return IM_COL32(255, 120,  40, 255);  // launch
+        case 'S': return IM_COL32(200, 110, 255, 255);  // stun
+        case 'W': return IM_COL32( 90, 230, 230, 255);  // wave
+        default:  return IM_COL32(170, 175, 190, 255);  // knock
+        };
+    };
+
+
+    static void TextCentered(ImDrawList* dl, ImFont* font, float size, const ImVec2& c, ImU32 col, const char* psz)
+    {
+        ImVec2 ts = font->CalcTextSizeA(size, 10000.0f, 0.0f, psz);
+        dl->AddText(font, size, ImVec2(c.x - (ts.x * 0.5f), c.y - (ts.y * 0.5f)), col, psz);
+    };
+
+
+    static void DashedCircle(ImDrawList* dl, const ImVec2& c, float r, ImU32 col, float thickness)
+    {
+        const int32 DASH = 16;
+        for (int32 i = 0; i < DASH; ++i)
+        {
+            float a0 = (6.2831853f * static_cast<float>(i)) / DASH;
+            float a1 = a0 + ((6.2831853f / DASH) * 0.55f);
+            dl->PathArcTo(c, r, a0, a1, 4);
+            dl->PathStroke(col, ImDrawFlags_None, thickness);
+        };
+    };
+
+
+    // one move circle: fill by button, rim by state, label inside
+    static void DrawMoveCircle(ImDrawList* dl, ImFont* font, const ImVec2& c, float r, CCA::MOVE move, ImU32 colButton,
+                               bool bLive, bool bLocked, bool bHover, bool bCursor, float pulse)
+    {
+        if (move == CCA::MOVE_NONE)
+        {
+            dl->AddCircleFilled(c, r, IM_COL32(28, 30, 36, 235), 40);
+            DashedCircle(dl, c, r, (bHover ? COL_TEXT : COL_EMPTY), 2.0f);
+            TextCentered(dl, font, r * 0.48f, c, COL_EMPTY, "END");
+        }
+        else
+        {
+            if (bLive)
+                dl->AddCircleFilled(c, r + 7.0f + (pulse * 3.0f), WithAlpha(COL_LIVE, 55), 40);
+            dl->AddCircleFilled(c, r, (bLive ? WithAlpha(colButton, 235) : WithAlpha(colButton, (bHover ? 120 : 80))), 40);
+            dl->AddCircle(c, r, (bLocked ? COL_LOCK : (bLive ? COL_LIVE : colButton)), 40, (bLive ? 3.5f : 2.5f));
+
+            // name, fitted to the circle, and the motion identifier under it
+            const char* pszLabel = NodeLabel(move);
+            float size = r * 0.50f;
+            float w1 = font->CalcTextSizeA(1.0f, 10000.0f, 0.0f, pszLabel).x;
+            if ((w1 * size) > (r * 1.70f))
+                size = (r * 1.70f) / w1;
+            TextCentered(dl, font, size, ImVec2(c.x, c.y - (r * 0.10f)), COL_TEXT, pszLabel);
+            TextCentered(dl, font, r * 0.30f, ImVec2(c.x, c.y + (r * 0.40f)), WithAlpha(COL_TEXT, 170),
+                         ((move == CCA::MOVE_CHARGE) ? "B" : s_aMove[move].m_pszMotion));
+
+            // reaction dot (launch / stun / wave)
+            char reaction = MoveReaction(move);
+            if (reaction != 'K')
+            {
+                ImVec2 d(c.x + (r * 0.72f), c.y - (r * 0.72f));
+                dl->AddCircleFilled(d, r * 0.22f, ReactionColor(reaction), 16);
+                dl->AddCircle(d, r * 0.22f, IM_COL32(20, 20, 24, 255), 16, 1.5f);
+            };
+            if (bLocked)
+                TextCentered(dl, font, r * 0.30f, ImVec2(c.x, c.y + r + (r * 0.30f)), COL_LOCK, "LOCKED");
+            else if (s_aMove[move].m_bExperimental)
+                TextCentered(dl, font, r * 0.30f, ImVec2(c.x, c.y + r + (r * 0.30f)), COL_TEST, "TEST");
+        };
+
+        if (bCursor)
+        {
+            dl->AddCircle(c, r + 5.0f + (pulse * 2.0f), COL_CURSOR, 40, 3.0f);
+        };
+    };
+
+
+    static const char* DRAG_TYPE = "CCA_MOVE";
+
+
+    static void DragSource(CCA::MOVE move)
+    {
+        if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
+        {
+            int32 v = static_cast<int32>(move);
+            ImGui::SetDragDropPayload(DRAG_TYPE, &v, sizeof(v));
+            ImGui::Text("%s  %s", NodeLabel(move), s_aMove[move].m_pszName);
+            ImGui::EndDragDropSource();
+        };
+    };
+
+
+    static bool DropTarget(CCA::MOVE& rMove)
+    {
+        bool bDropped = false;
+        if (ImGui::BeginDragDropTarget())
+        {
+            if (const ImGuiPayload* pPayload = ImGui::AcceptDragDropPayload(DRAG_TYPE))
+            {
+                rMove = static_cast<CCA::MOVE>(*static_cast<const int32*>(pPayload->Data));
+                bDropped = true;
+            };
+            ImGui::EndDragDropTarget();
+        };
+        return bDropped;
+    };
+
+
+    // move card: name, summary, unlock, and a timing bar with the hit windows
+    // and the point where the next move may start
+    static void DrawMoveCard(CCA::MOVE move, int32 nSlot, float width)
+    {
+        ImDrawList* dl = ImGui::GetWindowDrawList();
+        ImFont* font = ImGui::GetFont();
+        const float em = ImGui::GetFontSize();
+        const CCA::MOVEINFO& info = s_aMove[move];
+
+        ImVec2 p = ImGui::GetCursorScreenPos();
+        float h = em * 6.4f;
+        dl->AddRectFilled(p, ImVec2(p.x + width, p.y + h), IM_COL32(22, 26, 34, 235), 6.0f);
+        dl->AddRect(p, ImVec2(p.x + width, p.y + h), IM_COL32(70, 90, 120, 255), 6.0f, 0, 1.5f);
+
+        float r = em * 1.6f;
+        ImVec2 c(p.x + em * 0.6f + r, p.y + h * 0.5f);
+        ImU32 colButton = ((s_board.m_iRow == 0) ? COL_WEAK : COL_STRONG);
+        DrawMoveCircle(dl, font, c, r, move, colButton, false, (move != CCA::MOVE_NONE) && !IsUnlocked(move), false, false, 0.0f);
+
+        float x = c.x + r + em * 0.9f;
+        float y = p.y + em * 0.45f;
+        char sz[96];
+        if (move == CCA::MOVE_NONE)
+        {
+            dl->AddText(font, em * 1.15f, ImVec2(x, y), COL_TEXT, "END  -  the string stops here");
+            dl->AddText(ImVec2(x, y + em * 1.6f), COL_DIM, "This button does nothing at this slot; the move before plays out.");
+            ImGui::Dummy(ImVec2(width, h + em * 0.3f));
+            return;
+        };
+
+        std::snprintf(sz, sizeof(sz), "%s  (%s)%s", info.m_pszName, info.m_pszMotion, info.m_bExperimental ? "   [TEST]" : "");
+        dl->AddText(font, em * 1.15f, ImVec2(x, y), COL_TEXT, sz);
+        MoveSummary(move, sz, sizeof(sz));
+        if (move == CCA::MOVE_CHARGE)
+            std::snprintf(sz, sizeof(sz), "%s", "retail charge: hold B, release = launch 10 (x2 + wave when charged)");
+        dl->AddText(ImVec2(x, y + em * 1.5f), COL_DIM, sz);
+        dl->AddText(ImVec2(x, y + em * 2.6f), (IsUnlocked(move) ? COL_DIM : COL_LOCK), UnlockText(move));
+
+        // timing bar: hit windows by reaction, wave tick, next-move point
+        float bx0 = x, bx1 = p.x + width - em * 4.0f;
+        float by0 = p.y + h - em * 2.0f, by1 = by0 + em * 0.6f;
+        float dur = info.m_fDuration;
+        auto X = [&](float t) { return bx0 + ((bx1 - bx0) * ((dur > 0.0f) ? (t / dur) : 0.0f)); };
+        dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx1, by1), IM_COL32(50, 55, 66, 255), 3.0f);
+        const HITSET& hs = s_aHits[move];
+        for (int32 i = 0; i < hs.m_nHit; ++i)
+        {
+            float hy0 = by0 + ((by1 - by0) * static_cast<float>(i) / hs.m_nHit);
+            float hy1 = by0 + ((by1 - by0) * static_cast<float>(i + 1) / hs.m_nHit);
+            dl->AddRectFilled(ImVec2(X(hs.m_aHit[i].m_fStart), hy0), ImVec2(X(hs.m_aHit[i].m_fEnd), hy1), ReactionColor(hs.m_aHit[i].m_reaction));
+        };
+        if (hs.m_fWave > 0.0f)
+            dl->AddLine(ImVec2(X(hs.m_fWave), by0 - 3.0f), ImVec2(X(hs.m_fWave), by1 + 3.0f), ReactionColor('W'), 2.0f);
+        if ((nSlot >= 0) && (move != CCA::MOVE_CHARGE))
+        {
+            float tc = ConnectTime(move);
+            dl->AddLine(ImVec2(X(tc), by0 - 5.0f), ImVec2(X(tc), by1 + 5.0f), IM_COL32(90, 255, 120, 255), 2.5f);
+            std::snprintf(sz, sizeof(sz), "next move from %.2f s", tc);
+            ImVec2 ts = ImGui::CalcTextSize(sz);
+            float tx = X(tc) - ts.x * 0.5f;
+            tx = ((tx + ts.x) > bx1) ? (bx1 - ts.x) : ((tx < bx0) ? bx0 : tx);
+            dl->AddText(ImVec2(tx, by1 + 2.0f), IM_COL32(90, 255, 120, 255), sz);
+        };
+        std::snprintf(sz, sizeof(sz), "%.2f s", dur);
+        dl->AddText(ImVec2(bx1 + em * 0.5f, by0 - em * 0.2f), COL_DIM, sz);
+
+        ImGui::Dummy(ImVec2(width, h + em * 0.3f));
+    };
+}; /* namespace */
+
+
+/*static*/ void CCustomComboArchitect::DrawBoardImGui(float fHeight)
+{
+    STATE& st = St();
+    BOARD& bd = s_board;
+    const float em = ImGui::GetFontSize();
+    const float t = static_cast<float>(ImGui::GetTime());
+    const float pulse = 0.5f + 0.5f * std::sin(t * 5.0f);
+
+    if (!ImGui::BeginChild("comboboard", ImVec2(0.0f, fHeight), ImGuiChildFlags_None))
+    {
+        ImGui::EndChild();
+        return;
+    };
+
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    ImFont* font = ImGui::GetFont();
+    const float width = ImGui::GetContentRegionAvail().x;
+    const int32 nLength = st.m_profile.m_nLength;
+    const int32 nColumns = nLength + ((nLength < SLOT_MAX) ? 1 : 0);
+    if (bd.m_iSlot >= nColumns)
+        bd.m_iSlot = nColumns - 1;
+
+    // ---- status line ----
+    {
+        const char* pszMode = (!IsPackageEnabled() ? "package not enabled in T2 Mod Manager" :
+                               (st.m_bEnabled ? "Leonardo uses this board" : "retail combo tree (press F5 or Y)"));
+        ImGui::TextColored((st.m_bEnabled ? ImVec4(0.45f, 1.0f, 0.55f, 1.0f) : ImVec4(0.75f, 0.75f, 0.80f, 1.0f)),
+                           "%s", (st.m_bEnabled ? "CUSTOM COMBOS ON" : "CUSTOM COMBOS OFF"));
+        ImGui::SameLine();
+        ImGui::TextDisabled("-  %s  -  Combat Overhaul %s", pszMode, CCombatOverhaul::IsEnabled() ? "AFTER" : "BEFORE");
+    };
+
+    // ---- the board ----
+    const CHAIN& live = st.m_aChain[HumanPlayerNo()];
+    // the board takes what the palette, card and chips leave (about 21 lines)
+    float boardH = MAXF(em * 11.0f, MINF(fHeight - (em * 21.5f), em * 24.0f));
+    ImVec2 origin = ImGui::GetCursorScreenPos();
+    dl->AddRectFilled(origin, ImVec2(origin.x + width, origin.y + boardH), IM_COL32(16, 19, 25, 240), 8.0f);
+    dl->AddRect(origin, ImVec2(origin.x + width, origin.y + boardH), IM_COL32(55, 70, 95, 255), 8.0f, 0, 1.5f);
+
+    float startR = MINF(em * 1.4f, boardH * 0.12f);
+    float left = origin.x + em * 1.2f + startR;
+    float dx = (width - (left - origin.x) - em * 1.2f) / (static_cast<float>(nColumns) + 0.15f);
+    float r = MAXF(em * 0.9f, MINF(dx * 0.30f, boardH * 0.15f));
+    float yW = origin.y + boardH * 0.34f;
+    float yS = origin.y + boardH * 0.72f;
+    float yMid = (yW + yS) * 0.5f;
+    auto NodeX = [&](int32 col) { return left + dx * (static_cast<float>(col) + 0.85f); };
+    auto NodeY = [&](int32 row) { return ((row == 0) ? yW : yS); };
+
+    // which node of each slot the live string went through
+    int32 aLiveRow[SLOT_MAX];
+    for (int32 i = 0; i < SLOT_MAX; ++i)
+        aLiveRow[i] = -1;
+    for (int32 i = 0; (i < live.m_info.m_nHistory) && (i < SLOT_MAX); ++i)
+        aLiveRow[i] = ((live.m_info.m_aButton[i] == BUTTON_STRONG) ? 1 : ((live.m_info.m_aButton[i] == BUTTON_WEAK) ? 0 : -1));
+
+    // links: start -> slot 1, slot i -> slot i+1 (both buttons), none out of END
+    auto Link = [&](ImVec2 a, ImVec2 b, ImU32 col, float thick)
+    {
+        float k = (b.x - a.x) * 0.45f;
+        dl->AddBezierCubic(a, ImVec2(a.x + k, a.y), ImVec2(b.x - k, b.y), b, col, thick, 24);
+    };
+    ImVec2 start(left, yMid);
+    for (int32 row = 0; row < 2; ++row)
+    {
+        bool bLive = (aLiveRow[0] == row) && (live.m_info.m_nHistory > 0);
+        Link(ImVec2(start.x + startR, start.y), ImVec2(NodeX(0) - r, NodeY(row)),
+             (bLive ? COL_LIVE : IM_COL32(120, 130, 155, 150)), (bLive ? 4.0f : 2.0f));
+    };
+    for (int32 col = 0; (col + 1) < nLength; ++col)
+    {
+        for (int32 a = 0; a < 2; ++a)
+        {
+            if (st.m_profile.m_aSlot[col][RowButton(a)] == MOVE_NONE)
+                continue;
+            for (int32 b = 0; b < 2; ++b)
+            {
+                bool bEnd = (st.m_profile.m_aSlot[col + 1][RowButton(b)] == MOVE_NONE);
+                bool bLive = ((aLiveRow[col] == a) && (aLiveRow[col + 1] == b));
+                ImU32 colLink = (bLive ? COL_LIVE : (bEnd ? IM_COL32(110, 115, 130, 45) : WithAlpha((b == 0) ? COL_WEAK : COL_STRONG, 95)));
+                Link(ImVec2(NodeX(col) + r, NodeY(a)), ImVec2(NodeX(col + 1) - r, NodeY(b)), colLink, (bLive ? 4.0f : 2.0f));
+            };
+        };
+    };
+
+    // start node and row labels
+    dl->AddCircleFilled(start, startR, IM_COL32(32, 60, 110, 255), 40);
+    dl->AddCircle(start, startR, IM_COL32(110, 170, 255, 255), 40, 2.5f);
+    TextCentered(dl, font, startR * 0.55f, start, COL_TEXT, "LEO");
+    dl->AddText(font, em * 1.25f, ImVec2(origin.x + em * 0.6f, yW - em * 1.6f), COL_WEAK, "W");
+    dl->AddText(ImVec2(origin.x + em * 0.6f, yW - em * 0.35f), WithAlpha(COL_WEAK, 200), "A");
+    dl->AddText(font, em * 1.25f, ImVec2(origin.x + em * 0.6f, yS + em * 0.3f), COL_STRONG, "S");
+    dl->AddText(ImVec2(origin.x + em * 0.6f, yS + em * 1.55f), WithAlpha(COL_STRONG, 200), "B");
+
+    // nodes
+    CCA::MOVE hoverMove = MOVE_NUM;
+    int32 hoverSlot = -1;
+    for (int32 col = 0; col < nColumns; ++col)
+    {
+        float x = NodeX(col);
+        char sz[32];
+        if (col >= nLength)
+        {
+            // "add a slot" column
+            ImVec2 c(x, yMid);
+            ImGui::SetCursorScreenPos(ImVec2(x - r, yMid - r));
+            ImGui::PushID(1000 + col);
+            bool bClick = ImGui::InvisibleButton("add", ImVec2(r * 2.0f, r * 2.0f));
+            bool bHover = ImGui::IsItemHovered();
+            ImGui::PopID();
+            bool bCursor = (bd.m_bPadUsed && (bd.m_iFocus == FOCUS_BOARD) && (bd.m_iSlot == col));
+            DashedCircle(dl, c, r * 0.75f, (bHover || bCursor) ? COL_TEXT : COL_EMPTY, 2.0f);
+            TextCentered(dl, font, r * 0.9f, ImVec2(c.x, c.y - 1.0f), (bHover || bCursor) ? COL_TEXT : COL_EMPTY, "+");
+            TextCentered(dl, font, em * 0.85f, ImVec2(c.x, c.y + r * 0.75f + em * 0.7f), COL_DIM, "add slot");
+            if (bCursor)
+                dl->AddCircle(c, r * 0.75f + 5.0f + pulse * 2.0f, COL_CURSOR, 40, 3.0f);
+            if (bClick)
+            {
+                SetLength(nLength + 1);
+                bd.m_bPadUsed = false;
+            };
+            continue;
+        };
+
+        std::snprintf(sz, sizeof(sz), "SLOT %d", col + 1);
+        TextCentered(dl, font, em, ImVec2(x, origin.y + em * 0.9f), COL_DIM, sz);
+        if ((col == (nLength - 1)) && (nLength > SLOT_MIN))
+        {
+            // remove the last slot
+            ImVec2 xc(x + r * 0.95f, origin.y + em * 0.9f);
+            ImGui::SetCursorScreenPos(ImVec2(xc.x - em * 0.5f, xc.y - em * 0.5f));
+            ImGui::PushID(2000 + col);
+            if (ImGui::InvisibleButton("remove", ImVec2(em, em)))
+                SetLength(nLength - 1);
+            bool bHover = ImGui::IsItemHovered();
+            ImGui::PopID();
+            TextCentered(dl, font, em, xc, (bHover ? COL_LOCK : COL_EMPTY), "x");
+            if (bHover)
+                ImGui::SetTooltip("Remove slot %d", col + 1);
+        };
+
+        for (int32 row = 0; row < 2; ++row)
+        {
+            BUTTON button = RowButton(row);
+            MOVE move = st.m_profile.m_aSlot[col][button];
+            ImVec2 c(x, NodeY(row));
+
+            ImGui::SetCursorScreenPos(ImVec2(c.x - r, c.y - r));
+            ImGui::PushID(col * 2 + row);
+            bool bClick = ImGui::InvisibleButton("node", ImVec2(r * 2.0f, r * 2.0f));
+            bool bHover = ImGui::IsItemHovered();
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+                ClearSlot(col, button);
+            if (move != MOVE_NONE)
+                DragSource(move);
+            MOVE dropped = MOVE_NONE;
+            if (DropTarget(dropped))
+            {
+                AssignSlot(col, button, dropped);
+                bd.m_iSlot = col;
+                bd.m_iRow = row;
+            };
+            ImGui::PopID();
+            if (bClick)
+            {
+                bd.m_iSlot = col;
+                bd.m_iRow = row;
+                bd.m_iFocus = FOCUS_BOARD;
+                bd.m_bPadUsed = false;
+            };
+            if (bHover)
+            {
+                hoverMove = move;
+                hoverSlot = col;
+            };
+
+            bool bSelected = ((bd.m_iSlot == col) && (bd.m_iRow == row));
+            bool bLive = (aLiveRow[col] == row) && (col < live.m_info.m_nHistory);
+            bool bNow = bLive && live.m_info.m_bActive && ((col + 1) == live.m_info.m_nHistory);
+            DrawMoveCircle(dl, font, c, r, move, ((row == 0) ? COL_WEAK : COL_STRONG), bLive,
+                           (move != MOVE_NONE) && !IsUnlocked(move), bHover, false, (bNow ? pulse : 0.0f));
+            if (bSelected)
+                dl->AddCircle(c, r + 5.0f + ((bd.m_iFocus == FOCUS_BOARD) ? pulse * 2.0f : 0.0f), COL_CURSOR, 40,
+                              ((bd.m_iFocus == FOCUS_BOARD) ? 3.0f : 2.0f));
+        };
+    };
+
+    // last router decision, bottom of the board
+    {
+        char sz[192];
+        size_t len = 0;
+        sz[0] = '\0';
+        for (int32 i = 0; i < live.m_info.m_nHistory; ++i)
+        {
+            int n = std::snprintf(sz + len, sizeof(sz) - len, "%s%s", (i ? " > " : ""), NodeLabel(live.m_info.m_aMove[i]));
+            if (n > 0)
+                len += static_cast<size_t>(n);
+        };
+        if (!live.m_info.m_nHistory)
+            std::snprintf(sz, sizeof(sz), "%s", "Play a string: the path you take lights up here.");
+        else if (len < sizeof(sz))
+            std::snprintf(sz + len, sizeof(sz) - len, "   -   %s%s", (live.m_bRefused ? "refused: " : ""),
+                          (live.m_info.m_bActive && !live.m_bClosed) ? "in progress" : live.m_info.m_szLastResult);
+        dl->AddText(ImVec2(origin.x + em * 0.7f, origin.y + boardH - em * 1.35f),
+                    (live.m_bRefused ? COL_LOCK : (live.m_info.m_bActive ? COL_LIVE : COL_DIM)), sz);
+        const char* pszLegend = "dots:  orange launch   purple stun   teal wave";
+        ImVec2 ls = ImGui::CalcTextSize(pszLegend);
+        dl->AddText(ImVec2(origin.x + width - ls.x - em * 0.7f, origin.y + boardH - em * 1.35f), COL_DIM, pszLegend);
+    };
+
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + boardH + em * 0.5f));
+
+    // ---- palette for the selected node ----
+    int32 nSel = ((bd.m_iSlot < nLength) ? bd.m_iSlot : (nLength - 1));
+    BUTTON selButton = RowButton(bd.m_iRow);
+    MOVE aList[MOVE_NUM];
+    int32 nList = PaletteList(nSel, aList, MOVE_NUM);
+    {
+        ImGui::TextColored((bd.m_iRow == 0) ? ImVec4(0.45f, 0.70f, 1.0f, 1.0f) : ImVec4(1.0f, 0.65f, 0.30f, 1.0f),
+                           "SLOT %d  %s", nSel + 1, (bd.m_iRow == 0) ? "WEAK (A)" : "STRONG (B)");
+        ImGui::SameLine();
+        ImGui::TextDisabled("click a move (or drag it onto any circle)   right-click a circle = clear");
+
+        float step = MINF(em * 5.6f, width / MAXF(1.0f, static_cast<float>(nList)));
+        float pr = MINF(em * 2.1f, step * 0.40f);
+        ImVec2 p0 = ImGui::GetCursorScreenPos();
+        p0.x += MAXF(0.0f, (width - (step * static_cast<float>(nList))) * 0.5f);      // centred
+        float py = p0.y + pr + em * 0.5f;
+        for (int32 i = 0; i < nList; ++i)
+        {
+            MOVE move = aList[i];
+            ImVec2 c(p0.x + (step * 0.5f) + (step * static_cast<float>(i)), py);
+            ImGui::SetCursorScreenPos(ImVec2(c.x - pr, c.y - pr));
+            ImGui::PushID(3000 + i);
+            bool bClick = ImGui::InvisibleButton("pal", ImVec2(pr * 2.0f, pr * 2.0f));
+            bool bHover = ImGui::IsItemHovered();
+            DragSource(move);
+            ImGui::PopID();
+            if (bClick)
+            {
+                AssignSlot(nSel, selButton, move);
+                bd.m_bPadUsed = false;
+            };
+            if (bHover)
+            {
+                hoverMove = move;
+                hoverSlot = nSel;
+            };
+            bool bAssigned = (st.m_profile.m_aSlot[nSel][selButton] == move);
+            bool bCursor = (bd.m_bPadUsed && (bd.m_iFocus == FOCUS_PALETTE) && (bd.m_iPalette == i));
+            DrawMoveCircle(dl, font, c, pr, move, ((bd.m_iRow == 0) ? COL_WEAK : COL_STRONG), bAssigned,
+                           (move != MOVE_NONE) && !IsUnlocked(move), bHover, bCursor, pulse);
+            if (bAssigned)
+                TextCentered(dl, font, em * 0.8f, ImVec2(c.x, c.y + pr + em * 0.75f), COL_LIVE, "in slot");
+        };
+        ImGui::SetCursorScreenPos(ImVec2(origin.x, py + pr + em * 1.4f));
+    };
+
+    // ---- move card: hovered > pad cursor in the palette > selected node ----
+    {
+        MOVE cardMove = st.m_profile.m_aSlot[nSel][selButton];
+        int32 cardSlot = nSel;
+        if ((bd.m_iFocus == FOCUS_PALETTE) && (bd.m_iPalette < nList))
+            cardMove = aList[bd.m_iPalette];
+        if (hoverMove != MOVE_NUM)
+        {
+            cardMove = hoverMove;
+            cardSlot = hoverSlot;
+        };
+        DrawMoveCard(cardMove, cardSlot, width);
+    };
+
+    // ---- chips: switch, presets, builds, rules ----
+    {
+        float x = 0.0f;
+        for (int32 i = 0; i < CHIP_NUM; ++i)
+        {
+            char sz[64];
+            ChipLabel(i, sz, sizeof(sz));
+            float w = ImGui::CalcTextSize(sz).x + (ImGui::GetStyle().FramePadding.x * 2.0f);
+            if ((i > 0) && ((x + ImGui::GetStyle().ItemSpacing.x + w) <= width))
+            {
+                ImGui::SameLine();
+                x += ImGui::GetStyle().ItemSpacing.x;
+            }
+            else
+            {
+                x = 0.0f;
+            };
+            x += w;
+
+            bool bCursor = (bd.m_bPadUsed && (bd.m_iFocus == FOCUS_CHIPS) && (bd.m_iChip == i));
+            int32 nPush = 0;
+            if (i == CHIP_ENABLE)
+            {
+                ImGui::PushStyleColor(ImGuiCol_Button, st.m_bEnabled ? ImVec4(0.10f, 0.45f, 0.22f, 1.0f) : ImVec4(0.30f, 0.30f, 0.34f, 1.0f));
+                ++nPush;
+            };
+            if (bCursor)
+            {
+                ImGui::PushStyleColor(ImGuiCol_Border, ImVec4(1.0f, 1.0f, 1.0f, 1.0f));
+                ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.0f);
+            };
+            ImGui::PushID(4000 + i);
+            if (ImGui::Button(sz))
+            {
+                ActivateChip(i, 1);
+                bd.m_bPadUsed = false;
+            };
+            if (ImGui::IsItemClicked(ImGuiMouseButton_Right))
+                ActivateChip(i, -1);
+            ImGui::PopID();
+            if (bCursor)
+            {
+                ImGui::PopStyleVar();
+                ImGui::PopStyleColor();
+            };
+            if (nPush)
+                ImGui::PopStyleColor(nPush);
+        };
+    };
+
+    ImGui::Spacing();
+    ImGui::TextDisabled("Pad: D-pad moves  A pick / place  B back  X clear  Y custom combos ON/OFF  LB/RB tabs.  "
+                        "Keys: arrows  Enter  Esc  Backspace  Delete  -  F3 opens this board in game, F5 switches.");
+
+    ImGui::EndChild();
+};
+
+#else
+
+/*static*/ void CCustomComboArchitect::DrawBoardImGui(float /*fHeight*/)
+{
+};
+
+#endif /* defined(TMNT2_IMGUI) */
 
 #endif /* defined(TMNT2_DEBUG_TOOLS) */

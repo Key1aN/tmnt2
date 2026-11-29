@@ -55,6 +55,7 @@
 #include <algorithm>
 #include <cfloat>
 #include <cstdio>
+#include <cmath>
 #include <cstring>
 #include <vector>
 
@@ -360,7 +361,7 @@ namespace
 
     // ---- v1.2.10 menu renderer (game font + flat panels) ----
 
-    static const char* MENU_VERSION = "v1.2.28";
+    static const char* MENU_VERSION = "v1.2.29";
 
     enum MENUSIZE
     {
@@ -659,6 +660,60 @@ namespace
     };
 
 
+    static void Im2DTri(IM2DBATCH& batch, float x0, float y0, float x1, float y1, float x2, float y2, const RwRGBA& color)
+    {
+        if ((batch.m_nVertex + 3) > IM2DBATCH::VERTEX_MAX)
+            return;
+
+        const float ax[3] = { x0, x1, x2 };
+        const float ay[3] = { y0, y1, y2 };
+        for (int32 i = 0; i < 3; ++i)
+        {
+            RwIm2DVertex* pVertex = &batch.m_aVertex[batch.m_nVertex++];
+            RwIm2DVertexSetScreenX(pVertex, ax[i]);
+            RwIm2DVertexSetScreenY(pVertex, ay[i]);
+            RwIm2DVertexSetScreenZ(pVertex, batch.m_fZ);
+            RwIm2DVertexSetIntRGBA(pVertex, color.red, color.green, color.blue, color.alpha);
+            RwIm2DVertexSetU(pVertex, 0.0f, batch.m_fRhw);
+            RwIm2DVertexSetV(pVertex, 0.0f, batch.m_fRhw);
+            RwIm2DVertexSetRecipCameraZ(pVertex, batch.m_fRhw);
+        };
+    };
+
+
+    // filled disc (inner = 0) or ring between two radii
+    static void Im2DDisc(IM2DBATCH& batch, float cx, float cy, float outer, float inner, const RwRGBA& color, int32 segments = 20)
+    {
+        for (int32 i = 0; i < segments; ++i)
+        {
+            float a0 = (6.2831853f * static_cast<float>(i)) / static_cast<float>(segments);
+            float a1 = (6.2831853f * static_cast<float>(i + 1)) / static_cast<float>(segments);
+            float c0 = std::cos(a0), s0 = std::sin(a0), c1 = std::cos(a1), s1 = std::sin(a1);
+            if (inner <= 0.0f)
+            {
+                Im2DTri(batch, cx, cy, cx + c0 * outer, cy + s0 * outer, cx + c1 * outer, cy + s1 * outer, color);
+            }
+            else
+            {
+                Im2DTri(batch, cx + c0 * inner, cy + s0 * inner, cx + c0 * outer, cy + s0 * outer, cx + c1 * outer, cy + s1 * outer, color);
+                Im2DTri(batch, cx + c0 * inner, cy + s0 * inner, cx + c1 * outer, cy + s1 * outer, cx + c1 * inner, cy + s1 * inner, color);
+            };
+        };
+    };
+
+
+    static void Im2DLine(IM2DBATCH& batch, float x0, float y0, float x1, float y1, float thickness, const RwRGBA& color)
+    {
+        float dx = x1 - x0, dy = y1 - y0;
+        float len = std::sqrt((dx * dx) + (dy * dy));
+        if (len <= 0.0f)
+            return;
+        float nx = (-dy / len) * thickness * 0.5f, ny = (dx / len) * thickness * 0.5f;
+        Im2DTri(batch, x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, color);
+        Im2DTri(batch, x0 + nx, y0 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny, color);
+    };
+
+
     // Gameplay frames accumulated for the periodic SUMMARY line (every 10 s),
     // so steady slowdowns below the drop threshold are also recorded.
     struct PERFSUMMARY
@@ -917,7 +972,23 @@ public:
             return;
         };
 
-        if (IsCombatLabShortcut())
+        if (CPCSpecific::IsKeyTrigger(DIK_F3) && (bAvailable || m_bOpen))
+        {
+            // Custom Combo Architect: F3 opens Debug Tools on the Combo Board
+            // (the game is paused while it is open), or closes it.
+            if (m_bOpen && (m_page == PAGE_COMBO))
+            {
+                Close(owner);
+            }
+            else
+            {
+                if (!m_bOpen)
+                    Open(owner, currentLabel);
+                m_page = PAGE_COMBO;
+            };
+            return;
+        }
+        else if (IsCombatLabShortcut())
         {
             // One dedicated shortcut: opens the existing menu directly on the
             // COMBAT LAB tab, or closes it when that tab is already showing.
@@ -961,6 +1032,11 @@ public:
         if (CPCSpecific::IsKeyTrigger(DIK_ESCAPE) ||
             (controllerTrigger & CController::DIGITAL_RRIGHT))
         {
+            if ((m_page == PAGE_COMBO) && IsImGuiMenuStyle() && CCustomComboArchitect::BoardWantsBack())
+            {
+                CCustomComboArchitect::BoardInput(CCustomComboArchitect::BOARDINPUT_BACK);
+                return;
+            };
             Close(owner);
             return;
         };
@@ -1003,6 +1079,30 @@ public:
             navAccel = 4;
         else if (m_iNavFrames > 70)
             navAccel = 2;
+
+        // Custom Combo Architect: on the COMBO EDITOR tab (ImGui style) the
+        // directions, A, X and Y drive the Combo Board instead of the list.
+        if ((m_page == PAGE_COMBO) && IsImGuiMenuStyle() &&
+            !CPCSpecific::IsKeyTrigger(DIK_Q) && !CPCSpecific::IsKeyTrigger(DIK_E) &&
+            !(controllerTrigger & (CController::DIGITAL_L1 | CController::DIGITAL_R1)))
+        {
+            typedef CCustomComboArchitect CCA;
+            if (bNavFire && (navHeld & NAV_UP))
+                CCA::BoardInput(CCA::BOARDINPUT_UP);
+            else if (bNavFire && (navHeld & NAV_DOWN))
+                CCA::BoardInput(CCA::BOARDINPUT_DOWN);
+            else if (bNavFire && (navHeld & NAV_LEFT))
+                CCA::BoardInput(CCA::BOARDINPUT_LEFT);
+            else if (bNavFire && (navHeld & NAV_RIGHT))
+                CCA::BoardInput(CCA::BOARDINPUT_RIGHT);
+            else if (CPCSpecific::IsKeyTrigger(DIK_RETURN) || (controllerTrigger & CController::DIGITAL_RDOWN))
+                CCA::BoardInput(CCA::BOARDINPUT_ACCEPT);
+            else if (CPCSpecific::IsKeyTrigger(DIK_BACK) || (controllerTrigger & CController::DIGITAL_RLEFT))
+                CCA::BoardInput(CCA::BOARDINPUT_CLEAR);
+            else if (CPCSpecific::IsKeyTrigger(DIK_DELETE) || (controllerTrigger & CController::DIGITAL_RUP))
+                CCA::BoardInput(CCA::BOARDINPUT_TOGGLE);
+            return;
+        };
 
         // Since v1.2.17 the DirectInput table maps buttons by physical
         // position: LB = L1, RB = R1, A = RDOWN, B = RRIGHT, X = RLEFT, Y = RUP.
@@ -3996,6 +4096,19 @@ private:
         ImGui::SetNextWindowSize(ImVec2(MinF(io.DisplaySize.x * 0.46f, em * 44.0f), io.DisplaySize.y * 0.86f), ImGuiCond_FirstUseEver);
         ImGui::SetNextWindowSizeConstraints(ImVec2(em * 26.0f, em * 18.0f), io.DisplaySize);
 
+        // the Combo Board wants room: widen the window once when the tab opens
+        static int32 s_iLastImGuiPage = -1;
+        static ImVec2 s_lastWindowSize(0.0f, 0.0f);
+        if ((m_page == PAGE_COMBO) && (s_iLastImGuiPage != PAGE_COMBO))
+        {
+            float curW = s_lastWindowSize.x;
+            float curH = ((s_lastWindowSize.y > 0.0f) ? s_lastWindowSize.y : (io.DisplaySize.y * 0.86f));
+            float wantW = MinF(io.DisplaySize.x * 0.96f, MaxF(em * 62.0f, io.DisplaySize.x * 0.66f));
+            if (curW < wantW)
+                ImGui::SetNextWindowSize(ImVec2(wantW, MaxF(curH, io.DisplaySize.y * 0.86f)), ImGuiCond_Always);
+        };
+        s_iLastImGuiPage = static_cast<int32>(m_page);
+
         char title[96];
         std::snprintf(title, sizeof(title), "TMNT2 Debug Tools  %s  -  %s###DebugTools",
                       MENU_VERSION, (CCombatLab::IsActive() ? "COMBAT LAB" : "GAME PAUSED"));
@@ -4041,8 +4154,18 @@ private:
             float helpH = (em * 4.2f) + (ImGui::GetStyle().ItemSpacing.y * 3.0f);
             float footerH = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
             float listH = MaxF(em * 6.0f, ImGui::GetContentRegionAvail().y - helpH - footerH);
-            DrawImGuiItems(m_page, listH);
+            if (m_page == PAGE_COMBO)
+            {
+                // Custom Combo Architect: the visual board takes the list and
+                // help area (the text rows stay for the game-font menu style)
+                CCustomComboArchitect::DrawBoardImGui(listH + helpH);
+            }
+            else
+            {
+                DrawImGuiItems(m_page, listH);
+            };
 
+            if (m_page != PAGE_COMBO)
             {
                 const char* scope = "";
                 const char* description = "";
@@ -4070,6 +4193,7 @@ private:
 
             ImVec2 pos = ImGui::GetWindowPos();
             ImVec2 size = ImGui::GetWindowSize();
+            s_lastWindowSize = size;
             m_iLastMenuBottom = static_cast<int32>(pos.y + size.y);
             m_iLastMenuRight = static_cast<int32>(pos.x + size.x);
         };
@@ -6039,14 +6163,11 @@ private:
         const float halfW = 190.0f * scale;
         const char* pszBadge = (bOn ? "CUSTOM COMBOS ON - LEONARDO" : "CUSTOM COMBOS OFF - RETAIL TREE");
 
-        char szLine1[128];
-        char szLine2[128];
-        bool bHud = (!m_bOpen && CCustomComboArchitect::GetHudText(CTurtleCompanions::GetHumanPlayerNo(), szLine1, szLine2, sizeof(szLine1)));
-        const float hudH = 13.0f * scale;
-        const float hudX = 12.0f * scale;
-        const float hudY = sh - (62.0f * scale);
-        const float hudW = 330.0f * scale;
-
+        // ---- live string strip (bottom centre): one column per slot, W on top,
+        //      S below; the path played lights up, names underneath ----
+        typedef CCustomComboArchitect CCA;
+        CCA::HUDSTATE hud;
+        bool bHud = (!m_bOpen && CCA::GetHudState(CTurtleCompanions::GetHumanPlayerNo(), hud));
         if (!bBadge && !bHud)
             return;
 
@@ -6057,14 +6178,88 @@ private:
             Im2DQuad(s_batch, (sw * 0.5f) - halfW, badgeY - (5.0f * scale), (sw * 0.5f) + halfW, badgeY + h + (7.0f * scale), back);
             OverhaulFrame(s_batch, (sw * 0.5f) - halfW, badgeY - (5.0f * scale), (sw * 0.5f) + halfW, badgeY + h + (7.0f * scale), 2.0f * scale, edge);
         };
+
+        char szNames[160] = "";
+        float stripX0 = 0.0f, stripY0 = 0.0f, stripW = 0.0f, stripH = 0.0f, nameH = 9.0f * scale;
         if (bHud)
         {
-            Im2DQuad(s_batch, hudX - (6.0f * scale), hudY - (5.0f * scale), hudX + hudW, hudY + (2.0f * hudH) + (12.0f * scale), back);
-            OverhaulFrame(s_batch, hudX - (6.0f * scale), hudY - (5.0f * scale), hudX + hudW, hudY + (2.0f * hudH) + (12.0f * scale), 1.5f * scale, edge);
+            auto A = [&](int32 alpha) { return static_cast<RwUInt8>(static_cast<float>(alpha) * hud.m_fAlpha); };
+            const float rr = 7.0f * scale;
+            const float colW = 26.0f * scale;
+            const int32 n = hud.m_nLength;
+            stripW = (colW * static_cast<float>(n)) + (16.0f * scale);
+            stripH = 2.0f * rr + 26.0f * scale + nameH + 8.0f * scale;
+            stripX0 = (sw * 0.5f) - (stripW * 0.5f);
+            stripY0 = sh - stripH - (8.0f * scale);
+            float yW = stripY0 + (8.0f * scale) + rr;
+            float yS = yW + rr * 2.0f + 6.0f * scale;
+            auto X = [&](int32 col) { return stripX0 + (8.0f * scale) + colW * (static_cast<float>(col) + 0.5f); };
+
+            // names of the moves played ("SINGLE > DOUBLE > STUN")
+            size_t len = 0;
+            for (int32 i = 0; i < hud.m_nHistory; ++i)
+            {
+                const char* pszName = CCA::GetMoveRole(hud.m_aMove[i]);
+                if (hud.m_aMove[i] == CCA::MOVE_CHARGE)
+                    pszName = "Charge Attack";
+                int w = std::snprintf(szNames + len, sizeof(szNames) - len, "%s", (i ? " > " : ""));
+                if (w > 0) len += static_cast<size_t>(w);
+                for (const char* q = pszName; *q && (len + 1 < sizeof(szNames)); ++q)
+                    szNames[len++] = (((*q >= 'a') && (*q <= 'z')) ? static_cast<char>(*q - 'a' + 'A') : *q);
+                szNames[len] = '\0';
+            };
+
+            // background wide enough for the names (game font, measured)
+            float textW = 0.0f;
+            if (szNames[0] && CGameFont::IsOpen())
+            {
+                float vh = nameH * (CSprite::m_fVirtualScreenH / sh);
+                textW = CGameFont::GetStringWidth(szNames, vh) * (sw / CSprite::m_fVirtualScreenW);
+            };
+            float bgW = ((textW + (24.0f * scale)) > stripW) ? (textW + (24.0f * scale)) : stripW;
+            Im2DQuad(s_batch, (sw * 0.5f) - (bgW * 0.5f), stripY0, (sw * 0.5f) + (bgW * 0.5f), stripY0 + stripH, RwRGBA{ 0x00, 0x00, 0x00, A(0x90) });
+
+            // path links
+            for (int32 i = 1; i < hud.m_nHistory; ++i)
+            {
+                float y0 = ((hud.m_aButton[i - 1] == CCA::BUTTON_STRONG) ? yS : yW);
+                float y1 = ((hud.m_aButton[i] == CCA::BUTTON_STRONG) ? yS : yW);
+                Im2DLine(s_batch, X(i - 1), y0, X(i), y1, 3.0f * scale * 0.5f, RwRGBA{ 0x78, 0xEB, 0xFF, A(0xE0) });
+            };
+
+            for (int32 col = 0; col < n; ++col)
+            {
+                for (int32 row = 0; row < 2; ++row)
+                {
+                    CCA::BUTTON button = ((row == 0) ? CCA::BUTTON_WEAK : CCA::BUTTON_STRONG);
+                    CCA::MOVE move = hud.m_aSlot[col][button];
+                    float cx = X(col), cy = ((row == 0) ? yW : yS);
+                    RwRGBA colButton = ((row == 0) ? RwRGBA{ 0x46, 0x96, 0xFF, 0xFF } : RwRGBA{ 0xFF, 0x96, 0x32, 0xFF });
+                    bool bPlayed = ((col < hud.m_nHistory) && (hud.m_aButton[col] == button));
+                    bool bNow = bPlayed && hud.m_bActive && ((col + 1) == hud.m_nHistory);
+
+                    if (move == CCA::MOVE_NONE)
+                    {
+                        Im2DDisc(s_batch, cx, cy, rr * 0.30f, 0.0f, RwRGBA{ 0x80, 0x80, 0x90, A(0x80) }, 10);
+                        continue;
+                    };
+                    if (bNow)
+                        Im2DDisc(s_batch, cx, cy, rr * 1.45f, rr * 1.15f, RwRGBA{ 0x78, 0xEB, 0xFF, A(0xC0) });
+                    if (bPlayed)
+                        Im2DDisc(s_batch, cx, cy, rr, 0.0f, RwRGBA{ colButton.red, colButton.green, colButton.blue, A(0xF0) });
+                    else
+                        Im2DDisc(s_batch, cx, cy, rr * 0.85f, 0.0f, RwRGBA{ colButton.red, colButton.green, colButton.blue, A(0x30) });
+                    RwRGBA rim = (hud.m_abLocked[col][button] ? RwRGBA{ 0xEB, 0x4B, 0x4B, A(0xF0) } :
+                                  RwRGBA{ colButton.red, colButton.green, colButton.blue, A(bPlayed ? 0xFF : 0x90) });
+                    Im2DDisc(s_batch, cx, cy, rr, rr * 0.80f, rim);
+                };
+            };
+
         };
 
         CSystem2D::PushRenderState();
         RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
+        RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, reinterpret_cast<void*>(TRUE));
         RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, s_batch.m_aVertex, s_batch.m_nVertex);
         CSystem2D::PopRenderState();
 
@@ -6078,8 +6273,15 @@ private:
             };
             if (bHud)
             {
-                DrawOverhaulText(szLine1, hudX, hudY, hudH, RwRGBA{ 0x90, 0xC8, 0xFF, 0xFF }, false);
-                DrawOverhaulText(szLine2, hudX, hudY + hudH + (5.0f * scale), hudH, RwRGBA{ 0xE8, 0xE8, 0xF0, 0xFF }, false);
+                RwUInt8 a = static_cast<RwUInt8>(255.0f * hud.m_fAlpha);
+                float ty = stripY0 + stripH - nameH - (6.0f * scale);
+                if (hud.m_bRefused)
+                {
+                    // what stopped the string, red, above the strip
+                    DrawOverhaulText(hud.m_szResult, sw * 0.5f, stripY0 - nameH - (4.0f * scale), nameH, RwRGBA{ 0xFF, 0x70, 0x70, a }, true);
+                };
+                if (szNames[0])
+                    DrawOverhaulText(szNames, sw * 0.5f, ty, nameH, RwRGBA{ 0xE8, 0xF4, 0xFF, a }, true);
             };
             CSystem2D::PopRenderState();
         };

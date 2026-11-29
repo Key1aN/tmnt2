@@ -9,7 +9,7 @@ class CPlayerCharacter;
 
 
 //
-//  Custom Combo Architect v0.1.0 (Debug Tools builds only).
+//  Custom Combo Architect v0.2.0 (Debug Tools builds only).
 //
 //  A God Hand style combo editor for the ground string: every position of the
 //  string (slot) has one move for the Weak button (A) and one for the Strong
@@ -115,6 +115,41 @@ public:
     static void AdjustItem(int32 index, int32 direction, int32 multiplier);
     static void ResetItem(int32 index);
     static void ResetAll(void);
+
+    // ---- visual Combo Board (v0.2.0) ----
+    enum BOARDINPUT
+    {
+        BOARDINPUT_UP = 0,
+        BOARDINPUT_DOWN,
+        BOARDINPUT_LEFT,
+        BOARDINPUT_RIGHT,
+        BOARDINPUT_ACCEPT,      // Enter / A
+        BOARDINPUT_BACK,        // Esc / B (only while BoardWantsBack)
+        BOARDINPUT_CLEAR,       // Backspace / X
+        BOARDINPUT_TOGGLE,      // Delete / Y: custom combos ON / OFF
+    };
+
+    struct HUDSTATE
+    {
+        int32  m_nLength;
+        MOVE   m_aSlot[SLOT_MAX][BUTTON_NUM];
+        bool   m_abLocked[SLOT_MAX][BUTTON_NUM];
+        int32  m_nHistory;
+        MOVE   m_aMove[HISTORY_MAX];
+        BUTTON m_aButton[HISTORY_MAX];
+        bool   m_bActive;       // string in progress
+        bool   m_bRefused;      // last press was refused (locked, empty, limit...)
+        float  m_fAlpha;        // 0..1, fades out after the string ends
+        char   m_szResult[64];  // upper case, for the game font
+    };
+
+    static void DrawBoardImGui(float fHeight);         // Debug Tools ImGui page body
+    static bool BoardInput(BOARDINPUT input);           // pad / keyboard on the COMBO tab
+    static bool BoardWantsBack(void);                   // true while the move picker is open
+    static bool GetHudState(int32 nPlayerNo, HUDSTATE& rState);
+    static int32 GetHudMode(void);                      // 0 off, 1 fade, 2 always
+    static const char* GetMoveRole(MOVE move);          // short readable role ("Launcher")
+    static void Save(void);                             // TMNT2_combos.ini (profile, rules, builds)
 
     // test support (deterministic, no game objects): returns the move the
     // router would pick, or MOVE_NONE with the reason in pszReason.

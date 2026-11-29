@@ -9,7 +9,7 @@ cd "$(dirname "$0")"
 SRC=../../../src
 ${CXX:-g++} -std=gnu++14 -O1 -Wall -Wno-unused -DTMNT2_DEBUG_TOOLS -include stub/prelude.hpp -Istub -I$SRC \
     host_test.cpp $SRC/Game/Component/CustomComboArchitect/CustomComboArchitect.cpp -o /tmp/cca_host_test
-/tmp/cca_host_test
+(cd "$(mktemp -d)" && /tmp/cca_host_test)   # fresh folder: no TMNT2_combos.ini from an earlier run
 if [ -n "$1" ]; then
     python3 -I verify_move_table.py $SRC/Game/Component/CustomComboArchitect/CustomComboArchitect.cpp "$1"
 fi

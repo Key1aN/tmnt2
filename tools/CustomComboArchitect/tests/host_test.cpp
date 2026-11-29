@@ -311,6 +311,84 @@ int main()
         ExpectTrue("F5 OFF mid-string: router stops (retail tree takes over)", Join(chr.m_log) == "A" && !CCA::OwnsChain(chr));
     }
 
+    // ---- v0.2.0: Combo Board editing with the pad (no ImGui needed) ----
+    {
+        CCA::ResetAll();
+        CCA::SetEnabled(true);
+        // cursor starts at slot 1 Weak; go right to slot 2, down to Strong, pick
+        CCA::BoardInput(CCA::BOARDINPUT_RIGHT);
+        CCA::BoardInput(CCA::BOARDINPUT_DOWN);
+        CCA::BoardInput(CCA::BOARDINPUT_ACCEPT);                // palette opens on the current move (AAB)
+        ExpectTrue("board: palette open -> B goes back, not close", CCA::BoardWantsBack());
+        CCA::BoardInput(CCA::BOARDINPUT_RIGHT);                 // next move in the list
+        CCA::BoardInput(CCA::BOARDINPUT_ACCEPT);                // assign, back to the board, cursor to slot 3
+        ExpectTrue("board: back on the board after picking", !CCA::BoardWantsBack());
+        char r[64];
+        CCA::MOVE m = CCA::PreviewRoute(1, CCA::BUTTON_STRONG, CCA::MOVE_A, 1, r, sizeof(r));
+        ExpectTrue("board: slot 2 Strong changed from AAB to the next move (AAC)", m == CCA::MOVE_AAC);
+        // X on slot 3 Strong clears it -> the string ends there
+        CCA::BoardInput(CCA::BOARDINPUT_CLEAR);
+        ExpectTrue("board: X clears slot 3 Strong",
+                   CCA::PreviewRoute(2, CCA::BUTTON_STRONG, CCA::MOVE_AAC, 1, r, sizeof(r)) == CCA::MOVE_NONE);
+        Expect("board edit plays: W-S-S = A, AAC, end", Run(chr, { { 0.05f, 1, 0 }, { 0.2f, 2, 0 }, { 0.8f, 2, 0 } }, 4.0f), "A AAC");
+        // Y toggles custom combos
+        CCA::BoardInput(CCA::BOARDINPUT_TOGGLE);
+        ExpectTrue("board: Y switches custom combos off", !CCA::IsEnabled());
+        CCA::BoardInput(CCA::BOARDINPUT_TOGGLE);
+        // the add-slot column: cursor is on slot 3; two steps right = the '+' column
+        for (int i = 0; i < 2; ++i) CCA::BoardInput(CCA::BOARDINPUT_RIGHT);
+        CCA::BoardInput(CCA::BOARDINPUT_ACCEPT);
+        CCA::HUDSTATE hud;
+        CCA::GetHudState(0, hud);
+        ExpectTrue("board: A on '+' adds a slot (5 slots)", hud.m_nLength == 5);
+    }
+
+    // ---- builds and the settings file ----
+    {
+        // chips row: down from the Strong row -> chips; chip 2 = Save build 1
+        CCA::BoardInput(CCA::BOARDINPUT_DOWN);
+        CCA::BoardInput(CCA::BOARDINPUT_RIGHT);
+        CCA::BoardInput(CCA::BOARDINPUT_RIGHT);
+        CCA::BoardInput(CCA::BOARDINPUT_ACCEPT);
+        FILE* fp = std::fopen("TMNT2_combos.ini", "rb");
+        char buf[1024] = "";
+        size_t n = fp ? std::fread(buf, 1, sizeof(buf) - 1, fp) : 0;
+        buf[n] = 0;
+        if (fp) std::fclose(fp);
+        ExpectTrue("settings file written with profile and build1",
+                   std::strstr(buf, "profile=5;A,CHARGE;AA,AAC;AABB,NONE;AABBB,AABC;NONE,NONE;NONE,NONE") &&
+                   std::strstr(buf, "build1=5;A,CHARGE;AA,AAC"));
+        CCA::ResetAll();
+        char item[160];
+        CCA::FormatItem(2, item, sizeof(item));
+        ExpectTrue("reset -> Showcase preset", std::strstr(item, "Showcase") != nullptr);
+        CCA::AdjustItem(2, 1, 1);    // preset: Classic
+        CCA::AdjustItem(2, 1, 1);    // preset: Build 1 (saved), Build 2/3 empty are skipped
+        CCA::FormatItem(2, item, sizeof(item));
+        ExpectTrue("preset cycle reaches the saved Build 1", std::strstr(item, "Build 1") != nullptr);
+        Expect("Build 1 plays its own string: W-S = A, AAC", Run(chr, { { 0.05f, 1, 0 }, { 0.2f, 2, 0 } }, 3.0f), "A AAC");
+        CCA::AdjustItem(2, 1, 1);
+        CCA::FormatItem(2, item, sizeof(item));
+        ExpectTrue("... and wraps to Showcase (empty builds skipped)", std::strstr(item, "Showcase") != nullptr);
+        CCA::ResetAll();
+    }
+
+    // ---- HUD state and names ----
+    {
+        Run(chr, Seq("WWS", 0.18f), 4.0f);
+        CCA::HUDSTATE hud;
+        bool bShown = CCA::GetHudState(0, hud);
+        ExpectTrue("HUD: string W-W-S recorded (3 moves, ended)", bShown && hud.m_nHistory == 3 && !hud.m_bActive &&
+                   hud.m_aMove[2] == CCA::MOVE_AAC && hud.m_aButton[2] == CCA::BUTTON_STRONG);
+        CGameProperty::s_fTime += 5.0f;
+        bShown = CCA::GetHudState(0, hud);
+        ExpectTrue("HUD (fade mode): hidden 5 s after the string", !bShown);
+        ExpectTrue("names: AAB Triple, AAC Blow, AABB Quadruple, AABC Stun, AABBB Aerial, AABBC Charge",
+                   !std::strcmp(CCA::GetMoveRole(CCA::MOVE_AAB), "Triple") && !std::strcmp(CCA::GetMoveRole(CCA::MOVE_AAC), "Blow") &&
+                   !std::strcmp(CCA::GetMoveRole(CCA::MOVE_AABB), "Quadruple") && !std::strcmp(CCA::GetMoveRole(CCA::MOVE_AABC), "Stun") &&
+                   !std::strcmp(CCA::GetMoveRole(CCA::MOVE_AABBB), "Aerial") && !std::strcmp(CCA::GetMoveRole(CCA::MOVE_AABBC), "Charge"));
+    }
+
     // ---- the router log records each decision ----
     {
         bool bRoute = false, bRefused = false, bOpen = false;
