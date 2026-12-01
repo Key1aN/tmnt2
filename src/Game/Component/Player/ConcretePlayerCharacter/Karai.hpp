@@ -82,6 +82,8 @@ namespace KaraiBoss
         virtual void OnRun(void) override;
 
     private:
+        void Start(void);
+
         int32 m_step;
         float m_fTimer;
         float m_fDashTime;
@@ -317,6 +319,26 @@ public:
     bool IsThunderChargeReady(void) const { return m_bThunderChargeReady; };
     void SetThunderFromCharge(bool bSet) { m_bThunderFromCharge = bSet; };
     void SetThunderFromCombo(bool bSet) { m_bThunderFromCombo = bSet; };
+
+    // Dash Strike chaining: a Dash press during a Dash Strike is buffered and
+    // starts the next Dash Strike as soon as the lunge ends.
+    void RequestDashStrike(bool bHasDirection, float fDirection)
+    {
+        m_bDashStrikeRequest = true;
+        m_bDashStrikeHasDirection = bHasDirection;
+        m_fDashStrikeDirection = fDirection;
+    };
+    bool GetDashStrikeDirection(float* pfDirection) const
+    {
+        if (pfDirection) *pfDirection = m_fDashStrikeDirection;
+        return m_bDashStrikeHasDirection;
+    };
+    bool TestDashStrikeRequest(void) const { return m_bDashStrikeRequest; };
+    void ClearDashStrikeRequest(void) { m_bDashStrikeRequest = false; };
+
+    // Latest stick input (world direction), for aim assist.
+    void SetStickInput(bool bMove, float fDirection) { m_bStickMove = bMove; m_fStickDirection = fDirection; };
+    bool GetStickInput(float* pfDirection) const { if (pfDirection) *pfDirection = m_fStickDirection; return m_bStickMove; };
     bool TestThunderFromCombo(void) const { return m_bThunderFromCombo; };
     bool TestThunderFromCharge(void) const { return m_bThunderFromCharge; };
 
@@ -331,6 +353,11 @@ private:
     bool m_bThunderChargeReady;
     bool m_bThunderFromCharge;
     bool m_bThunderFromCombo;
+    bool m_bDashStrikeRequest;
+    bool m_bDashStrikeHasDirection;
+    float m_fDashStrikeDirection;
+    bool m_bStickMove;
+    float m_fStickDirection;
     float m_fThunderReadyTime;
     KaraiBoss::PHASE m_phase;
     bool m_bAuraShown;
