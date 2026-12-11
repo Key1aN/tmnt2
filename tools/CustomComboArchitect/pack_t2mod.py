@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Builds Custom_Combo_Architect_v0.3.1_US.t2mod in the T2 Mod Manager package format
+"""Builds Custom_Combo_Architect_v0.4.0_US.t2mod in the T2 Mod Manager package format
 (same code path as tools/EnhancedGraphics/pack_t2mod.py).
 
 Format (identical to the packages produced by T2ModManager.Packager pack-composable-exe):
@@ -24,19 +24,18 @@ CHUNK = 1024 * 1024
 
 PACKAGE_ID = "Custom_Combo_Architect"
 FEATURE = "custom-combo-architect"
-VERSION = "0.3.1"
-DISPLAY_NAME = "Custom Combo Architect v0.3.1 (God Hand style Combo Board, Leonardo)"
+VERSION = "0.4.0"
+DISPLAY_NAME = "Custom Combo Architect v0.4.0 (Combo Boards for All Characters)"
 DESCRIPTION = (
-    "Build your own ground strings on a visual Combo Board: every slot is a Weak (A) circle and a Strong (B) "
-    "circle, branch lines show every path, and the path you play lights up live. Pick moves from a row of "
-    "circles (mouse click, drag and drop, or D-pad + A), see each move's hits, power, reaction and timing bar, "
-    "and save three builds (TMNT2_combos.ini). Leonardo's retail moves under their in-game names: Single, "
-    "Double, Triple, Blow, Quadruple, Stun, Aerial, Charge, plus Hold B (charge) and the experimental Strong / "
-    "Run Attack. Each move starts at the previous move's own connect point (no skipped or doubled hits); crystal "
-    "unlocks respected by default. F3 opens the board in game (paused), F5 = custom strings / retail tree, "
-    "compact circle HUD while you fight. Off by default; other characters, AI companions and demos keep the "
-    "retail tree. v0.3.1 fixes a crash when Hun spawns with Cool Lighting on. v0.3.0: cut single links on the board (click a link, or Y + A on the pad) so one path into a slot "
-    "ends while the others still play. Frame-time graph and Turtle Companions start OFF. Needs the Debug Tools "
+    "Build independent ground strings for Leonardo, Raphael, Michelangelo, Donatello, Slashuur, Casey, Karai "
+    "and Splinter on the visual Combo Board. Every character has their own profile and three saved builds in "
+    "TMNT2_combos.ini. The editor uses each character's real retail motion timing, hit windows, damage and "
+    "reaction data; custom connect points are clamped after the last active hit to prevent overlap. Pick moves "
+    "with mouse, drag and drop, keyboard or pad, cut individual links, and watch the live path HUD. Crystal "
+    "unlocks are respected by default. F3 opens the board and F5 toggles custom strings versus the retail tree. "
+    "AI companions and demos remain retail. v0.4.0 also prevents shared-slot companions from stealing the human "
+    "router state and keeps v0.3.1's Cool Lighting Hun-spawn crash fix. Frame-time graph and Turtle Companions "
+    "start OFF. Needs the Debug Tools "
     "v1.2.27 package (F4 menu). Core includes Debug Tools v1.2.32, Combat "
     "Overhaul v1.1.5, Turtle Companions v1.0.2, Enhanced Graphics v1.1.5 and Cool Lighting v1.0.0 (each stays "
     "off unless its own package is enabled). EXE-only: does not modify TMNT.DAT, LPAC resources or save data."

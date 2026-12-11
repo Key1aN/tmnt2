@@ -9,12 +9,23 @@ layout (-mms-bitfields), assume only 4-byte incoming stack alignment for callbac
 from MSVC code, use SSE2 float math like MSVC's default, and provide the few MSVC
 CRT helpers msvcrt.dll does not export (msvc_shims.S / msvc_shims.c).
 """
-import concurrent.futures, glob, os, subprocess, sys
+import concurrent.futures, glob, os, shutil, subprocess, sys
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", ".."))
 OUT = os.environ.get("EG_MINGW_OUT", os.path.join(ROOT, "build", "mingw"))
 SHIM = os.environ.get("EG_HEADER_SHIM", "")   # optional dir with case-fixed header links (Linux)
-CXX, CC, WINDRES = "i686-w64-mingw32-g++", "i686-w64-mingw32-gcc", "i686-w64-mingw32-windres"
+def tool(env, prefixed, native):
+    """Use cross-tool names on Linux and WinLibs' native names on Windows."""
+    override = os.environ.get(env)
+    if override:
+        return override
+    return prefixed if shutil.which(prefixed) else native
+
+
+CXX = tool("EG_CXX", "i686-w64-mingw32-g++", "g++")
+CC = tool("EG_CC", "i686-w64-mingw32-gcc", "gcc")
+WINDRES = tool("EG_WINDRES", "i686-w64-mingw32-windres", "windres")
+LD = tool("EG_LD", "i686-w64-mingw32-ld", "ld")
 SRC = os.path.join(ROOT, "src")
 RW = os.path.join(ROOT, "vendor", "rwsdk37", "win")
 IMGUI = os.path.join(ROOT, "vendor", "imgui")
@@ -108,7 +119,7 @@ def main():
 
     # Default MinGW linker script plus one rule: drop MSVC SafeSEH tables (.sxdata), which GNU ld
     # would otherwise place at address 0 (the MSVC build links with /SAFESEH:NO as well).
-    ldv = subprocess.run(["i686-w64-mingw32-ld", "--verbose"], capture_output=True, text=True).stdout
+    ldv = subprocess.run([LD, "--verbose"], capture_output=True, text=True).stdout
     script = ldv.split("==================================================")[1]
     script = script.replace("  /DISCARD/ :\n  {", "  /DISCARD/ :\n  {\n    *(.sxdata)", 1)
     lds = os.path.join(OUT, "tmnt2_mingw.ld")

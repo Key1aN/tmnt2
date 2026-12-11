@@ -9,14 +9,14 @@ class CPlayerCharacter;
 
 
 //
-//  Custom Combo Architect v0.3.0 (Debug Tools builds only).
+//  Custom Combo Architect v0.4.0 (Debug Tools builds only).
 //
 //  A God Hand style combo editor for the ground string: every position of the
 //  string (slot) has one move for the Weak button (A) and one for the Strong
 //  button (B). Pressing W, S, W, S plays slot 1 Weak, slot 2 Strong, slot 3
 //  Weak, slot 4 Strong. Each input advances the string by one slot.
 //
-//  The moves are the character's own attack statuses (Leonardo: A, AA, AAB,
+//  The moves are each character's own attack statuses (A, AA, AAB,
 //  AAC, AABB, AABC, AABBB, AABBC, B, RunAttack). A move is played by entering
 //  its retail status, so its motion, hit spheres, damage, knockback, slash
 //  trails, voice, charge wave, technical-action events and every Combat
@@ -28,8 +28,9 @@ class CPlayerCharacter;
 //  their recovery / their last hit), never earlier, so no active hit of the
 //  current move is skipped and no two moves' hit windows overlap.
 //
-//  With the switch OFF (default), or for any other character, AI companions
-//  and recorded demos, the retail combo tree runs unchanged.
+//  With the switch OFF (default), or for AI companions and recorded demos,
+//  the retail combo tree runs unchanged. Each of the eight playable
+//  characters has an independent board and three independent saved builds.
 //
 class CCustomComboArchitect
 {
@@ -94,6 +95,9 @@ public:
     static bool IsEnabled(void);
     static void SetEnabled(bool bEnable);
     static const MOVEINFO& GetMoveInfo(MOVE move);
+    static const MOVEINFO& GetMoveInfoForCharacter(int32 character, MOVE move);
+    static int32 GetEditorCharacter(void);
+    static void SetEditorCharacter(int32 character);
 
     // queries / hooks (all no-ops while disabled)
     static bool OwnsChain(const CPlayerCharacter& rPlayerChr);                 // PlayerCharacter::CheckAttackConnect
@@ -155,7 +159,8 @@ public:
     // test support (deterministic, no game objects): returns the move the
     // router would pick, or MOVE_NONE with the reason in pszReason.
     static MOVE PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent, int32 nRepeat,
-                             char* pszReason, size_t capacity, BUTTON buttonCurrent = BUTTON_NONE);
+                             char* pszReason, size_t capacity, BUTTON buttonCurrent = BUTTON_NONE,
+                             int32 character = -1);
 
     // v0.3.0: cut links. A cut link from slot N (button "from") to slot N+1
     // (button "to") stops the string there; the other links into that slot

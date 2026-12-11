@@ -18,7 +18,7 @@ public:
     std::vector<std::string> m_log;    // motions started
     CAccumulateModule m_accum;
 
-    static float Duration(const std::string& m);
+    float Duration(const std::string& m) const;
     static const char* MotionOf(PLAYERTYPES::STATUS s);
 
     PLAYERTYPES::STATUS GetStatus(void) const { return m_status; }

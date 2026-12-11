@@ -3,7 +3,9 @@
 **/idb/*
 **/build/pc/vs*/*
 **/obj/*
+**/__pycache__/*
 **/System/Common/Debug/*
+/build/
 *.csproj
 *.db
 *.user

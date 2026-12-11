@@ -1,53 +1,82 @@
 #!/usr/bin/env python3
-"""Checks the Leonardo move table in CustomComboArchitect.cpp against motion data
-dumped from the player's own retail TMNT.DAT (dump_chr_params.py output).
+"""Verify embedded move tables against one or more retail player dumps.
 
-usage: verify_move_table.py <CustomComboArchitect.cpp> <leonardo_params.json>
-Retail-derived JSON stays on the user's machine; it is not part of the repository.
+usage: verify_move_table.py <CustomComboArchitect.cpp> <player.json> [player.json ...]
 """
-import json, re, sys
+import json
+import os
+import re
+import sys
 
-src = open(sys.argv[1]).read()
-data = json.load(open(sys.argv[2]))
-chr_ = list(data["chr"].values())[0]["motions"]
-anim = data["anims"]
+ORDER = ["NONE", "A", "AA", "AAB", "AAC", "AABB", "AABC", "AABBB", "AABBC", "B", "RunAttack", "CHARGE"]
+ALIASES = {
+    "leonardo": "Leonardo", "raphael": "Raphael", "michelangero": "Michelangelo",
+    "donatello": "Donatello", "slashuur": "Slashuur", "casey": "Casey",
+    "karai": "Karai", "splinter": "Splinter",
+}
 
-rows = re.findall(r'\{ CCA::MOVE_(\w+),\s*"([^"]+)",\s*"[^"]*",\s*PLAYERTYPES::(\w+),\s*([\d.]+)f,\s*([\d.]+)f,\s*([\d.]+)f', src)
-fail = 0
-n = 0
-for move, motion, status, chain, last, dur in rows:
-    if move in ("NONE", "CHARGE"):
+
+def reaction(motion, attacks):
+    statuses = {a.get("status") for a in attacks}
+    if "FLYAWAY" in statuses or "THROW" in statuses:
+        return "F"
+    if "FREEZE" in statuses:
+        return "Z"
+    if "STUN" in statuses:
+        return "S"
+    if "DINDLE" in statuses:
+        return "D"
+    if "SLEEP" in statuses:
+        return "P"
+    return "W" if motion == "AABBC" else "K"
+
+
+src = open(sys.argv[1], encoding="utf-8").read()
+table = src[src.index("static const MOVEDATA s_aaMoveData"):src.index("s_aafFirstHit")]
+blocks = {}
+for match in re.finditer(r"\{\s*//\s*([^\r\n]+)(.*?)(?=\n\s*\},)", table, re.S):
+    name, body = match.group(1).strip(), match.group(2)
+    blocks[name] = re.findall(
+        r"\{\s*([\d.]+)f?\s*,\s*([\d.]+)f?\s*,\s*([\d.]+)f?\s*,\s*(\d+)\s*,\s*\{([^}]*)\}\s*,\s*'(\w)'\s*\}", body)
+
+first_body = src[src.index("s_aafFirstHit"):src.index("static int32 s_iEditorCharacter")]
+first_rows = re.findall(r"\{\s*([\d.f,\s]+)\s*\}", first_body)
+first_by_name = {}
+names = ["Leonardo", "Raphael", "Michelangelo", "Donatello", "Slashuur", "Casey", "Karai", "Splinter"]
+for name, row in zip(names, first_rows):
+    first_by_name[name] = [float(v.strip().rstrip("f")) for v in row.split(",")]
+
+fail = checked = 0
+for path in sys.argv[2:]:
+    data = json.load(open(path, encoding="utf-8"))
+    chr_file, chr_data = next(iter(data["chr"].items()))
+    name = ALIASES.get(os.path.splitext(chr_file)[0].lower())
+    rows = blocks.get(name, [])
+    if not name or len(rows) != len(ORDER):
+        print("FAIL %s table has %d rows, expected %d" % (name or chr_file, len(rows), len(ORDER)))
+        fail += 1
         continue
-    n += 1
-    m = chr_[motion]
-    want_chain = m["chain"]["end"] if m["chain"] else 0.0
-    want_last = max(a["end"] for a in m["attacks"])
-    want_dur = anim[motion]["duration"]
-    ok = abs(float(chain) - want_chain) < 6e-4 and abs(float(last) - want_last) < 6e-4 and abs(float(dur) - want_dur) < 6e-4
-    first_hit = min(a["start"] for a in m["attacks"])
-    print("%s %-10s chain %.4f/%.4f  lastHit %.4f/%.4f  length %.4f/%.4f  firstHit %.3f  hits %d" % (
-        "PASS" if ok else "FAIL", motion, float(chain), want_chain, float(last), want_last, float(dur), want_dur,
-        first_hit, len(m["attacks"])))
-    fail += (not ok)
-# per-hit table (s_aHits): windows, power and reaction, as sorted sets
-REACT = {"KNOCK": "K", "FLYAWAY": "F", "STUN": "S"}
-order = ["NONE", "A", "AA", "AAB", "AAC", "AABB", "AABC", "AABBB", "AABBC", "B", "RunAttack", "B"]
-body = src[src.index("s_aHits[CCA::MOVE_NUM]"):]
-body = body[:body.index("};")]
-sets = re.findall(r"\{ (\d), \{(.*?)\},\s*([\d.]+)f\s*\}", body, re.S)
-for idx, (cnt, hits, wave) in enumerate(sets):
-    motion = order[idx]
-    if motion == "NONE":
-        continue
-    got = sorted((round(float(a), 3), round(float(b), 3), int(pw), r) for a, b, pw, r in
-                 re.findall(r"\{ ([\d.]+)f, ([\d.]+)f,\s*(\d+), '(\w)' \}", hits))
-    want = sorted((round(h["start"], 3), round(h["end"], 3), h["power"], REACT[h["status"]]) for h in chr_[motion]["attacks"])
-    waves = [t["t"] for t in chr_[motion]["timings"] if t["kind"] == "ATTACK"]
-    ok = (got == want) and (int(cnt) == len(want))
-    if float(wave) > 0:
-        ok = ok and any(abs(float(wave) - w) < 6e-4 for w in waves)
-    print("%s hits %-10s %s" % ("PASS" if ok else "FAIL", motion, got))
-    fail += (not ok)
-    n += 1
-print("%d moves / hit sets checked, %d mismatches" % (n, fail))
+
+    motions, anims = chr_data["motions"], data["anims"]
+    for idx, move in enumerate(ORDER[1:], 1):
+        motion = "B" if move == "CHARGE" else move
+        m = motions[motion]
+        attacks = m["attacks"]
+        chain = 0.0 if move == "CHARGE" or not m["chain"] else m["chain"]["end"]
+        last = max(a["end"] for a in attacks)
+        duration = anims[motion]["duration"]
+        want_reaction = "W" if move == "CHARGE" else reaction(motion, attacks)
+        want_power = ([a.get("power", 0) for a in attacks][:4] + [0] * 4)[:4]
+        got_chain, got_last, got_duration, got_count, powers, got_reaction = rows[idx]
+        got_power = [int(v.strip()) for v in powers.split(",")]
+        ok = (abs(float(got_chain) - chain) < 6e-4 and abs(float(got_last) - last) < 6e-4
+              and abs(float(got_duration) - duration) < 6e-4 and int(got_count) == len(attacks)
+              and got_power == want_power and got_reaction == want_reaction
+              and abs(first_by_name[name][idx] - min(a["start"] for a in attacks)) < 6e-4)
+        print("%s %-12s %-10s chain %.4f last %.4f duration %.4f hits %d reaction %s" %
+              ("PASS" if ok else "FAIL", name, move, float(got_chain), float(got_last), float(got_duration), int(got_count), got_reaction))
+        checked += 1
+        fail += not ok
+
+print("%d character moves checked, %d mismatches" % (checked, fail))
 sys.exit(1 if fail else 0)

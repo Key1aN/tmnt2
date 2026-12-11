@@ -28,14 +28,16 @@ namespace
     typedef CCustomComboArchitect CCA;
 
     //
-    //  Leonardo move library.
+    //  Shared move identifiers and retail statuses. Per-character timing and
+    //  hit data live in s_aaMoveData below.
     //
-    //  Every number below was read from the retail US data (TMNT.DAT ->
-    //  player/leonardo/leonardo.lpac -> leonardo.chr motion parameters and the
-    //  .anm durations; leonardo_EXa / _EXb carry identical data). Chain time =
-    //  the motion's authored chain "end" (the retail connect instant, see
-    //  CChainMotionParameter); 0 means the motion has no chain block, i.e. it
-    //  is a retail finisher. Last hit end = the latest hit-sphere end time.
+    //  This shared metadata row retains Leonardo's timing as an initializer;
+    //  GetMoveInfoForCharacter replaces those fields from s_aaMoveData below.
+    //  All values came from the retail US player LPACs and their .anm motion
+    //  durations. Chain time = the motion's authored chain "end" (the retail
+    //  connect instant, see CChainMotionParameter); 0 means the motion has no
+    //  chain block, i.e. it is a retail finisher. Last hit end = the latest
+    //  hit-sphere end time.
     //
     //  Names: the in-game combo names without the word "Combo" (AAB Triple,
     //  AAC Blow, AABB Quadruple, AABC Stun, AABBB Aerial, AABBC Charge);
@@ -59,66 +61,133 @@ namespace
     };
 
 
-    //
-    //  Hit spheres per move (same retail data): active window in motion
-    //  seconds, base power (before crystal / power-up multipliers) and the
-    //  reaction. Shown on the move card and checked by verify_move_table.py.
-    //
-    struct HITINFO
+    // Per-character retail motion data. Status identifiers and motion names
+    // are shared, but connect points, hit windows, durations and damage are
+    // not. These values were dumped from each retail US player LPAC.
+    struct MOVEDATA
     {
-        float m_fStart;
-        float m_fEnd;
-        int32 m_nPower;
-        char  m_reaction;       // 'K' knock, 'F' flyaway (launch), 'S' stun
+        float m_fChainTime;
+        float m_fLastHitEnd;
+        float m_fDuration;
+        int32 m_nHit;
+        int32 m_anPower[4];
+        char  m_reaction; // K knock, F launch/throw, S stun, D dindle, P sleep, Z freeze, W wave
     };
 
-    struct HITSET
+    static const MOVEDATA s_aaMoveData[PLAYERID::ID_MAX][CCA::MOVE_NUM] =
     {
-        int32   m_nHit;
-        HITINFO m_aHit[4];
-        float   m_fWave;        // charge-wave timing, 0 = none
+        { // Leonardo
+            {0,0,0,0,{0,0,0,0},'K'}, {0.2333f,0.2000f,0.5333f,1,{5,0,0,0},'K'}, {0.2000f,0.2000f,0.6000f,1,{5,0,0,0},'K'},
+            {0.4333f,0.4333f,0.7333f,2,{5,5,0,0},'K'}, {0,0.5000f,1.0000f,2,{5,10,0,0},'F'}, {0.4667f,0.4000f,0.7333f,1,{15,0,0,0},'K'},
+            {0,0.4333f,0.6667f,1,{10,0,0,0},'S'}, {0,0.6667f,0.7333f,4,{3,3,3,6},'K'}, {0,0.4333f,0.7333f,1,{5,0,0,0},'W'},
+            {0,0.4000f,0.9000f,1,{10,0,0,0},'F'}, {0,0.4333f,0.8333f,2,{4,6,0,0},'F'}, {0,0.4000f,0.9000f,1,{10,0,0,0},'W'},
+        },
+        { // Raphael
+            {0,0,0,0,{0,0,0,0},'K'}, {0.2000f,0.2000f,0.5333f,1,{5,0,0,0},'K'}, {0.3333f,0.3667f,0.6000f,1,{7,0,0,0},'K'},
+            {0.2667f,0.3333f,0.6667f,2,{6,7,0,0},'K'}, {0,0.5667f,1.0000f,3,{20,15,5,0},'F'}, {0.4000f,0.4333f,0.8667f,2,{8,9,0,0},'K'},
+            {0,0.6000f,0.8667f,2,{5,5,0,0},'S'}, {0,0.3333f,0.8667f,1,{18,0,0,0},'K'}, {0,0.7333f,1.0667f,3,{3,1,1,0},'W'},
+            {0,0.3000f,0.7000f,1,{15,0,0,0},'F'}, {0,0.2667f,0.6333f,1,{15,0,0,0},'F'}, {0,0.3000f,0.7000f,1,{15,0,0,0},'W'},
+        },
+        { // Michelangelo
+            {0,0,0,0,{0,0,0,0},'K'}, {0.4667f,0.4800f,0.7333f,2,{2,3,0,0},'K'}, {0.5333f,0.4667f,0.9333f,2,{3,3,0,0},'K'},
+            {0.6667f,0.5000f,1.0000f,1,{10,0,0,0},'K'}, {0,0.7667f,1.4000f,4,{3,4,4,4},'F'}, {0.3333f,0.4333f,0.7000f,2,{7,8,0,0},'K'},
+            {0,0.5000f,0.8667f,1,{10,0,0,0},'S'}, {0,0.4667f,0.6667f,3,{5,5,5,0},'K'}, {0,0.5333f,0.8667f,1,{5,0,0,0},'W'},
+            {0,0.4667f,1.0000f,1,{10,0,0,0},'F'}, {0,0.5667f,0.9333f,1,{15,0,0,0},'F'}, {0,0.4667f,1.0000f,1,{10,0,0,0},'W'},
+        },
+        { // Donatello
+            {0,0,0,0,{0,0,0,0},'K'}, {0.2333f,0.2000f,0.5333f,3,{3,1,1,0},'K'}, {0.5333f,0.4000f,0.9333f,2,{2,3,0,0},'K'},
+            {0.2000f,0.2333f,0.5333f,3,{4,2,4,0},'K'}, {0,0.7667f,0.9333f,3,{10,3,2,0},'F'}, {0.3333f,0.3333f,0.6667f,3,{12,3,2,0},'K'},
+            {0,0.6333f,1.0667f,3,{6,2,2,0},'S'}, {0,0.5000f,0.9333f,3,{7,1,7,0},'K'}, {0,0.6333f,1.0667f,3,{2,1,2,0},'W'},
+            {0,0.5333f,1.0333f,3,{20,10,10,0},'F'}, {0,0.4000f,0.7333f,1,{5,0,0,0},'S'}, {0,0.5333f,1.0333f,3,{20,10,10,0},'W'},
+        },
+        { // Slashuur
+            {0,0,0,0,{0,0,0,0},'K'}, {0.3333f,0.3333f,0.8000f,1,{5,0,0,0},'K'}, {0.3333f,0.3333f,0.6000f,1,{10,0,0,0},'K'},
+            {0.4000f,0.3667f,0.6667f,1,{15,0,0,0},'K'}, {0,0.5000f,1.0667f,2,{10,10,0,0},'F'}, {0.4000f,0.4000f,0.8000f,1,{15,0,0,0},'K'},
+            {0,0.3333f,0.6000f,1,{10,0,0,0},'D'}, {0,0.6000f,1.0000f,3,{5,5,5,0},'F'}, {0,0.5667f,0.8667f,3,{1,2,2,0},'W'},
+            {0,0.4000f,0.8000f,1,{30,0,0,0},'F'}, {0,0.4333f,0.9000f,2,{15,15,0,0},'D'}, {0,0.4000f,0.8000f,1,{30,0,0,0},'W'},
+        },
+        { // Casey
+            {0,0,0,0,{0,0,0,0},'K'}, {0.2667f,0.3000f,0.6000f,1,{5,0,0,0},'K'}, {0.2667f,0.3000f,0.6667f,1,{5,0,0,0},'K'},
+            {0.2333f,0.2667f,0.6000f,1,{10,0,0,0},'K'}, {0,0.3667f,1.0667f,1,{15,0,0,0},'F'}, {0.5000f,0.5000f,1.0000f,1,{15,0,0,0},'K'},
+            {0,0.4333f,1.2000f,1,{10,0,0,0},'S'}, {0,0.6667f,1.0667f,1,{15,0,0,0},'K'}, {0,0.6000f,1.0000f,1,{5,0,0,0},'W'},
+            {0,0.5333f,1.0333f,1,{10,0,0,0},'F'}, {0,0.4333f,1.0000f,1,{5,0,0,0},'S'}, {0,0.5333f,1.0333f,1,{10,0,0,0},'W'},
+        },
+        { // Karai
+            {0,0,0,0,{0,0,0,0},'K'}, {0.2333f,0.2333f,0.5667f,2,{2,3,0,0},'K'}, {0.2667f,0.2333f,0.6000f,1,{5,0,0,0},'K'},
+            {0.1667f,0.1667f,0.5333f,1,{10,0,0,0},'K'}, {0,0.5333f,0.8667f,2,{7,8,0,0},'F'}, {0.3333f,0.3333f,0.6667f,2,{7,8,0,0},'K'},
+            {0,0.3000f,0.8667f,2,{5,5,0,0},'Z'}, {0,0.4000f,0.8667f,4,{3,4,3,5},'K'}, {0,0.4333f,0.8667f,2,{4,1,0,0},'F'},
+            {0,0.3333f,1.0333f,2,{15,15,0,0},'F'}, {0,0.5667f,1.0000f,1,{10,0,0,0},'F'}, {0,0.3333f,1.0333f,2,{15,15,0,0},'W'},
+        },
+        { // Splinter
+            {0,0,0,0,{0,0,0,0},'K'}, {0.2333f,0.2667f,0.5333f,1,{5,0,0,0},'K'}, {0.3333f,0.3000f,0.6667f,1,{5,0,0,0},'K'},
+            {0.3333f,0.3000f,0.6667f,1,{10,0,0,0},'K'}, {0,0.4000f,0.8000f,1,{15,0,0,0},'F'}, {0.4000f,0.3667f,0.7333f,1,{15,0,0,0},'K'},
+            {0,0.3667f,0.8000f,1,{10,0,0,0},'P'}, {0,0.5000f,1.0000f,2,{7,8,0,0},'K'}, {0,0.6000f,1.1333f,1,{5,0,0,0},'W'},
+            {0,0.8667f,1.4000f,1,{15,0,0,0},'F'}, {0,0.3667f,0.8333f,2,{10,10,0,0},'P'}, {0,0.8667f,1.4000f,1,{15,0,0,0},'W'},
+        },
     };
 
-    static const HITSET s_aHits[CCA::MOVE_NUM] =
+    // Earliest active hit time; paired with MOVEDATA::m_fLastHitEnd to draw
+    // an accurate active-window envelope without bloating the runtime table.
+    static const float s_aafFirstHit[PLAYERID::ID_MAX][CCA::MOVE_NUM] =
     {
-        { 0, {},                                                                                   0.0f    },  // NONE
-        { 1, { { 0.100f, 0.200f,  5, 'K' } },                                                      0.0f    },  // A
-        { 1, { { 0.100f, 0.200f,  5, 'K' } },                                                      0.0f    },  // AA
-        { 2, { { 0.233f, 0.300f,  5, 'K' }, { 0.333f, 0.433f,  5, 'K' } },                         0.0f    },  // AAB
-        { 2, { { 0.167f, 0.500f,  5, 'K' }, { 0.167f, 0.500f, 10, 'F' } },                         0.0f    },  // AAC
-        { 1, { { 0.267f, 0.400f, 15, 'K' } },                                                      0.0f    },  // AABB
-        { 1, { { 0.267f, 0.433f, 10, 'S' } },                                                      0.0f    },  // AABC
-        { 4, { { 0.233f, 0.400f,  3, 'K' }, { 0.300f, 0.433f,  3, 'K' },
-               { 0.433f, 0.600f,  3, 'K' }, { 0.467f, 0.667f,  6, 'K' } },                         0.0f    },  // AABBB
-        { 1, { { 0.200f, 0.433f,  5, 'K' } },                                                      0.3333f },  // AABBC
-        { 1, { { 0.300f, 0.400f, 10, 'F' } },                                                      0.0f    },  // B (no charge)
-        { 2, { { 0.267f, 0.400f,  4, 'K' }, { 0.333f, 0.433f,  6, 'F' } },                         0.0f    },  // RunAttack
-        { 1, { { 0.300f, 0.400f, 10, 'F' } },                                                      0.3000f },  // B (hold): wave by charge
+        {0, .1000f,.1000f,.2333f,.1667f,.2667f,.2667f,.2333f,.2000f,.3000f,.2667f,.3000f},
+        {0, .1000f,.2000f,.0600f,.1000f,.2000f,.3000f,.1667f,.1000f,.1667f,.1667f,.1667f},
+        {0, .1600f,.1600f,.1333f,.1667f,.1667f,.1333f,.1333f,.4000f,.2333f,.1000f,.2333f},
+        {0, .1333f,.1667f,.0667f,.2000f,.1933f,.4000f,.2333f,.1000f,.2333f,.1333f,.2333f},
+        {0, .2000f,.2333f,.2333f,.2333f,.2667f,.1333f,.2333f,.2333f,.3000f,.2667f,.3000f},
+        {0, .1667f,.1333f,.1667f,.2000f,.2667f,.3000f,.3667f,.3667f,.3667f,.2667f,.3667f},
+        {0, .0333f,.1000f,.0333f,.2000f,.1667f,.1000f,.0667f,.2000f,.2333f,.2000f,.2333f},
+        {0, .1333f,.1667f,.1333f,.1333f,.1000f,.2000f,.0667f,.1000f,.3667f,.2333f,.3667f},
     };
 
+    static int32 s_iEditorCharacter = PLAYERID::ID_LEO;
 
-    // strongest reaction of a move: 'F' launch > 'S' stun > 'W' wave > 'K' knock
-    static char MoveReaction(CCA::MOVE move)
+    static int32 ValidCharacter(int32 character)
     {
-        const HITSET& h = s_aHits[move];
-        char r = 'K';
-        for (int32 i = 0; i < h.m_nHit; ++i)
+        return ((character >= PLAYERID::ID_START) && (character < PLAYERID::ID_MAX)) ? character : PLAYERID::ID_LEO;
+    };
+
+    static const char* CharacterName(int32 character)
+    {
+        static const char* s_names[PLAYERID::ID_MAX] =
+        { "Leonardo", "Raphael", "Michelangelo", "Donatello", "Slashuur", "Casey", "Karai", "Splinter" };
+        return s_names[ValidCharacter(character)];
+    };
+
+    static const char* CharacterKey(int32 character)
+    {
+        static const char* s_keys[PLAYERID::ID_MAX] =
+        { "leo", "rap", "mic", "don", "sla", "cas", "kar", "spl" };
+        return s_keys[ValidCharacter(character)];
+    };
+
+    static const char* CharacterShortName(int32 character)
+    {
+        static const char* s_names[PLAYERID::ID_MAX] =
+        { "LEO", "RAP", "MIC", "DON", "SLA", "CAS", "KAR", "SPL" };
+        return s_names[ValidCharacter(character)];
+    };
+
+    static int32 CharacterFromKey(const char* key)
+    {
+        for (int32 character = PLAYERID::ID_START; character < PLAYERID::ID_MAX; ++character)
         {
-            if (h.m_aHit[i].m_reaction == 'F')
-                return 'F';
-            if (h.m_aHit[i].m_reaction == 'S')
-                r = 'S';
+            if (std::strcmp(key, CharacterKey(character)) == 0)
+                return character;
         };
-        if ((r == 'K') && (h.m_fWave > 0.0f))
-            r = 'W';
-        return r;
+        return -1;
     };
 
-
-    // "2 hits, knock, 5+5" (from the hit table)
-    static void MoveSummary(CCA::MOVE move, char* pszBuffer, size_t capacity)
+    static const MOVEDATA& MoveData(int32 character, CCA::MOVE move)
     {
-        const HITSET& h = s_aHits[move];
+        int32 m = ((move >= CCA::MOVE_NONE) && (move < CCA::MOVE_NUM)) ? static_cast<int32>(move) : 0;
+        return s_aaMoveData[ValidCharacter(character)][m];
+    };
+
+    // "2 hits, launch, power 5+10" from the selected character's real data.
+    static void MoveSummary(int32 character, CCA::MOVE move, char* pszBuffer, size_t capacity)
+    {
+        const MOVEDATA& h = MoveData(character, move);
         if (h.m_nHit == 0)
         {
             std::snprintf(pszBuffer, capacity, "%s", "the string ends here");
@@ -129,16 +198,19 @@ namespace
         size_t len = 0;
         for (int32 i = 0; i < h.m_nHit; ++i)
         {
-            int n = std::snprintf(szPower + len, sizeof(szPower) - len, "%s%d", (i ? "+" : ""), h.m_aHit[i].m_nPower);
+            int n = std::snprintf(szPower + len, sizeof(szPower) - len, "%s%d", (i ? "+" : ""), h.m_anPower[i]);
             if (n > 0)
                 len += static_cast<size_t>(n);
         };
 
         const char* pszReaction = "knock";
-        switch (MoveReaction(move))
+        switch (h.m_reaction)
         {
         case 'F': pszReaction = "launch"; break;
         case 'S': pszReaction = "stun 4 s"; break;
+        case 'D': pszReaction = "dindle"; break;
+        case 'P': pszReaction = "sleep"; break;
+        case 'Z': pszReaction = "freeze"; break;
         case 'W': pszReaction = "knock + wave"; break;
         default: break;
         };
@@ -226,19 +298,24 @@ namespace
     };
 
 
+    struct CHARACTERSTATE
+    {
+        int32      m_iPreset;
+        PRESETDATA m_profile;
+        PRESETDATA m_aBuild[BUILD_NUM];
+        bool       m_abBuild[BUILD_NUM];
+    };
+
     struct STATE
     {
         bool      m_bEnabled;
-        int32     m_iPreset;
-        PRESETDATA m_profile;
+        CHARACTERSTATE m_aCharacter[PLAYERID::ID_MAX];
         bool      m_bSandbox;           // false = crystal unlocks as retail
         int32     m_iRecovery;
         int32     m_nMaxRepeat;         // same move in a row; SLOT_MAX = no limit
         bool      m_bExperimental;
         int32     m_iHudMode;           // 0 off, 1 fade after the string, 2 always
         float     m_fBadgeStart;
-        PRESETDATA m_aBuild[BUILD_NUM];
-        bool      m_abBuild[BUILD_NUM];
         CHAIN     m_aChain[GAMETYPES::PLAYERS_MAX];
     };
 
@@ -247,29 +324,49 @@ namespace
     static bool s_bInit = false;
 
 
-    static void ApplyPreset(STATE& st, int32 iPreset)
+    static CHARACTERSTATE& CharacterState(STATE& st, int32 character)
+    {
+        return st.m_aCharacter[ValidCharacter(character)];
+    };
+
+    static const CHARACTERSTATE& CharacterState(const STATE& st, int32 character)
+    {
+        return st.m_aCharacter[ValidCharacter(character)];
+    };
+
+    static CHARACTERSTATE& EditorState(STATE& st)
+    {
+        return CharacterState(st, s_iEditorCharacter);
+    };
+
+    static const CHARACTERSTATE& EditorState(const STATE& st)
+    {
+        return CharacterState(st, s_iEditorCharacter);
+    };
+
+    static void ApplyPreset(CHARACTERSTATE& cs, int32 iPreset)
     {
         if ((iPreset < 0) || (iPreset >= PRESET_CUSTOM))
             return;
 
         if (iPreset >= PRESET_BUILD1)
         {
-            if (!st.m_abBuild[iPreset - PRESET_BUILD1])
+            if (!cs.m_abBuild[iPreset - PRESET_BUILD1])
                 return;     // empty build: nothing to load
-            st.m_profile = st.m_aBuild[iPreset - PRESET_BUILD1];
+            cs.m_profile = cs.m_aBuild[iPreset - PRESET_BUILD1];
         }
         else
         {
-            st.m_profile = s_aPresetData[iPreset];
+            cs.m_profile = s_aPresetData[iPreset];
         };
-        st.m_iPreset = iPreset;
+        cs.m_iPreset = iPreset;
     };
 
 
     // next loadable preset (skips empty builds)
-    static void CyclePreset(STATE& st, int32 step)
+    static void CyclePreset(CHARACTERSTATE& cs, int32 step)
     {
-        int32 p = ((st.m_iPreset >= PRESET_CUSTOM) ? ((step > 0) ? -1 : PRESET_CUSTOM) : st.m_iPreset);
+        int32 p = ((cs.m_iPreset >= PRESET_CUSTOM) ? ((step > 0) ? -1 : PRESET_CUSTOM) : cs.m_iPreset);
         for (int32 i = 0; i < PRESET_CUSTOM; ++i)
         {
             p += ((step < 0) ? -1 : 1);
@@ -277,9 +374,9 @@ namespace
                 p = PRESET_CUSTOM - 1;
             if (p >= PRESET_CUSTOM)
                 p = 0;
-            if ((p < PRESET_BUILD1) || st.m_abBuild[p - PRESET_BUILD1])
+            if ((p < PRESET_BUILD1) || cs.m_abBuild[p - PRESET_BUILD1])
             {
-                ApplyPreset(st, p);
+                ApplyPreset(cs, p);
                 return;
             };
         };
@@ -327,7 +424,8 @@ namespace
             s_cca.m_bExperimental = false;
             s_cca.m_iHudMode = 1;
             s_cca.m_fBadgeStart = -1000.0f;
-            ApplyPreset(s_cca, PRESET_SHOWCASE);
+            for (int32 character = PLAYERID::ID_START; character < PLAYERID::ID_MAX; ++character)
+                ApplyPreset(CharacterState(s_cca, character), PRESET_SHOWCASE);
             for (CHAIN& c : s_cca.m_aChain)
                 ResetChain(c, nullptr);
             LoadSettings(s_cca);
@@ -403,11 +501,17 @@ namespace
     };
 
 
-    static float ConnectTime(CCA::MOVE move)
+    static float ConnectTime(int32 character, CCA::MOVE move)
     {
-        const CCA::MOVEINFO& info = s_aMove[move];
+        const MOVEDATA& info = MoveData(character, move);
         if (info.m_fChainTime > 0.0f)
-            return info.m_fChainTime;
+        {
+            // Some non-Leonardo retail chains open a few frames before their
+            // final hit sphere closes. That is safe in the authored tree but
+            // can overlap arbitrary custom moves, so clamp custom routing to
+            // the end of the active hit window.
+            return ((info.m_fChainTime < info.m_fLastHitEnd) ? info.m_fLastHitEnd : info.m_fChainTime);
+        };
 
         // No authored chain block: a retail finisher. Wait for its recovery
         // (90% of the motion), or only for its last hit sphere to close; in
@@ -448,14 +552,15 @@ namespace
         if (!St().m_bEnabled || !IsPackageEnabled())
             return false;
 
-        if (rPlayerChr.GetID() != PLAYERID::ID_LEO)
+        if ((rPlayerChr.GetID() < PLAYERID::ID_START) || (rPlayerChr.GetID() >= PLAYERID::ID_MAX))
             return false;
 
         int32 no = rPlayerChr.GetPlayerNo();
         if ((no < 0) || (no >= GAMETYPES::PLAYERS_MAX))
             return false;
 
-        return St().m_aChain[no].m_bHuman;
+        const CHAIN& c = St().m_aChain[no];
+        return (c.m_bHuman && (c.m_pChr == &rPlayerChr));
     };
 
 
@@ -589,7 +694,8 @@ namespace
 
         char szReason[64];
         CCA::BUTTON buttonNow = ((c.m_info.m_nHistory > 0) ? c.m_info.m_aButton[c.m_info.m_nHistory - 1] : CCA::BUTTON_NONE);
-        CCA::MOVE next = CCA::PreviewRoute(c.m_nSlot + 1, button, c.m_move, c.m_nRepeat, szReason, sizeof(szReason), buttonNow);
+        CCA::MOVE next = CCA::PreviewRoute(c.m_nSlot + 1, button, c.m_move, c.m_nRepeat,
+                                           szReason, sizeof(szReason), buttonNow, rPlayerChr.GetID());
         if (next == CCA::MOVE_NONE)
         {
             c.m_bClosed = true;
@@ -717,19 +823,56 @@ namespace
 };
 
 
-/*static*/ const CCustomComboArchitect::MOVEINFO& CCustomComboArchitect::GetMoveInfo(MOVE move)
+/*static*/ const CCustomComboArchitect::MOVEINFO& CCustomComboArchitect::GetMoveInfoForCharacter(int32 character, MOVE move)
 {
     if ((move < 0) || (move >= MOVE_NUM))
         move = MOVE_NONE;
-    return s_aMove[move];
+    static MOVEINFO s_info[PLAYERID::ID_MAX][MOVE_NUM];
+    static bool s_bMoveInfoInit = false;
+    if (!s_bMoveInfoInit)
+    {
+        s_bMoveInfoInit = true;
+        for (int32 c = PLAYERID::ID_START; c < PLAYERID::ID_MAX; ++c)
+        {
+            for (int32 m = MOVE_NONE; m < MOVE_NUM; ++m)
+            {
+                s_info[c][m] = s_aMove[m];
+                const MOVEDATA& data = MoveData(c, static_cast<MOVE>(m));
+                s_info[c][m].m_fChainTime = data.m_fChainTime;
+                s_info[c][m].m_fLastHitEnd = data.m_fLastHitEnd;
+                s_info[c][m].m_fDuration = data.m_fDuration;
+            };
+        };
+    };
+    return s_info[ValidCharacter(character)][move];
+};
+
+
+/*static*/ const CCustomComboArchitect::MOVEINFO& CCustomComboArchitect::GetMoveInfo(MOVE move)
+{
+    return GetMoveInfoForCharacter(s_iEditorCharacter, move);
+};
+
+
+/*static*/ int32 CCustomComboArchitect::GetEditorCharacter(void)
+{
+    return s_iEditorCharacter;
+};
+
+
+/*static*/ void CCustomComboArchitect::SetEditorCharacter(int32 character)
+{
+    s_iEditorCharacter = ValidCharacter(character);
+    ResetBoardCursor();
 };
 
 
 /*static*/ CCustomComboArchitect::MOVE
 CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent, int32 nRepeat,
-                                    char* pszReason, size_t capacity, BUTTON buttonCurrent)
+                                    char* pszReason, size_t capacity, BUTTON buttonCurrent, int32 character)
 {
     STATE& st = St();
+    const CHARACTERSTATE& cs = CharacterState(st, (character < 0) ? s_iEditorCharacter : character);
 
     if ((button != BUTTON_WEAK) && (button != BUTTON_STRONG))
     {
@@ -737,14 +880,14 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
         return MOVE_NONE;
     };
 
-    if ((nSlot < 0) || (nSlot >= st.m_profile.m_nLength))
+    if ((nSlot < 0) || (nSlot >= cs.m_profile.m_nLength))
     {
-        std::snprintf(pszReason, capacity, "end of string (%d slots)", st.m_profile.m_nLength);
+        std::snprintf(pszReason, capacity, "end of string (%d slots)", cs.m_profile.m_nLength);
         return MOVE_NONE;
     };
 
-    MOVE move = st.m_profile.m_aSlot[nSlot][button];
-    const MOVEINFO& info = GetMoveInfo(move);
+    MOVE move = cs.m_profile.m_aSlot[nSlot][button];
+    const MOVEINFO& info = GetMoveInfoForCharacter((character < 0) ? s_iEditorCharacter : character, move);
 
     if (move == MOVE_NONE)
     {
@@ -772,10 +915,10 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 
     // cut link from the node the string is on to this one
     if ((nSlot > 0) && ((buttonCurrent == BUTTON_WEAK) || (buttonCurrent == BUTTON_STRONG)) &&
-        (st.m_profile.m_auCut[nSlot - 1] & LinkBit(buttonCurrent, button)))
+        (cs.m_profile.m_auCut[nSlot - 1] & LinkBit(buttonCurrent, button)))
     {
-        MOVE from = st.m_profile.m_aSlot[nSlot - 1][buttonCurrent];
-        std::snprintf(pszReason, capacity, "link cut: %s > %s", GetMoveInfo(from).m_pszName, info.m_pszName);
+        MOVE from = cs.m_profile.m_aSlot[nSlot - 1][buttonCurrent];
+        std::snprintf(pszReason, capacity, "link cut: %s > %s", s_aMove[from].m_pszName, info.m_pszName);
         return MOVE_NONE;
     };
 
@@ -802,7 +945,21 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     if (!pChain)
         return;
 
-    pChain->m_bHuman = bHuman;
+    // Companions may share their owner's player number. Never let an AI
+    // manipulator steal/disable the human chain in that shared slot.
+    if (!bHuman)
+    {
+        if (pChain->m_pChr == &rPlayerChr)
+            pChain->m_bHuman = false;
+        return;
+    };
+    if (pChain->m_pChr != &rPlayerChr)
+    {
+        if (pChain->m_bActive)
+            ResetChain(*pChain, "character changed");
+        pChain->m_pChr = &rPlayerChr;
+    };
+    pChain->m_bHuman = true;
 
     if (!IsEligible(rPlayerChr))
         return;
@@ -832,7 +989,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
         return false;
 
     BUTTON button = ((iAttack == 1) ? BUTTON_WEAK : BUTTON_STRONG);
-    MOVE move = St().m_profile.m_aSlot[0][button];
+    MOVE move = CharacterState(St(), rPlayerChr.GetID()).m_profile.m_aSlot[0][button];
 
     // the retail opener for that button: let the retail code play it
     if ((move == MOVE_NONE) ||
@@ -844,7 +1001,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 
     CHAIN* pChain = ChainOf(rPlayerChr);
     char szReason[64];
-    if (PreviewRoute(0, button, MOVE_NONE, 0, szReason, sizeof(szReason)) == MOVE_NONE)
+    if (PreviewRoute(0, button, MOVE_NONE, 0, szReason, sizeof(szReason), BUTTON_NONE, rPlayerChr.GetID()) == MOVE_NONE)
     {
         // a locked / hidden opener falls back to the retail button
         if (pChain)
@@ -891,7 +1048,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     // Motion time, not status time: the released charge attack continues the
     // motion its charge started, and a slowed motion reaches it later.
     float fTime = rPlayerChr.GetMotionTime();
-    float fConnect = ConnectTime(c.m_move);
+    float fConnect = ConnectTime(rPlayerChr.GetID(), c.m_move);
     if (fTime < fConnect)
         return;
 
@@ -929,7 +1086,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     FormatString(c, szString, sizeof(szString));
 
     std::snprintf(pszLine1, capacity, "CUSTOM COMBO %s  %s", (c.m_info.m_bActive ? "|" : "-"), szString);
-    std::snprintf(pszLine2, capacity, "%s", c.m_info.m_szLastResult[0] ? c.m_info.m_szLastResult : "press A / B (Leonardo)");
+    std::snprintf(pszLine2, capacity, "%s", c.m_info.m_szLastResult[0] ? c.m_info.m_szLastResult : "press A / B");
     return true;
 };
 
@@ -969,7 +1126,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 {
     switch (index)
     {
-    case ITEM_ENABLE:        return "CUSTOM COMBO ARCHITECT v0.3.1 (LEONARDO)";
+    case ITEM_ENABLE:        return "CUSTOM COMBO ARCHITECT v0.4.0 (ALL CHARACTERS)";
     case ITEM_SLOT_FIRST:    return "COMBO SLOTS  (W = WEAK / A,  S = STRONG / B)";
     case ITEM_RULE_CRYSTAL:  return "TRANSITION RULES";
     case ITEM_HUD:           return "DISPLAY";
@@ -983,6 +1140,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 /*static*/ void CCustomComboArchitect::FormatItem(int32 index, char* pszBuffer, size_t capacity)
 {
     STATE& st = St();
+    CHARACTERSTATE& cs = EditorState(st);
 
     // Label and value are separated by two or more spaces and a switch value
     // is exactly ON / OFF: the Debug Tools menu relies on both.
@@ -992,27 +1150,27 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     }
     else if (index == ITEM_CHARACTER)
     {
-        std::snprintf(pszBuffer, capacity, "%-29s  %s", "Character", "Leonardo (others: retail)");
+        std::snprintf(pszBuffer, capacity, "%-29s  %s", "Edit character", CharacterName(s_iEditorCharacter));
     }
     else if (index == ITEM_PRESET)
     {
-        std::snprintf(pszBuffer, capacity, "%-29s  %s", "Preset", s_apszPreset[st.m_iPreset]);
+        std::snprintf(pszBuffer, capacity, "%-29s  %s", "Preset", s_apszPreset[cs.m_iPreset]);
     }
     else if (index == ITEM_LENGTH)
     {
-        std::snprintf(pszBuffer, capacity, "%-29s  %d slots", "String length", st.m_profile.m_nLength);
+        std::snprintf(pszBuffer, capacity, "%-29s  %d slots", "String length", cs.m_profile.m_nLength);
     }
     else if ((index >= ITEM_SLOT_FIRST) && (index <= ITEM_SLOT_LAST))
     {
         int32 nSlot = (index - ITEM_SLOT_FIRST) / 2;
         BUTTON button = (((index - ITEM_SLOT_FIRST) % 2) ? BUTTON_STRONG : BUTTON_WEAK);
-        MOVE move = st.m_profile.m_aSlot[nSlot][button];
-        const MOVEINFO& info = s_aMove[move];
+        MOVE move = cs.m_profile.m_aSlot[nSlot][button];
+        const MOVEINFO& info = GetMoveInfoForCharacter(s_iEditorCharacter, move);
 
         char szLabel[40];
         std::snprintf(szLabel, sizeof(szLabel), "Slot %d %s", nSlot + 1, (button == BUTTON_WEAK) ? "Weak" : "Strong");
 
-        if (nSlot >= st.m_profile.m_nLength)
+        if (nSlot >= cs.m_profile.m_nLength)
         {
             std::snprintf(pszBuffer, capacity, "%-29s  %s", szLabel, "(beyond string length)");
         }
@@ -1028,7 +1186,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
             else if (info.m_bExperimental)
                 pszTag = "  [TEST]";
             char szSummary[48];
-            MoveSummary(move, szSummary, sizeof(szSummary));
+            MoveSummary(s_iEditorCharacter, move, szSummary, sizeof(szSummary));
             std::snprintf(pszBuffer, capacity, "%-29s  %s  %s (%s)%s", szLabel, info.m_pszMotion, info.m_pszName, szSummary, pszTag);
         };
     }
@@ -1059,7 +1217,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     }
     else if (index == ITEM_STATUS_MODE)
     {
-        const char* pszMode = (st.m_bEnabled ? "CUSTOM ROUTER (Leonardo)" : "RETAIL COMBO TREE");
+        const char* pszMode = (st.m_bEnabled ? "CUSTOM ROUTER (ALL PLAYABLE)" : "RETAIL COMBO TREE");
         if (!IsPackageEnabled())
             pszMode = "RETAIL (package not enabled)";
         std::snprintf(pszBuffer, capacity, "%-29s  %s  |  Overhaul %s", "Attack routing", pszMode,
@@ -1095,13 +1253,13 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 {
     if (index == ITEM_ENABLE)
     {
-        rpszScope = "LIVE - LEONARDO - HUMAN PLAYER";
-        rpszDescription = "ON: Leonardo's ground string follows the slots below. Each press of Weak (A) or Strong (B) plays that slot's move and moves to the next slot, so W S W S plays slot 1 Weak, slot 2 Strong, slot 3 Weak, slot 4 Strong. The moves are Leonardo's own attacks with their retail hits, damage and effects. OFF: the retail combo tree. F5 switches at any time. Independent of F6 (Combat Overhaul).";
+        rpszScope = "LIVE - ALL PLAYABLE CHARACTERS - HUMAN PLAYER";
+        rpszDescription = "ON: every playable character uses their own board. Each Weak or Strong press advances one slot, using that character's retail motion, hits, damage and effects. OFF: the retail combo tree. F5 switches at any time. Independent of F6 (Combat Overhaul).";
     }
     else if (index == ITEM_CHARACTER)
     {
-        rpszScope = "PROTOTYPE";
-        rpszDescription = "Only Leonardo uses custom strings in this version. Every other character, AI companions and recorded demos keep the retail combo tree.";
+        rpszScope = "EDITOR - LEFT / RIGHT TO CHOOSE";
+        rpszDescription = "Selects which independent board and saved builds you are editing. Leonardo, Raphael, Michelangelo, Donatello, Slashuur, Casey, Karai and Splinter are supported. AI companions and recorded demos keep the retail tree.";
     }
     else if (index == ITEM_PRESET)
     {
@@ -1116,7 +1274,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     else if ((index >= ITEM_SLOT_FIRST) && (index <= ITEM_SLOT_LAST))
     {
         rpszScope = "LIVE - LEFT / RIGHT TO CHOOSE";
-        rpszDescription = "The move this button plays at this position. Names are the motion identifiers in Leonardo's data; the text after them is read from the same data (hits, reaction, base power before upgrades). '-' ends the string on that button. Slot 1 Strong 'B (hold)' keeps the retail charge attack. [LOCKED] = needs the crystal upgrade (see Crystal unlocks). [TEST] = verified in the source, not yet in play.";
+        rpszDescription = "The move this button plays at this position. Timing, hits, reaction and base power are read from the selected character's retail data. '-' ends the string on that button. Slot 1 Strong 'B (hold)' keeps the retail charge attack. [LOCKED] = needs the crystal upgrade. [TEST] = verified in data but not yet accepted in live play.";
     }
     else if (index == ITEM_RULE_CRYSTAL)
     {
@@ -1146,7 +1304,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     else if ((index >= ITEM_STATUS_MODE) && (index <= ITEM_STATUS_RESULT))
     {
         rpszScope = "READ ONLY";
-        rpszDescription = "What routes Leonardo's attacks right now, the last string played (W / S and the move per slot) and why the last string ended or which move the router chose.";
+        rpszDescription = "What routes the current human player's attacks, the last string played and why it ended or which move the router chose.";
     }
     else if (index == ITEM_RESET_DEFAULT)
     {
@@ -1156,7 +1314,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     else if (index == ITEM_RESTORE_RETAIL)
     {
         rpszScope = "LIVE";
-        rpszDescription = "Switches custom combos OFF: Leonardo uses the retail combo tree again (with Combat Overhaul AFTER its own rules still apply; F6 switches those).";
+        rpszDescription = "Switches custom combos OFF: every character uses the retail combo tree again (Combat Overhaul remains independent on F6).";
     };
 };
 
@@ -1164,6 +1322,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 /*static*/ void CCustomComboArchitect::AdjustItem(int32 index, int32 direction, int32 multiplier)
 {
     STATE& st = St();
+    CHARACTERSTATE& cs = EditorState(st);
     int32 step = ((direction < 0) ? -1 : 1);
     (void)multiplier;
 
@@ -1171,26 +1330,33 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     {
         SetEnabled(!st.m_bEnabled);
     }
+    else if (index == ITEM_CHARACTER)
+    {
+        int32 character = s_iEditorCharacter + step;
+        if (character < PLAYERID::ID_START) character = PLAYERID::ID_MAX - 1;
+        if (character >= PLAYERID::ID_MAX) character = PLAYERID::ID_START;
+        SetEditorCharacter(character);
+    }
     else if (index == ITEM_PRESET)
     {
-        CyclePreset(st, step);
+        CyclePreset(EditorState(st), step);
     }
     else if (index == ITEM_LENGTH)
     {
-        int32 n = st.m_profile.m_nLength + step;
+        int32 n = cs.m_profile.m_nLength + step;
         if (n < SLOT_MIN)
             n = SLOT_MIN;
         if (n > SLOT_MAX)
             n = SLOT_MAX;
-        st.m_profile.m_nLength = n;
-        st.m_iPreset = PRESET_CUSTOM;
+        cs.m_profile.m_nLength = n;
+        cs.m_iPreset = PRESET_CUSTOM;
     }
     else if ((index >= ITEM_SLOT_FIRST) && (index <= ITEM_SLOT_LAST))
     {
         int32 nSlot = (index - ITEM_SLOT_FIRST) / 2;
         BUTTON button = (((index - ITEM_SLOT_FIRST) % 2) ? BUTTON_STRONG : BUTTON_WEAK);
-        st.m_profile.m_aSlot[nSlot][button] = CycleMove(nSlot, st.m_profile.m_aSlot[nSlot][button], step);
-        st.m_iPreset = PRESET_CUSTOM;
+        cs.m_profile.m_aSlot[nSlot][button] = CycleMove(nSlot, cs.m_profile.m_aSlot[nSlot][button], step);
+        cs.m_iPreset = PRESET_CUSTOM;
     }
     else if (index == ITEM_RULE_CRYSTAL)
     {
@@ -1219,7 +1385,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
             {
                 for (int32 b = BUTTON_WEAK; b < BUTTON_NUM; ++b)
                 {
-                    MOVE& m = st.m_profile.m_aSlot[s][b];
+                    MOVE& m = cs.m_profile.m_aSlot[s][b];
                     if (s_aMove[m].m_bExperimental)
                         m = ((s > 0) ? MOVE_NONE : ((b == BUTTON_WEAK) ? MOVE_A : MOVE_CHARGE));
                 };
@@ -1246,22 +1412,23 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 /*static*/ void CCustomComboArchitect::ResetItem(int32 index)
 {
     STATE& st = St();
+    CHARACTERSTATE& cs = EditorState(st);
 
     if (index == ITEM_PRESET)
     {
-        ApplyPreset(st, PRESET_SHOWCASE);
+        ApplyPreset(cs, PRESET_SHOWCASE);
     }
     else if (index == ITEM_LENGTH)
     {
-        st.m_profile.m_nLength = s_aPresetData[PRESET_SHOWCASE].m_nLength;
-        st.m_iPreset = PRESET_CUSTOM;
+        cs.m_profile.m_nLength = s_aPresetData[PRESET_SHOWCASE].m_nLength;
+        cs.m_iPreset = PRESET_CUSTOM;
     }
     else if ((index >= ITEM_SLOT_FIRST) && (index <= ITEM_SLOT_LAST))
     {
         int32 nSlot = (index - ITEM_SLOT_FIRST) / 2;
         int32 b = (((index - ITEM_SLOT_FIRST) % 2) ? BUTTON_STRONG : BUTTON_WEAK);
-        st.m_profile.m_aSlot[nSlot][b] = s_aPresetData[PRESET_SHOWCASE].m_aSlot[nSlot][b];
-        st.m_iPreset = PRESET_CUSTOM;
+        cs.m_profile.m_aSlot[nSlot][b] = s_aPresetData[PRESET_SHOWCASE].m_aSlot[nSlot][b];
+        cs.m_iPreset = PRESET_CUSTOM;
     }
     else if (index == ITEM_RULE_CRYSTAL)
     {
@@ -1292,7 +1459,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
 /*static*/ void CCustomComboArchitect::ResetAll(void)
 {
     STATE& st = St();
-    ApplyPreset(st, PRESET_SHOWCASE);
+    ApplyPreset(EditorState(st), PRESET_SHOWCASE);
     st.m_bSandbox = false;
     st.m_iRecovery = RECOVERY_FULL;
     st.m_nMaxRepeat = 2;
@@ -1376,15 +1543,18 @@ namespace
         };
 
         const char* p = std::strchr(psz, ';');
-        for (int32 i = 0; (i < CCA::SLOT_MAX) && p; ++i)
+        int32 nParsed = 0;
+        for (; (nParsed < CCA::SLOT_MAX) && p; ++nParsed)
         {
             char szW[16] = "", szS[16] = "";
             if (std::sscanf(p + 1, "%15[^,;|],%15[^,;|\r\n]", szW, szS) != 2)
                 return false;
-            out.m_aSlot[i][CCA::BUTTON_WEAK] = MoveFromKey(szW);
-            out.m_aSlot[i][CCA::BUTTON_STRONG] = MoveFromKey(szS);
+            out.m_aSlot[nParsed][CCA::BUTTON_WEAK] = MoveFromKey(szW);
+            out.m_aSlot[nParsed][CCA::BUTTON_STRONG] = MoveFromKey(szS);
             p = std::strchr(p + 1, ';');
         };
+        if (nParsed != CCA::SLOT_MAX)
+            return false;
 
         // slot 1 never empty; the charge only in slot 1
         if (out.m_aSlot[0][CCA::BUTTON_WEAK] == CCA::MOVE_NONE)
@@ -1421,20 +1591,55 @@ namespace
             const char* key = line;
             const char* val = eq + 1;
 
-            if (std::strcmp(key, "profile") == 0)
+            if (std::strcmp(key, "profile") == 0) // v0.3.x migration
             {
-                ParseProfile(val, st.m_profile);
+                ParseProfile(val, CharacterState(st, PLAYERID::ID_LEO).m_profile);
             }
-            else if (std::strcmp(key, "preset") == 0)
+            else if (std::strcmp(key, "preset") == 0) // v0.3.x migration
             {
                 int32 p = std::atoi(val);
-                st.m_iPreset = (((p >= 0) && (p < PRESET_NUM)) ? p : PRESET_CUSTOM);
+                CharacterState(st, PLAYERID::ID_LEO).m_iPreset = (((p >= 0) && (p < PRESET_NUM)) ? p : PRESET_CUSTOM);
+            }
+            else if ((std::strncmp(key, "build", 5) == 0) && !std::strchr(key, '_')) // v0.3.x migration
+            {
+                int32 b = std::atoi(key + 5) - 1;
+                if ((b >= 0) && (b < BUILD_NUM))
+                {
+                    CHARACTERSTATE& cs = CharacterState(st, PLAYERID::ID_LEO);
+                    cs.m_abBuild[b] = ParseProfile(val, cs.m_aBuild[b]);
+                };
+            }
+            else if (std::strncmp(key, "profile_", 8) == 0)
+            {
+                int32 character = CharacterFromKey(key + 8);
+                if (character >= 0)
+                    ParseProfile(val, CharacterState(st, character).m_profile);
+            }
+            else if (std::strncmp(key, "preset_", 7) == 0)
+            {
+                int32 character = CharacterFromKey(key + 7);
+                int32 p = std::atoi(val);
+                if (character >= 0)
+                    CharacterState(st, character).m_iPreset = (((p >= 0) && (p < PRESET_NUM)) ? p : PRESET_CUSTOM);
             }
             else if (std::strncmp(key, "build", 5) == 0)
             {
                 int32 b = std::atoi(key + 5) - 1;
-                if ((b >= 0) && (b < BUILD_NUM))
-                    st.m_abBuild[b] = ParseProfile(val, st.m_aBuild[b]);
+                const char* suffix = std::strchr(key, '_');
+                int32 character = suffix ? CharacterFromKey(suffix + 1) : -1;
+                if ((character >= 0) && (b >= 0) && (b < BUILD_NUM))
+                {
+                    CHARACTERSTATE& cs = CharacterState(st, character);
+                    cs.m_abBuild[b] = ParseProfile(val, cs.m_aBuild[b]);
+                };
+            }
+            else if (std::strcmp(key, "editor") == 0)
+            {
+                char szKey[16] = "";
+                std::sscanf(val, "%15s", szKey);
+                int32 character = CharacterFromKey(szKey);
+                if (character >= 0)
+                    s_iEditorCharacter = character;
             }
             else if (std::strcmp(key, "sandbox") == 0)
                 st.m_bSandbox = (std::atoi(val) != 0);
@@ -1479,6 +1684,7 @@ namespace
     enum CHIP
     {
         CHIP_ENABLE = 0,
+        CHIP_CHARACTER,
         CHIP_PRESET,
         CHIP_SAVE1,
         CHIP_SAVE2,
@@ -1525,10 +1731,11 @@ namespace
     static void AssignSlot(int32 nSlot, CCA::BUTTON button, CCA::MOVE move)
     {
         STATE& st = St();
+        CHARACTERSTATE& cs = EditorState(st);
         if ((nSlot < 0) || (nSlot >= CCA::SLOT_MAX) || !IsOffered(nSlot, move))
             return;
-        st.m_profile.m_aSlot[nSlot][button] = move;
-        st.m_iPreset = PRESET_CUSTOM;
+        cs.m_profile.m_aSlot[nSlot][button] = move;
+        cs.m_iPreset = PRESET_CUSTOM;
         CCA::Save();
     };
 
@@ -1543,11 +1750,12 @@ namespace
     static void SetLength(int32 n)
     {
         STATE& st = St();
+        CHARACTERSTATE& cs = EditorState(st);
         n = ((n < CCA::SLOT_MIN) ? CCA::SLOT_MIN : ((n > CCA::SLOT_MAX) ? CCA::SLOT_MAX : n));
-        if (n == st.m_profile.m_nLength)
+        if (n == cs.m_profile.m_nLength)
             return;
-        st.m_profile.m_nLength = n;
-        st.m_iPreset = PRESET_CUSTOM;
+        cs.m_profile.m_nLength = n;
+        cs.m_iPreset = PRESET_CUSTOM;
         if (s_board.m_iSlot > n)
             s_board.m_iSlot = n;
         CCA::Save();
@@ -1557,9 +1765,10 @@ namespace
     static void SaveBuild(int32 b)
     {
         STATE& st = St();
-        st.m_aBuild[b] = st.m_profile;
-        st.m_abBuild[b] = true;
-        st.m_iPreset = PRESET_BUILD1 + b;
+        CHARACTERSTATE& cs = EditorState(st);
+        cs.m_aBuild[b] = cs.m_profile;
+        cs.m_abBuild[b] = true;
+        cs.m_iPreset = PRESET_BUILD1 + b;
         CCA::Save();
     };
 
@@ -1567,16 +1776,25 @@ namespace
     static void ActivateChip(int32 chip, int32 step)
     {
         STATE& st = St();
+        CHARACTERSTATE& cs = EditorState(st);
         switch (chip)
         {
         case CHIP_ENABLE:       CCA::SetEnabled(!st.m_bEnabled); return;
-        case CHIP_PRESET:       CyclePreset(st, step); break;
+        case CHIP_CHARACTER:
+            {
+                int32 character = s_iEditorCharacter + ((step < 0) ? -1 : 1);
+                if (character < PLAYERID::ID_START) character = PLAYERID::ID_MAX - 1;
+                if (character >= PLAYERID::ID_MAX) character = PLAYERID::ID_START;
+                CCA::SetEditorCharacter(character);
+            };
+            break;
+        case CHIP_PRESET:       CyclePreset(cs, step); break;
         case CHIP_SAVE1:        SaveBuild(0); return;
         case CHIP_SAVE2:        SaveBuild(1); return;
         case CHIP_SAVE3:        SaveBuild(2); return;
         case CHIP_SLOTS:
             {
-                int32 n = st.m_profile.m_nLength + step;
+                int32 n = cs.m_profile.m_nLength + step;
                 if (n > CCA::SLOT_MAX) n = CCA::SLOT_MIN;
                 if (n < CCA::SLOT_MIN) n = CCA::SLOT_MAX;
                 SetLength(n);
@@ -1601,15 +1819,17 @@ namespace
     static void ChipLabel(int32 chip, char* pszBuffer, size_t capacity)
     {
         STATE& st = St();
+        CHARACTERSTATE& cs = EditorState(st);
         static const char* s_apszHud[] = { "OFF", "FADE", "ALWAYS" };
         switch (chip)
         {
         case CHIP_ENABLE:       std::snprintf(pszBuffer, capacity, "%s", st.m_bEnabled ? "CUSTOM COMBOS: ON" : "CUSTOM COMBOS: OFF (RETAIL)"); break;
-        case CHIP_PRESET:       std::snprintf(pszBuffer, capacity, "Preset: %s", s_apszPreset[st.m_iPreset]); break;
-        case CHIP_SAVE1:        std::snprintf(pszBuffer, capacity, "Save build 1%s", st.m_abBuild[0] ? "" : " (empty)"); break;
-        case CHIP_SAVE2:        std::snprintf(pszBuffer, capacity, "Save build 2%s", st.m_abBuild[1] ? "" : " (empty)"); break;
-        case CHIP_SAVE3:        std::snprintf(pszBuffer, capacity, "Save build 3%s", st.m_abBuild[2] ? "" : " (empty)"); break;
-        case CHIP_SLOTS:        std::snprintf(pszBuffer, capacity, "Slots: %d", st.m_profile.m_nLength); break;
+        case CHIP_CHARACTER:    std::snprintf(pszBuffer, capacity, "Character: %s", CharacterName(s_iEditorCharacter)); break;
+        case CHIP_PRESET:       std::snprintf(pszBuffer, capacity, "%s preset: %s", CharacterShortName(s_iEditorCharacter), s_apszPreset[cs.m_iPreset]); break;
+        case CHIP_SAVE1:        std::snprintf(pszBuffer, capacity, "Save build 1%s", cs.m_abBuild[0] ? "" : " (empty)"); break;
+        case CHIP_SAVE2:        std::snprintf(pszBuffer, capacity, "Save build 2%s", cs.m_abBuild[1] ? "" : " (empty)"); break;
+        case CHIP_SAVE3:        std::snprintf(pszBuffer, capacity, "Save build 3%s", cs.m_abBuild[2] ? "" : " (empty)"); break;
+        case CHIP_SLOTS:        std::snprintf(pszBuffer, capacity, "Slots: %d", cs.m_profile.m_nLength); break;
         case CHIP_CRYSTAL:      std::snprintf(pszBuffer, capacity, "Crystals: %s", st.m_bSandbox ? "SANDBOX" : "RETAIL"); break;
         case CHIP_RECOVERY:     std::snprintf(pszBuffer, capacity, "Finisher recovery: %s", (st.m_iRecovery == RECOVERY_FULL) ? "FULL" : "SHORT"); break;
         case CHIP_REPEAT:
@@ -1663,18 +1883,23 @@ namespace
         return;
 
     char sz[200];
-    std::fprintf(fp, "# TMNT2 Custom Combo Architect v0.3.0 - written by the game, edit in the COMBO EDITOR tab\r\n");
-    std::fprintf(fp, "# profile / buildN = slots;W,S per slot (NONE A AA AAB AAC AABB AABC AABBB AABBC B RUN CHARGE)\r\n");
+    std::fprintf(fp, "# TMNT2 Custom Combo Architect v0.4.0 - one independent board per playable character\r\n");
+    std::fprintf(fp, "# profile_NAME / buildN_NAME = slots;W,S per slot (NONE A AA AAB AAC AABB AABC AABBB AABBC B RUN CHARGE)\r\n");
     std::fprintf(fp, "# optional |c1,...,c6 = cut links per slot transition (bit 1 W>W, 2 W>S, 4 S>W, 8 S>S)\r\n");
-    FormatProfile(st.m_profile, sz, sizeof(sz));
-    std::fprintf(fp, "profile=%s\r\n", sz);
-    std::fprintf(fp, "preset=%d\r\n", st.m_iPreset);
-    for (int32 b = 0; b < BUILD_NUM; ++b)
+    std::fprintf(fp, "editor=%s\r\n", CharacterKey(s_iEditorCharacter));
+    for (int32 character = PLAYERID::ID_START; character < PLAYERID::ID_MAX; ++character)
     {
-        if (!st.m_abBuild[b])
-            continue;
-        FormatProfile(st.m_aBuild[b], sz, sizeof(sz));
-        std::fprintf(fp, "build%d=%s\r\n", b + 1, sz);
+        const CHARACTERSTATE& cs = CharacterState(st, character);
+        FormatProfile(cs.m_profile, sz, sizeof(sz));
+        std::fprintf(fp, "profile_%s=%s\r\n", CharacterKey(character), sz);
+        std::fprintf(fp, "preset_%s=%d\r\n", CharacterKey(character), cs.m_iPreset);
+        for (int32 b = 0; b < BUILD_NUM; ++b)
+        {
+            if (!cs.m_abBuild[b])
+                continue;
+            FormatProfile(cs.m_aBuild[b], sz, sizeof(sz));
+            std::fprintf(fp, "build%d_%s=%s\r\n", b + 1, CharacterKey(character), sz);
+        };
     };
     std::fprintf(fp, "sandbox=%d\r\nrecovery=%d\r\nrepeat=%d\r\nexperimental=%d\r\nhud=%d\r\n",
                  st.m_bSandbox ? 1 : 0, st.m_iRecovery, st.m_nMaxRepeat, st.m_bExperimental ? 1 : 0, st.m_iHudMode);
@@ -1689,9 +1914,10 @@ namespace
         return;
 
     STATE& st = St();
-    uint8& mask = st.m_profile.m_auCut[nFromSlot];
+    CHARACTERSTATE& cs = EditorState(st);
+    uint8& mask = cs.m_profile.m_auCut[nFromSlot];
     mask = static_cast<uint8>(bCut ? (mask | LinkBit(from, to)) : (mask & ~LinkBit(from, to)));
-    st.m_iPreset = PRESET_CUSTOM;
+    cs.m_iPreset = PRESET_CUSTOM;
     Save();
 };
 
@@ -1701,7 +1927,7 @@ namespace
     if ((nFromSlot < 0) || ((nFromSlot + 1) >= SLOT_MAX) || (from < BUTTON_WEAK) || (from > BUTTON_STRONG) ||
         (to < BUTTON_WEAK) || (to > BUTTON_STRONG))
         return false;
-    return ((St().m_profile.m_auCut[nFromSlot] & LinkBit(from, to)) != 0);
+    return ((EditorState(St()).m_profile.m_auCut[nFromSlot] & LinkBit(from, to)) != 0);
 };
 
 
@@ -1727,14 +1953,16 @@ namespace
         nPlayerNo = HumanPlayerNo();
 
     const CHAIN& c = st.m_aChain[nPlayerNo];
+    int32 character = (c.m_pChr ? c.m_pChr->GetID() : s_iEditorCharacter);
+    const CHARACTERSTATE& cs = CharacterState(st, character);
     std::memset(&rState, 0, sizeof(rState));
-    rState.m_nLength = st.m_profile.m_nLength;
+    rState.m_nLength = cs.m_profile.m_nLength;
     for (int32 i = 0; i < SLOT_MAX; ++i)
     {
         for (int32 b = BUTTON_WEAK; b < BUTTON_NUM; ++b)
         {
-            rState.m_aSlot[i][b] = st.m_profile.m_aSlot[i][b];
-            rState.m_abLocked[i][b] = !IsUnlocked(st.m_profile.m_aSlot[i][b]);
+            rState.m_aSlot[i][b] = cs.m_profile.m_aSlot[i][b];
+            rState.m_abLocked[i][b] = !IsUnlocked(cs.m_profile.m_aSlot[i][b]);
         };
     };
     rState.m_nHistory = c.m_info.m_nHistory;
@@ -1782,9 +2010,10 @@ namespace
 /*static*/ bool CCustomComboArchitect::BoardInput(BOARDINPUT input)
 {
     STATE& st = St();
+    CHARACTERSTATE& cs = EditorState(st);
     BOARD& bd = s_board;
     bd.m_bPadUsed = true;
-    int32 nLength = st.m_profile.m_nLength;
+    int32 nLength = cs.m_profile.m_nLength;
     int32 nColumns = nLength + ((nLength < SLOT_MAX) ? 1 : 0);     // + the "add slot" column
 
     if (input == BOARDINPUT_TOGGLE)
@@ -1832,7 +2061,7 @@ namespace
             {
                 MOVE aList[MOVE_NUM];
                 int32 n = PaletteList(bd.m_iSlot, aList, MOVE_NUM);
-                MOVE cur = st.m_profile.m_aSlot[bd.m_iSlot][RowButton(bd.m_iRow)];
+                MOVE cur = cs.m_profile.m_aSlot[bd.m_iSlot][RowButton(bd.m_iRow)];
                 bd.m_iPalette = 0;
                 for (int32 i = 0; i < n; ++i)
                 {
@@ -1850,7 +2079,7 @@ namespace
             break;
         case BOARDINPUT_LINKS:
             // links out of this circle (not from the last slot or from END)
-            if (((bd.m_iSlot + 1) < nLength) && (st.m_profile.m_aSlot[bd.m_iSlot][RowButton(bd.m_iRow)] != MOVE_NONE))
+            if (((bd.m_iSlot + 1) < nLength) && (cs.m_profile.m_aSlot[bd.m_iSlot][RowButton(bd.m_iRow)] != MOVE_NONE))
             {
                 bd.m_iLinkTo = bd.m_iRow;
                 bd.m_iFocus = FOCUS_LINKS;
@@ -1873,7 +2102,7 @@ namespace
             if ((bd.m_iPalette >= 0) && (bd.m_iPalette < n))
                 AssignSlot(bd.m_iSlot, RowButton(bd.m_iRow), aList[bd.m_iPalette]);
             // God Hand style quick build: on to the next slot, same button
-            if ((bd.m_iSlot + 1) < st.m_profile.m_nLength)
+            if ((bd.m_iSlot + 1) < cs.m_profile.m_nLength)
                 ++bd.m_iSlot;
             bd.m_iFocus = FOCUS_BOARD;
             break;
@@ -1937,6 +2166,9 @@ namespace
         {
         case 'F': return IM_COL32(255, 120,  40, 255);  // launch
         case 'S': return IM_COL32(200, 110, 255, 255);  // stun
+        case 'D': return IM_COL32(255, 210,  70, 255);  // dindle
+        case 'P': return IM_COL32(120, 150, 255, 255);  // sleep
+        case 'Z': return IM_COL32(100, 220, 255, 255);  // freeze
         case 'W': return IM_COL32( 90, 230, 230, 255);  // wave
         default:  return IM_COL32(170, 175, 190, 255);  // knock
         };
@@ -1991,7 +2223,7 @@ namespace
                          ((move == CCA::MOVE_CHARGE) ? "B" : s_aMove[move].m_pszMotion));
 
             // reaction dot (launch / stun / wave)
-            char reaction = MoveReaction(move);
+            char reaction = MoveData(s_iEditorCharacter, move).m_reaction;
             if (reaction != 'K')
             {
                 ImVec2 d(c.x + (r * 0.72f), c.y - (r * 0.72f));
@@ -2049,7 +2281,7 @@ namespace
         ImDrawList* dl = ImGui::GetWindowDrawList();
         ImFont* font = ImGui::GetFont();
         const float em = ImGui::GetFontSize();
-        const CCA::MOVEINFO& info = s_aMove[move];
+        const CCA::MOVEINFO& info = CCA::GetMoveInfoForCharacter(s_iEditorCharacter, move);
 
         ImVec2 p = ImGui::GetCursorScreenPos();
         float h = em * 6.4f;
@@ -2074,30 +2306,25 @@ namespace
 
         std::snprintf(sz, sizeof(sz), "%s  (%s)%s", info.m_pszName, info.m_pszMotion, info.m_bExperimental ? "   [TEST]" : "");
         dl->AddText(font, em * 1.15f, ImVec2(x, y), COL_TEXT, sz);
-        MoveSummary(move, sz, sizeof(sz));
+        MoveSummary(s_iEditorCharacter, move, sz, sizeof(sz));
         if (move == CCA::MOVE_CHARGE)
             std::snprintf(sz, sizeof(sz), "%s", "retail charge: hold B, release = launch 10 (x2 + wave when charged)");
         dl->AddText(ImVec2(x, y + em * 1.5f), COL_DIM, sz);
         dl->AddText(ImVec2(x, y + em * 2.6f), (IsUnlocked(move) ? COL_DIM : COL_LOCK), UnlockText(move));
 
-        // timing bar: hit windows by reaction, wave tick, next-move point
+        // timing bar: active hit envelope, reaction, next-move point
         float bx0 = x, bx1 = p.x + width - em * 4.0f;
         float by0 = p.y + h - em * 2.0f, by1 = by0 + em * 0.6f;
         float dur = info.m_fDuration;
         auto X = [&](float t) { return bx0 + ((bx1 - bx0) * ((dur > 0.0f) ? (t / dur) : 0.0f)); };
         dl->AddRectFilled(ImVec2(bx0, by0), ImVec2(bx1, by1), IM_COL32(50, 55, 66, 255), 3.0f);
-        const HITSET& hs = s_aHits[move];
-        for (int32 i = 0; i < hs.m_nHit; ++i)
-        {
-            float hy0 = by0 + ((by1 - by0) * static_cast<float>(i) / hs.m_nHit);
-            float hy1 = by0 + ((by1 - by0) * static_cast<float>(i + 1) / hs.m_nHit);
-            dl->AddRectFilled(ImVec2(X(hs.m_aHit[i].m_fStart), hy0), ImVec2(X(hs.m_aHit[i].m_fEnd), hy1), ReactionColor(hs.m_aHit[i].m_reaction));
-        };
-        if (hs.m_fWave > 0.0f)
-            dl->AddLine(ImVec2(X(hs.m_fWave), by0 - 3.0f), ImVec2(X(hs.m_fWave), by1 + 3.0f), ReactionColor('W'), 2.0f);
+        const MOVEDATA& md = MoveData(s_iEditorCharacter, move);
+        if (md.m_nHit > 0)
+            dl->AddRectFilled(ImVec2(X(s_aafFirstHit[ValidCharacter(s_iEditorCharacter)][move]), by0),
+                              ImVec2(X(md.m_fLastHitEnd), by1), ReactionColor(md.m_reaction), 3.0f);
         if ((nSlot >= 0) && (move != CCA::MOVE_CHARGE))
         {
-            float tc = ConnectTime(move);
+            float tc = ConnectTime(s_iEditorCharacter, move);
             dl->AddLine(ImVec2(X(tc), by0 - 5.0f), ImVec2(X(tc), by1 + 5.0f), IM_COL32(90, 255, 120, 255), 2.5f);
             std::snprintf(sz, sizeof(sz), "next move from %.2f s", tc);
             ImVec2 ts = ImGui::CalcTextSize(sz);
@@ -2116,6 +2343,7 @@ namespace
 /*static*/ void CCustomComboArchitect::DrawBoardImGui(float fHeight)
 {
     STATE& st = St();
+    CHARACTERSTATE& cs = EditorState(st);
     BOARD& bd = s_board;
     const float em = ImGui::GetFontSize();
     const float t = static_cast<float>(ImGui::GetTime());
@@ -2130,7 +2358,7 @@ namespace
     ImDrawList* dl = ImGui::GetWindowDrawList();
     ImFont* font = ImGui::GetFont();
     const float width = ImGui::GetContentRegionAvail().x;
-    const int32 nLength = st.m_profile.m_nLength;
+    const int32 nLength = cs.m_profile.m_nLength;
     const int32 nColumns = nLength + ((nLength < SLOT_MAX) ? 1 : 0);
     if (bd.m_iSlot >= nColumns)
         bd.m_iSlot = nColumns - 1;
@@ -2138,7 +2366,7 @@ namespace
     // ---- status line ----
     {
         const char* pszMode = (!IsPackageEnabled() ? "package not enabled in T2 Mod Manager" :
-                               (st.m_bEnabled ? "Leonardo uses this board" : "retail combo tree (press F5 or Y)"));
+                               (st.m_bEnabled ? "all playable characters use their own boards" : "retail combo tree (press F5 or Y)"));
         ImGui::TextColored((st.m_bEnabled ? ImVec4(0.45f, 1.0f, 0.55f, 1.0f) : ImVec4(0.75f, 0.75f, 0.80f, 1.0f)),
                            "%s", (st.m_bEnabled ? "CUSTOM COMBOS ON" : "CUSTOM COMBOS OFF"));
         ImGui::SameLine();
@@ -2147,6 +2375,7 @@ namespace
 
     // ---- the board ----
     const CHAIN& live = st.m_aChain[HumanPlayerNo()];
+    const bool bLiveMatchesEditor = (live.m_pChr && (live.m_pChr->GetID() == s_iEditorCharacter));
     // the board takes what the palette, card and chips leave (about 21 lines)
     float boardH = MAXF(em * 11.0f, MINF(fHeight - (em * 21.5f), em * 24.0f));
     ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -2167,7 +2396,7 @@ namespace
     int32 aLiveRow[SLOT_MAX];
     for (int32 i = 0; i < SLOT_MAX; ++i)
         aLiveRow[i] = -1;
-    for (int32 i = 0; (i < live.m_info.m_nHistory) && (i < SLOT_MAX); ++i)
+    for (int32 i = 0; bLiveMatchesEditor && (i < live.m_info.m_nHistory) && (i < SLOT_MAX); ++i)
         aLiveRow[i] = ((live.m_info.m_aButton[i] == BUTTON_STRONG) ? 1 : ((live.m_info.m_aButton[i] == BUTTON_WEAK) ? 0 : -1));
 
     // links: start -> slot 1, slot i -> slot i+1 (both buttons), none out of END
@@ -2212,11 +2441,11 @@ namespace
         {
             for (int32 a = 0; a < 2; ++a)
             {
-                if (st.m_profile.m_aSlot[col][RowButton(a)] == MOVE_NONE)
+                if (cs.m_profile.m_aSlot[col][RowButton(a)] == MOVE_NONE)
                     continue;
                 for (int32 b = 0; b < 2; ++b)
                 {
-                    if (st.m_profile.m_aSlot[col + 1][RowButton(b)] == MOVE_NONE)
+                    if (cs.m_profile.m_aSlot[col + 1][RowButton(b)] == MOVE_NONE)
                         continue;
                     ImVec2 p1(NodeX(col) + r, NodeY(a)), p4(NodeX(col + 1) - r, NodeY(b));
                     float k = (p4.x - p1.x) * 0.45f;
@@ -2243,8 +2472,8 @@ namespace
         {
             bool bCut = IsLinkCut(hit.m_iCol, RowButton(hit.m_iFrom), RowButton(hit.m_iTo));
             ImGui::SetTooltip("%s (slot %d %s)  >  %s (slot %d %s)\n%s",
-                              NodeLabel(st.m_profile.m_aSlot[hit.m_iCol][RowButton(hit.m_iFrom)]), hit.m_iCol + 1, (hit.m_iFrom ? "S" : "W"),
-                              NodeLabel(st.m_profile.m_aSlot[hit.m_iCol + 1][RowButton(hit.m_iTo)]), hit.m_iCol + 2, (hit.m_iTo ? "S" : "W"),
+                              NodeLabel(cs.m_profile.m_aSlot[hit.m_iCol][RowButton(hit.m_iFrom)]), hit.m_iCol + 1, (hit.m_iFrom ? "S" : "W"),
+                              NodeLabel(cs.m_profile.m_aSlot[hit.m_iCol + 1][RowButton(hit.m_iTo)]), hit.m_iCol + 2, (hit.m_iTo ? "S" : "W"),
                               (bCut ? "CUT - the string stops here. Click to restore." : "Click to cut this link (the other links stay)."));
             if (ImGui::IsMouseClicked(ImGuiMouseButton_Left))
             {
@@ -2258,11 +2487,11 @@ namespace
     {
         for (int32 a = 0; a < 2; ++a)
         {
-            if (st.m_profile.m_aSlot[col][RowButton(a)] == MOVE_NONE)
+            if (cs.m_profile.m_aSlot[col][RowButton(a)] == MOVE_NONE)
                 continue;
             for (int32 b = 0; b < 2; ++b)
             {
-                bool bEnd = (st.m_profile.m_aSlot[col + 1][RowButton(b)] == MOVE_NONE);
+                bool bEnd = (cs.m_profile.m_aSlot[col + 1][RowButton(b)] == MOVE_NONE);
                 bool bLive = ((aLiveRow[col] == a) && (aLiveRow[col + 1] == b));
                 bool bCut = IsLinkCut(col, RowButton(a), RowButton(b));
                 bool bHover = ((hit.m_iCol == col) && (hit.m_iFrom == a) && (hit.m_iTo == b));
@@ -2305,7 +2534,7 @@ namespace
     // start node and row labels
     dl->AddCircleFilled(start, startR, IM_COL32(32, 60, 110, 255), 40);
     dl->AddCircle(start, startR, IM_COL32(110, 170, 255, 255), 40, 2.5f);
-    TextCentered(dl, font, startR * 0.55f, start, COL_TEXT, "LEO");
+    TextCentered(dl, font, startR * 0.55f, start, COL_TEXT, CharacterShortName(s_iEditorCharacter));
     dl->AddText(font, em * 1.25f, ImVec2(origin.x + em * 0.6f, yW - em * 1.6f), COL_WEAK, "W");
     dl->AddText(ImVec2(origin.x + em * 0.6f, yW - em * 0.35f), WithAlpha(COL_WEAK, 200), "A");
     dl->AddText(font, em * 1.25f, ImVec2(origin.x + em * 0.6f, yS + em * 0.3f), COL_STRONG, "S");
@@ -2361,7 +2590,7 @@ namespace
         for (int32 row = 0; row < 2; ++row)
         {
             BUTTON button = RowButton(row);
-            MOVE move = st.m_profile.m_aSlot[col][button];
+            MOVE move = cs.m_profile.m_aSlot[col][button];
             ImVec2 c(x, NodeY(row));
 
             ImGui::SetCursorScreenPos(ImVec2(c.x - r, c.y - r));
@@ -2409,20 +2638,22 @@ namespace
         char sz[192];
         size_t len = 0;
         sz[0] = '\0';
-        for (int32 i = 0; i < live.m_info.m_nHistory; ++i)
+        for (int32 i = 0; bLiveMatchesEditor && (i < live.m_info.m_nHistory); ++i)
         {
             int n = std::snprintf(sz + len, sizeof(sz) - len, "%s%s", (i ? " > " : ""), NodeLabel(live.m_info.m_aMove[i]));
             if (n > 0)
                 len += static_cast<size_t>(n);
         };
-        if (!live.m_info.m_nHistory)
+        if (!bLiveMatchesEditor && live.m_pChr)
+            std::snprintf(sz, sizeof(sz), "Editing %s; current fighter is %s.", CharacterName(s_iEditorCharacter), CharacterName(live.m_pChr->GetID()));
+        else if (!live.m_info.m_nHistory)
             std::snprintf(sz, sizeof(sz), "%s", "Play a string: the path you take lights up here.");
         else if (len < sizeof(sz))
             std::snprintf(sz + len, sizeof(sz) - len, "   -   %s%s", (live.m_bRefused ? "refused: " : ""),
                           (live.m_info.m_bActive && !live.m_bClosed) ? "in progress" : live.m_info.m_szLastResult);
         dl->AddText(ImVec2(origin.x + em * 0.7f, origin.y + boardH - em * 1.35f),
                     (live.m_bRefused ? COL_LOCK : (live.m_info.m_bActive ? COL_LIVE : COL_DIM)), sz);
-        const char* pszLegend = "dots:  orange launch   purple stun   teal wave";
+        const char* pszLegend = "dots: launch / control / wave";
         ImVec2 ls = ImGui::CalcTextSize(pszLegend);
         dl->AddText(ImVec2(origin.x + width - ls.x - em * 0.7f, origin.y + boardH - em * 1.35f), COL_DIM, pszLegend);
     };
@@ -2465,7 +2696,7 @@ namespace
                 hoverMove = move;
                 hoverSlot = nSel;
             };
-            bool bAssigned = (st.m_profile.m_aSlot[nSel][selButton] == move);
+            bool bAssigned = (cs.m_profile.m_aSlot[nSel][selButton] == move);
             bool bCursor = (bd.m_bPadUsed && (bd.m_iFocus == FOCUS_PALETTE) && (bd.m_iPalette == i));
             DrawMoveCircle(dl, font, c, pr, move, ((bd.m_iRow == 0) ? COL_WEAK : COL_STRONG), bAssigned,
                            (move != MOVE_NONE) && !IsUnlocked(move), bHover, bCursor, pulse);
@@ -2477,7 +2708,7 @@ namespace
 
     // ---- move card: hovered > pad cursor in the palette > selected node ----
     {
-        MOVE cardMove = st.m_profile.m_aSlot[nSel][selButton];
+        MOVE cardMove = cs.m_profile.m_aSlot[nSel][selButton];
         int32 cardSlot = nSel;
         if ((bd.m_iFocus == FOCUS_PALETTE) && (bd.m_iPalette < nList))
             cardMove = aList[bd.m_iPalette];

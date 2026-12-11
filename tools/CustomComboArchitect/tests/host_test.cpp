@@ -31,16 +31,23 @@ std::vector<std::string> CPCDebugLogFile::s_lines;
 
 typedef CCustomComboArchitect CCA;
 
-// motion lengths: leonardo.lpac .anm durations (retail US data)
-float CPlayerCharacter::Duration(const std::string& m)
+// Retail US .anm durations for every playable character.
+float CPlayerCharacter::Duration(const std::string& m) const
 {
-    struct { const char* n; float d; } t[] = {
-        { "A", 0.5333f }, { "AA", 0.6f }, { "AAB", 0.7333f }, { "AAC", 1.0f }, { "AABB", 0.7333f },
-        { "AABC", 0.6667f }, { "AABBB", 0.7333f }, { "AABBC", 0.7333f }, { "B", 0.9f }, { "RunAttack", 0.8333f },
+    static const char* names[] = { "A", "AA", "AAB", "AAC", "AABB", "AABC", "AABBB", "AABBC", "B", "RunAttack" };
+    static const float d[PLAYERID::ID_MAX][10] = {
+        { .5333f,.6000f,.7333f,1.0000f,.7333f,.6667f,.7333f,.7333f,.9000f,.8333f },
+        { .5333f,.6000f,.6667f,1.0000f,.8667f,.8667f,.8667f,1.0667f,.7000f,.6333f },
+        { .7333f,.9333f,1.0000f,1.4000f,.7000f,.8667f,.6667f,.8667f,1.0000f,.9333f },
+        { .5333f,.9333f,.5333f,.9333f,.6667f,1.0667f,.9333f,1.0667f,1.0333f,.7333f },
+        { .8000f,.6000f,.6667f,1.0667f,.8000f,.6000f,1.0000f,.8667f,.8000f,.9000f },
+        { .6000f,.6667f,.6000f,1.0667f,1.0000f,1.2000f,1.0667f,1.0000f,1.0333f,1.0000f },
+        { .5667f,.6000f,.5333f,.8667f,.6667f,.8667f,.8667f,.8667f,1.0333f,1.0000f },
+        { .5333f,.6667f,.6667f,.8000f,.7333f,.8000f,1.0000f,1.1333f,1.4000f,.8333f },
     };
-    for (auto& e : t)
-        if (m == e.n)
-            return e.d;
+    for (int i = 0; i < 10; ++i)
+        if (m == names[i])
+            return d[m_id][i];
     return 1.0f;
 }
 
@@ -90,7 +97,9 @@ static void Frame(CPlayerCharacter& chr, int attack, bool bHuman, bool bHoldB)
 
 static std::vector<std::string> Run(CPlayerCharacter& chr, std::vector<PRESS> presses, float total, bool bHuman = true)
 {
+    PLAYERID::VALUE id = chr.m_id;
     chr = CPlayerCharacter();
+    chr.m_id = id;
     float t = 0.0f;
     size_t next = 0;
     float holdUntil = -1.0f;
@@ -248,13 +257,57 @@ int main()
         ExpectTrue("router result says interrupted by a hit", std::strstr(l2, "interrupted by a hit") != nullptr);
     }
 
-    // ---- AI companion / other characters keep retail ----
+    // ---- AI companions keep retail; every human playable character routes ----
     Expect("AI-driven Leonardo: not routed", Run(chr, Seq("WWS", 0.18f), 4.0f, false), "A");
     {
+        const char* names[PLAYERID::ID_MAX] = { "Leonardo", "Raphael", "Michelangelo", "Donatello", "Slashuur", "Casey", "Karai", "Splinter" };
+        for (int id = PLAYERID::ID_START; id < PLAYERID::ID_MAX; ++id)
+        {
+            chr = CPlayerCharacter();
+            chr.m_id = static_cast<PLAYERID::VALUE>(id);
+            char testName[96];
+            std::snprintf(testName, sizeof(testName), "%s: W-W-S uses own A, AA, AAC", names[id]);
+            // Buffer W during A, then press S after this character's own A
+            // connect point. Michelangelo's A stays active much longer than
+            // Leonardo's, so one universal cadence would test the retail
+            // Weak-to-Strong chord override rather than per-character routing.
+            const CCA::MOVEINFO& opener = CCA::GetMoveInfoForCharacter(id, CCA::MOVE_A);
+            float connect = opener.m_fChainTime;
+            if (connect < opener.m_fLastHitEnd)
+                connect = opener.m_fLastHitEnd;
+            Expect(testName, Run(chr, { { 0.05f, 1, 0 }, { 0.08f, 1, 0 }, { connect + 0.08f, 2, 0 } }, 5.0f), "A AA AAC");
+        }
+
+        CPlayerCharacter human, companion;
+        companion.m_id = PLAYERID::ID_RAP;
+        companion.m_no = human.m_no; // companions can share the owner's slot
+        CCA::OnManipulatorInput(human, true, 0);
+        CCA::OnManipulatorInput(companion, false, 0);
+        ExpectTrue("AI companion cannot steal the human router slot", CCA::OwnsChain(human) && !CCA::OwnsChain(companion));
         chr = CPlayerCharacter();
-        chr.m_id = PLAYERID::ID_RAP;
-        CCA::OnManipulatorInput(chr, true, 0);
-        ExpectTrue("Raphael: OwnsChain false", !CCA::OwnsChain(chr));
+    }
+
+    // ---- independent per-character boards ----
+    {
+        CCA::SetEditorCharacter(PLAYERID::ID_RAP);
+        CCA::ResetAll();
+        const int slot2Strong = 4 + 2 + 1;
+        for (int k = 0; k < 20; ++k)
+        {
+            char b[160];
+            CCA::FormatItem(slot2Strong, b, sizeof(b));
+            if (std::strstr(b, "  AAC  ")) break;
+            CCA::AdjustItem(slot2Strong, 1, 1);
+        }
+        char reason[64];
+        ExpectTrue("Raphael board can be edited independently",
+                   CCA::PreviewRoute(1, CCA::BUTTON_STRONG, CCA::MOVE_A, 1, reason, sizeof(reason), CCA::BUTTON_WEAK, PLAYERID::ID_RAP) == CCA::MOVE_AAC);
+        ExpectTrue("Leonardo board is unchanged by Raphael edits",
+                   CCA::PreviewRoute(1, CCA::BUTTON_STRONG, CCA::MOVE_A, 1, reason, sizeof(reason), CCA::BUTTON_WEAK, PLAYERID::ID_LEO) == CCA::MOVE_AAB);
+        char item[128];
+        CCA::FormatItem(1, item, sizeof(item));
+        ExpectTrue("editor shows the selected character", std::strstr(item, "Raphael") != nullptr);
+        CCA::SetEditorCharacter(PLAYERID::ID_LEO);
     }
 
     // ---- custom opener (slot 1 Weak = AAB) ----
@@ -281,23 +334,30 @@ int main()
                    CCA::PreviewRoute(1, CCA::BUTTON_STRONG, CCA::MOVE_A, 1, r, sizeof(r)) == CCA::MOVE_AAB);
         ExpectTrue("validator: charge never follows",
                    !CCA::GetMoveInfo(CCA::MOVE_CHARGE).m_bFollowUp);
-        // every follow-up move starts its first hit after 0.1 s and every
-        // connect point is at or after the move's last hit end
+        // The custom router clamps authored chain points to the last active
+        // hit because several non-Leonardo retail chains overlap by design.
         bool bSafe = true;
-        for (int m = CCA::MOVE_A; m < CCA::MOVE_CHARGE; ++m)
+        for (int character = PLAYERID::ID_START; character < PLAYERID::ID_MAX; ++character)
         {
-            const CCA::MOVEINFO& i = CCA::GetMoveInfo((CCA::MOVE)m);
-            float c = i.m_fChainTime;
-            if (c <= 0.0f)
+            for (int m = CCA::MOVE_A; m < CCA::MOVE_CHARGE; ++m)
             {
-                c = i.m_fLastHitEnd + (1.0f / 60.0f);
-                if (i.m_fDuration * 0.9f > c) c = i.m_fDuration * 0.9f;
-                if (c > i.m_fDuration - (1.0f / 60.0f)) c = i.m_fDuration - (1.0f / 60.0f);
+                const CCA::MOVEINFO& i = CCA::GetMoveInfoForCharacter(character, (CCA::MOVE)m);
+                float c = i.m_fChainTime;
+                if (c > 0.0f)
+                {
+                    if (c < i.m_fLastHitEnd) c = i.m_fLastHitEnd;
+                }
+                else
+                {
+                    c = i.m_fLastHitEnd + (1.0f / 60.0f);
+                    if (i.m_fDuration * 0.9f > c) c = i.m_fDuration * 0.9f;
+                    if (c > i.m_fDuration - (1.0f / 60.0f)) c = i.m_fDuration - (1.0f / 60.0f);
+                }
+                if ((c + 1e-4f < i.m_fLastHitEnd) || (c >= i.m_fDuration))
+                    bSafe = false, std::printf("   unsafe connect: character %d %s\n", character, i.m_pszMotion);
             }
-            if ((c + 1e-4f < i.m_fLastHitEnd) || (c >= i.m_fDuration))
-                bSafe = false, std::printf("   unsafe connect: %s\n", i.m_pszMotion);
         }
-        ExpectTrue("every connect point is after the last hit and before the motion end", bSafe);
+        ExpectTrue("all 8 characters: connect points are after the last hit and before motion end", bSafe);
     }
 
     // ---- turning it off mid-string returns to retail at once ----
@@ -345,19 +405,23 @@ int main()
 
     // ---- builds and the settings file ----
     {
-        // chips row: down from the Strong row -> chips; chip 2 = Save build 1
+        // chips row: down from the Strong row -> chips; chip 3 = Save build 1
         CCA::BoardInput(CCA::BOARDINPUT_DOWN);
+        CCA::BoardInput(CCA::BOARDINPUT_RIGHT);
         CCA::BoardInput(CCA::BOARDINPUT_RIGHT);
         CCA::BoardInput(CCA::BOARDINPUT_RIGHT);
         CCA::BoardInput(CCA::BOARDINPUT_ACCEPT);
         FILE* fp = std::fopen("TMNT2_combos.ini", "rb");
-        char buf[1024] = "";
+        char buf[4096] = "";
         size_t n = fp ? std::fread(buf, 1, sizeof(buf) - 1, fp) : 0;
         buf[n] = 0;
         if (fp) std::fclose(fp);
-        ExpectTrue("settings file written with profile and build1",
-                   std::strstr(buf, "profile=5;A,CHARGE;AA,AAC;AABB,NONE;AABBB,AABC;NONE,NONE;NONE,NONE") &&
-                   std::strstr(buf, "build1=5;A,CHARGE;AA,AAC"));
+        ExpectTrue("settings file writes all character profiles and Leonardo build1",
+                   std::strstr(buf, "profile_leo=5;A,CHARGE;AA,AAC;AABB,NONE;AABBB,AABC;NONE,NONE;NONE,NONE") &&
+                   std::strstr(buf, "build1_leo=5;A,CHARGE;AA,AAC") &&
+                   std::strstr(buf, "profile_rap=") && std::strstr(buf, "profile_mic=") &&
+                   std::strstr(buf, "profile_don=") && std::strstr(buf, "profile_sla=") &&
+                   std::strstr(buf, "profile_cas=") && std::strstr(buf, "profile_kar=") && std::strstr(buf, "profile_spl="));
         CCA::ResetAll();
         char item[160];
         CCA::FormatItem(2, item, sizeof(item));

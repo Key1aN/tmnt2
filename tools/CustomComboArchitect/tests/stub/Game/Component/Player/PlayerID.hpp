@@ -1,2 +1,2 @@
 #pragma once
-namespace PLAYERID { enum VALUE { ID_LEO = 0, ID_RAP, ID_MIC, ID_DON, ID_SLA, ID_CAS, ID_KAR, ID_SPL }; }
+namespace PLAYERID { enum VALUE { ID_LEO = 0, ID_RAP, ID_MIC, ID_DON, ID_SLA, ID_CAS, ID_KAR, ID_SPL, ID_MAX, ID_START = ID_LEO }; }
