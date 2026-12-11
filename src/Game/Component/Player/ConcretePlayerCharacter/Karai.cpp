@@ -29,6 +29,7 @@
 #include <cstdio>
 
 #include <algorithm>
+#include <cmath>
 
 #if defined(TARGET_PC)
 #include "System/PC/PCCrashReporter.hpp"
@@ -156,6 +157,110 @@ namespace KaraiBoss
     static const float JUMP_ATTACK_DIVE_SPEED = -9.0f;
 
 
+    // Jump attack aim assist: the dive targets the closest enemy toward the stick
+    // (or ahead when the stick is idle) and its horizontal speed lands her on it.
+    static const float JUMP_AIM_RANGE          = 8.0f;
+    static const float JUMP_AIM_CONE_STICK     = MATH_DEG2RAD(60.0f);
+    static const float JUMP_AIM_CONE_IDLE      = MATH_DEG2RAD(80.0f);
+    static const float JUMP_AIM_STOP_SHORT     = 0.8f;   // land just in front of the target
+    static const float JUMP_AIM_MAX_SPEED      = 14.0f;
+
+
+    static float NormalizeAngle(float f)
+    {
+        while (f > MATH_PI)  f -= MATH_PI2;
+        while (f < -MATH_PI) f += MATH_PI2;
+        return f;
+    };
+
+
+    static bool AimJumpAttack(CPlayerCharacter& chr, bool bStick, float fStickDirection)
+    {
+        RwV3d vMe = Math::VECTOR3_ZERO;
+        chr.GetFootPosition(&vMe);
+
+        float fReference = (bStick ? fStickDirection : chr.GetDirection());
+        float fCone = (bStick ? JUMP_AIM_CONE_STICK : JUMP_AIM_CONE_IDLE);
+
+        bool bFound = false;
+        float fBestScore = 0.0f;
+        float fBestDir = 0.0f;
+        float fBestDist = 0.0f;
+        float fBestHeight = 0.0f;
+
+        int32 enemyMax = CGameProperty::GetEnemyMax();
+        for (int32 i = 0; i < enemyMax; ++i)
+        {
+            CEnemy* pEnemy = CGameProperty::GetEnemy(i);
+            if (!pEnemy)
+                continue;
+
+            RwV3d vEnemy = Math::VECTOR3_ZERO;
+            pEnemy->GetPosition(&vEnemy);
+            float dx = vEnemy.x - vMe.x;
+            float dz = vEnemy.z - vMe.z;
+            float fDist = std::sqrt((dx * dx) + (dz * dz));
+            if ((fDist > JUMP_AIM_RANGE) || (fDist < 0.05f))
+                continue;
+
+            float fDir = Math::ATan2(dx, dz);
+            float fAngle = std::fabs(NormalizeAngle(fDir - fReference));
+            if (fAngle > fCone)
+                continue;
+
+            // Closest wins; enemies off the aimed line count as farther away.
+            float fScore = fDist * (1.0f + (fAngle / fCone));
+            if (bFound && (fScore >= fBestScore))
+                continue;
+
+            bFound = true;
+            fBestScore = fScore;
+            fBestDir = fDir;
+            fBestDist = fDist;
+            fBestHeight = vMe.y - vEnemy.y;
+        };
+
+        RwV3d vVelocity = Math::VECTOR3_ZERO;
+        chr.GetVelocity(&vVelocity);
+        vVelocity.y = JUMP_ATTACK_DIVE_SPEED;
+
+        if (!bFound)
+        {
+            if (bStick)
+                chr.SetDirection(fStickDirection);
+            chr.SetVelocity(&vVelocity);
+            return false;
+        };
+
+        chr.ClearCharacterFlag(CHARACTERTYPES::FLAG_FIXED_DIRECTION);
+        chr.ClearCharacterFlag(CHARACTERTYPES::FLAG_FIXED_MODEL_ROTATION);
+        chr.SetDirection(fBestDir);
+
+        // Time to fall fBestHeight with initial speed |dive| and gravity g:
+        // h = v t + g t^2 / 2  ->  t = (-v + sqrt(v^2 + 2 g h)) / g
+        float g = std::fabs(CGameProperty::GetGravity());
+        float v = std::fabs(JUMP_ATTACK_DIVE_SPEED);
+        float h = std::max(fBestHeight, 0.0f);
+        float t = ((g > 0.01f) ? ((-v + std::sqrt((v * v) + (2.0f * g * h))) / g) : (h / v));
+        t = std::max(t, 0.12f);
+
+        float fTravel = std::max(fBestDist - JUMP_AIM_STOP_SHORT, 0.0f);
+        float fSpeed = std::min(fTravel / t, JUMP_AIM_MAX_SPEED);
+        vVelocity.x = std::sin(fBestDir) * fSpeed;
+        vVelocity.z = std::cos(fBestDir) * fSpeed;
+        chr.SetVelocity(&vVelocity);
+
+#if defined(TARGET_PC)
+        CPCCrashReporter::Breadcrumb("KARAI_BOSS jump_aim dist_cm=%d height_cm=%d speed_x100=%d stick=%d",
+                                     static_cast<int32>(fBestDist * 100.0f),
+                                     static_cast<int32>(h * 100.0f),
+                                     static_cast<int32>(fSpeed * 100.0f),
+                                     (bStick ? 1 : 0));
+#endif /* defined(TARGET_PC) */
+        return true;
+    };
+
+
     class CBossAttackJump : public Karai::CAttackJump
     {
     public:
@@ -163,10 +268,9 @@ namespace KaraiBoss
         {
             Character().ChangeMotion(MOTION_JUMP_ATTACK_AIR, true);
 
-            RwV3d vVelocity = Math::VECTOR3_ZERO;
-            Character().GetVelocity(&vVelocity);
-            vVelocity.y = JUMP_ATTACK_DIVE_SPEED;
-            Character().SetVelocity(&vVelocity);
+            float fStick = 0.0f;
+            bool bStick = static_cast<CKarai&>(Character()).GetStickInput(&fStick);
+            AimJumpAttack(Character(), bStick, fStick);
 
             CGameSound::PlayAttackSE(m_pPlayerChr);
         };
@@ -214,6 +318,11 @@ CKarai::CKarai(GAMETYPES::COSTUME costume)
 , m_bThunderChargeReady(false)
 , m_bThunderFromCharge(false)
 , m_bThunderFromCombo(false)
+, m_bDashStrikeRequest(false)
+, m_bDashStrikeHasDirection(false)
+, m_fDashStrikeDirection(0.0f)
+, m_bStickMove(false)
+, m_fStickDirection(0.0f)
 , m_fThunderReadyTime(0.0f)
 , m_phase(KaraiBoss::PHASE_BASE)
 , m_bAuraShown(false)
@@ -569,6 +678,8 @@ namespace KaraiBoss
 
         static const float DASH_SPEED          = 17.0f;
         static const float DASH_DISTANCE       = 5.0f;
+        static const float DASH_WINDUP_SPEED   = 2.5f;     // Dash1 motion speed
+        static const float DASH_RECOVERY_TIME  = 0.10f;    // after the lunge, then idle
         static const float THUNDER_CHARGE_TIME = 0.75f;
         static const float THUNDER_DASH_SPEED  = 24.0f;
         static const float THUNDER_RANGE       = 12.0f;
@@ -725,6 +836,13 @@ namespace KaraiBoss
 
     void CBossDashStrike::OnAttach(void)
     {
+        Start();
+    };
+
+
+    void CBossDashStrike::Start(void)
+    {
+        static_cast<CKarai&>(Character()).ClearDashStrikeRequest();
         ClearDirectionLocks(Character());
         m_step = 0;
         m_fTimer = 0.0f;
@@ -733,12 +851,18 @@ namespace KaraiBoss
         Character().ResetVelocity();
         Character().ResetAcceleration();
         Character().ChangeMotion(MOVE::DASH_START, true);
+
+        // v1.5.0: the Dash1 wind-up plays at 2.5x, so the lunge starts almost at once.
+        Character().SetCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL);
+        Character().SetMotionSpeed(MOVE::DASH_WINDUP_SPEED);
         CGameSound::PlayAttackSE(m_pPlayerChr);
     };
 
 
     void CBossDashStrike::OnDetach(void)
     {
+        static_cast<CKarai&>(Character()).ClearDashStrikeRequest();
+        Character().ClearCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL);
         Character().ClearAttribute(PLAYERTYPES::ATTRIBUTE_INVINCIBILITY);
         Character().PlayMotion();
     };
@@ -751,6 +875,7 @@ namespace KaraiBoss
         case 0:
             if (Character().IsMotionEnd())
             {
+                Character().ClearCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL);
                 Character().ChangeMotion(MOVE::DASH_RUN, true);
                 Character().StopMotion();
                 SetForwardVelocity(Character(), MOVE::DASH_SPEED);
@@ -772,12 +897,25 @@ namespace KaraiBoss
                 Character().ResetVelocity();
                 Character().ClearAttribute(PLAYERTYPES::ATTRIBUTE_INVINCIBILITY);
                 Character().PlayMotion();
+                m_fTimer = 0.0f;
                 ++m_step;
             };
             break;
 
         default:
-            if (Character().IsMotionEnd())
+            // A Dash pressed during the dash chains straight into the next one.
+            if (static_cast<CKarai&>(Character()).TestDashStrikeRequest())
+            {
+                float fDirection = 0.0f;
+                if (static_cast<CKarai&>(Character()).GetDashStrikeDirection(&fDirection))
+                    Character().SetDirection(fDirection);
+                Start();
+                break;
+            };
+
+            // v1.5.0: short recovery instead of the rest of the Dash2 motion.
+            m_fTimer += CGameProperty::GetElapsedTime();
+            if ((m_fTimer >= MOVE::DASH_RECOVERY_TIME) || Character().IsMotionEnd())
                 StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
             break;
         };

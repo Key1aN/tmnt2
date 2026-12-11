@@ -29,6 +29,17 @@ void CKaraiManipulator::BranchForStatus(PLAYERTYPES::STATUS status)
 {
     if (IsBossVariant())
     {
+        CKarai* pKarai = static_cast<CKarai*>(m_pPlayerChr);
+        pKarai->SetStickInput((m_input.m_move != MOVE_IDLE), m_input.m_fDirection);
+
+        if (status == static_cast<PLAYERTYPES::STATUS>(KaraiBoss::STATUS_BOSS_DASH_STRIKE))
+        {
+            // Buffer the next Dash Strike (and its stick direction) during this one.
+            if ((m_input.m_dash == DASH_ON) && (m_input.m_guard != GUARD_ON))
+                pKarai->RequestDashStrike((m_input.m_move != MOVE_IDLE), m_input.m_fDirection);
+            return;
+        };
+
         if (status == PLAYERTYPES::STATUS_ATTACK_B)
         {
             // B, B -> Wind Press. The status starts the slam at the B connect time.

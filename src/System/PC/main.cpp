@@ -36,7 +36,7 @@ _tWinMain(
 )
 {
     CPCCrashReporter::Install();
-    CPCCrashReporter::Breadcrumb("BUILD TMNT2_Core_EG_v1_1_5_Cool_Lighting_v1_0_0_TC_v1_0_2_US");
+    CPCCrashReporter::Breadcrumb("BUILD TMNT2_Core_Karai_Boss_Variant_v1_5_0_CCA_v0_3_1_US");
     CPCModFeatures::Initialize();
     CEnhancedGraphics::Initialize();
 
