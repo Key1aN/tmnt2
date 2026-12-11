@@ -15,6 +15,8 @@ Custom Combo Architect now supports every playable character:
 
 Each character has an independent Combo Board, preset selection and three saved builds. Choose the character from the COMBO EDITOR character row or the board's `Character` chip. F5 still enables or disables custom strings globally; AI companions and recorded demos continue to use the retail combo tree.
 
+The cumulative core also includes Karai Boss Variant v1.5.0. Its core priority is higher than the standalone Karai package, so enabling both keeps Karai's v1.5 combat changes while running this all-character architect.
+
 ## Character-correct combat data
 
 The router no longer assumes Leonardo's timing. v0.4.0 embeds the verified retail US chain point, last active hit, motion duration, hit count, base power and reaction for every supported ground move for all eight characters (88 move variants plus the empty row).
@@ -41,11 +43,11 @@ The board move card and reaction marker now reflect the selected character, incl
 | Router / board host tests | PASS — 70/70 |
 | Full Win32 Release build | PASS — 611 translation units; x86 PE linked |
 | Package self-check | PASS — payload round-trip reproduced the core EXE byte-for-byte |
-| T2 Mod Manager v0.2.2 integration | PASS — activated from a copied verified retail US install, preserved `TMNT.DAT`, and restored retail on deactivation |
+| T2 Mod Manager v0.2.2 integration | PASS — activated together with Karai Boss Variant v1.5.0 from a copied verified retail US install, selected the v0.4 cumulative core, preserved `TMNT.DAT`, and restored retail on deactivation |
 | Live in-game acceptance | Pending — test every character before release |
 
 Package: `Custom_Combo_Architect_v0.4.0_US.t2mod`  
-SHA-256: `5ba6ac91eb009715ba5ed9760588e175e66e8e7c2eae59f8631cb4ab66c1f899`
+SHA-256: `d9138152b6ababfa3a938ccaa02f162f54d8341c01c745cfa5018144baa42b30`
 
 ## Required live test
 

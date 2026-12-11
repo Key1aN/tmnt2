@@ -41,7 +41,9 @@ DESCRIPTION = (
     "off unless its own package is enabled). EXE-only: does not modify TMNT.DAT, LPAC resources or save data."
 )
 CORE_ID = "TMNT2_Composable_Core_v1_US"
-CORE_PRIORITY = 166
+# Must outrank Karai Boss Variant v1.5.0 (167). This core includes that branch,
+# so enabling both packages retains Karai's latest combat behavior.
+CORE_PRIORITY = 168
 CAPABILITIES = ["intro-skip", "msaa", "brutal-difficulties", "widescreen", "ultimate-slashuur",
                 "debug-tools-f4", "karai-boss-variant", "combo-assist", "enhanced-graphics", "cool-lighting", FEATURE]
 
