@@ -153,14 +153,6 @@ __allshr:
 "??3@YAXPAX@Z":
         jmp     _eg_msvc_operator_delete
 
-/* Secure-stdio imports used by MSVC-built vendor libraries. */
-        .globl  _vsprintf_s
-_vsprintf_s:
-        jmp     _eg_msvc_vsprintf_s
-        .globl  _sscanf_s
-_sscanf_s:
-        jmp     _eg_msvc_sscanf_s
-
 /* MSVC absolute symbol: offset of the SEH chain head in the TIB (used as fs:__except_list) */
         .globl  __except_list
         .set    __except_list, 0

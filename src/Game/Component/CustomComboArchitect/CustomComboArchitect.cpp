@@ -284,6 +284,7 @@ namespace
     struct CHAIN
     {
         const CPlayerCharacter* m_pChr;
+        int32               m_character;    // copied while m_pChr is live; HUD must never dereference a retained pointer
         bool                m_bHuman;
         bool                m_bActive;
         bool                m_bClosed;
@@ -388,11 +389,13 @@ namespace
         bool bRefused = (bKeepRefusal && c.m_bRefused);
         bool bHuman = c.m_bHuman;
         const CPlayerCharacter* pChr = c.m_pChr;
+        int32 character = c.m_character;
         CCA::ROUTEINFO info = c.m_info;
 
         std::memset(&c, 0, sizeof(c));
         c.m_bHuman = bHuman;
         c.m_pChr = pChr;
+        c.m_character = (pChr ? character : PLAYERID::ID_INVALID);
         c.m_move = CCA::MOVE_NONE;
         c.m_status = PLAYERTYPES::STATUS_INVALID;
         c.m_latched = CCA::BUTTON_NONE;
@@ -643,6 +646,7 @@ namespace
         if (c.m_pChr != &rPlayerChr)
         {
             c.m_pChr = &rPlayerChr;
+            c.m_character = rPlayerChr.GetID();
             ResetChain(c, (c.m_bActive ? "character changed" : nullptr));
         };
 
@@ -959,6 +963,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
             ResetChain(*pChain, "character changed");
         pChain->m_pChr = &rPlayerChr;
     };
+    pChain->m_character = rPlayerChr.GetID();
     pChain->m_bHuman = true;
 
     if (!IsEligible(rPlayerChr))
@@ -1017,6 +1022,7 @@ CCustomComboArchitect::PreviewRoute(int32 nSlot, BUTTON button, MOVE moveCurrent
     if (pChain)
     {
         pChain->m_pChr = &rPlayerChr;
+        pChain->m_character = rPlayerChr.GetID();
         BeginChain(*pChain, move, button);
         LogLine(rPlayerChr, "OPEN", pChain->m_info.m_szLastResult);
     };
@@ -1953,7 +1959,12 @@ namespace
         nPlayerNo = HumanPlayerNo();
 
     const CHAIN& c = st.m_aChain[nPlayerNo];
-    int32 character = (c.m_pChr ? c.m_pChr->GetID() : s_iEditorCharacter);
+    // A chain may outlive its CPlayerCharacter during a stage transition.
+    // m_character is captured by live player callbacks, so render/HUD code
+    // never follows the retained identity pointer after the player is freed.
+    int32 character = ((c.m_character >= PLAYERID::ID_START) && (c.m_character < PLAYERID::ID_MAX)
+                           ? c.m_character
+                           : s_iEditorCharacter);
     const CHARACTERSTATE& cs = CharacterState(st, character);
     std::memset(&rState, 0, sizeof(rState));
     rState.m_nLength = cs.m_profile.m_nLength;
@@ -2375,7 +2386,7 @@ namespace
 
     // ---- the board ----
     const CHAIN& live = st.m_aChain[HumanPlayerNo()];
-    const bool bLiveMatchesEditor = (live.m_pChr && (live.m_pChr->GetID() == s_iEditorCharacter));
+    const bool bLiveMatchesEditor = (live.m_pChr && (live.m_character == s_iEditorCharacter));
     // the board takes what the palette, card and chips leave (about 21 lines)
     float boardH = MAXF(em * 11.0f, MINF(fHeight - (em * 21.5f), em * 24.0f));
     ImVec2 origin = ImGui::GetCursorScreenPos();
@@ -2645,7 +2656,7 @@ namespace
                 len += static_cast<size_t>(n);
         };
         if (!bLiveMatchesEditor && live.m_pChr)
-            std::snprintf(sz, sizeof(sz), "Editing %s; current fighter is %s.", CharacterName(s_iEditorCharacter), CharacterName(live.m_pChr->GetID()));
+            std::snprintf(sz, sizeof(sz), "Editing %s; current fighter is %s.", CharacterName(s_iEditorCharacter), CharacterName(live.m_character));
         else if (!live.m_info.m_nHistory)
             std::snprintf(sz, sizeof(sz), "%s", "Play a string: the path you take lights up here.");
         else if (len < sizeof(sz))

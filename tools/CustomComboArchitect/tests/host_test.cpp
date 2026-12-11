@@ -441,7 +441,10 @@ int main()
     {
         Run(chr, Seq("WWS", 0.18f), 4.0f);
         CCA::HUDSTATE hud;
+        int32 nIdReads = chr.m_nGetIDCalls;
         bool bShown = CCA::GetHudState(0, hud);
+        ExpectTrue("HUD: stage-transition-safe (does not dereference retained player)",
+                   chr.m_nGetIDCalls == nIdReads);
         ExpectTrue("HUD: string W-W-S recorded (3 moves, ended)", bShown && hud.m_nHistory == 3 && !hud.m_bActive &&
                    hud.m_aMove[2] == CCA::MOVE_AAC && hud.m_aButton[2] == CCA::BUTTON_STRONG);
         CGameProperty::s_fTime += 5.0f;

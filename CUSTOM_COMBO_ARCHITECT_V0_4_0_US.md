@@ -28,6 +28,7 @@ The board move card and reaction marker now reflect the selected character, incl
 ## Bug fixes
 
 - An AI companion sharing the human player's numeric slot can no longer replace or disable the human router state.
+- The live Combo HUD and board no longer dereference a player object retained from the previous stage, fixing the access violation seen while a Nexus game loaded its next level.
 - Malformed profile lines missing one or more of the six serialized slots are rejected instead of being partly accepted.
 - The v0.3.1 Cool Lighting fix for the Hun constructor smoke effect remains included.
 
@@ -40,14 +41,14 @@ The board move card and reaction marker now reflect the selected character, incl
 | Check | Result |
 |---|---|
 | Retail LPAC move-data verification | PASS — 88/88 character move variants |
-| Router / board host tests | PASS — 70/70 |
+| Router / board host tests | PASS — 71/71, including retained-player transition safety |
 | Full Win32 Release build | PASS — 611 translation units; x86 PE linked |
 | Package self-check | PASS — payload round-trip reproduced the core EXE byte-for-byte |
 | T2 Mod Manager v0.2.2 integration | PASS — activated together with Karai Boss Variant v1.5.0 from a copied verified retail US install, selected the v0.4 cumulative core, preserved `TMNT.DAT`, and restored retail on deactivation |
 | Live in-game acceptance | Pending — test every character before release |
 
 Package: `Custom_Combo_Architect_v0.4.0_US.t2mod`  
-SHA-256: `d9138152b6ababfa3a938ccaa02f162f54d8341c01c745cfa5018144baa42b30`
+SHA-256: `9a9727a2f49d5ba2b308e74ecaff52d29f7565d2a8bd11cd42abbfd9c5748e84`
 
 ## Required live test
 

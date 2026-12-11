@@ -14,6 +14,7 @@ public:
     std::string m_motion = "Idle";
     float m_fMotionTime = 0.0f, m_fStatusTime = 0.0f, m_fMotionSpeed = 1.0f;
     PLAYERID::VALUE m_id = PLAYERID::ID_LEO;
+    mutable int32 m_nGetIDCalls = 0;
     int32 m_no = 0;
     std::vector<std::string> m_log;    // motions started
     CAccumulateModule m_accum;
@@ -22,7 +23,7 @@ public:
     static const char* MotionOf(PLAYERTYPES::STATUS s);
 
     PLAYERTYPES::STATUS GetStatus(void) const { return m_status; }
-    PLAYERID::VALUE GetID(void) const { return m_id; }
+    PLAYERID::VALUE GetID(void) const { ++m_nGetIDCalls; return m_id; }
     int32 GetPlayerNo(void) const { return m_no; }
     float GetMotionTime(void) const { return m_fMotionTime; }
     float GetStatusDuration(void) const { return m_fStatusTime; }
