@@ -7,6 +7,7 @@
 #include "Game/Component/Module/CircleShadowModule.hpp"
 #include "Game/Component/Effect/EffectManager.hpp"
 #include "Game/Component/Effect/MagicManager.hpp"
+#include "Game/Component/GameMain/GamePlayer.hpp"
 #include "Game/Component/GameMain/GameProperty.hpp"
 #include "Game/Component/Player/PlayerTracer.hpp"
 #include "Game/System/Model/Model.hpp"
