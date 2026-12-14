@@ -145,7 +145,21 @@ jobs:
 
       - name: Build TMNT2 Core Playable Shredder
         shell: pwsh
-        run: cmake --build --preset vs2022-release --parallel
+        run: |
+          $ErrorActionPreference = "Continue"
+          & cmake --build --preset vs2022-release --parallel 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP\playable-shredder-build.log"
+          $buildExit = $LASTEXITCODE
+          if ($buildExit -ne 0) {
+            $diagnostics = @(Get-Content "$env:RUNNER_TEMP\playable-shredder-build.log" |
+              Select-String -Pattern 'fatal error|error C[0-9]+|error LNK[0-9]+' |
+              Select-Object -Last 20)
+            foreach ($diagnostic in $diagnostics) {
+              $message = $diagnostic.Line.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+              Write-Output "::error title=Compiler diagnostic::$message"
+            }
+            exit $buildExit
+          }
 
       - name: Collect and verify outputs
         shell: pwsh
