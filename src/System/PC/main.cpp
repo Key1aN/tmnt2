@@ -36,7 +36,7 @@ _tWinMain(
 )
 {
     CPCCrashReporter::Install();
-    CPCCrashReporter::Breadcrumb("BUILD TMNT2_Core_Karai_Boss_Variant_v1_5_0_CCA_v0_4_0_US");
+    CPCCrashReporter::Breadcrumb("BUILD TMNT2_Core_Playable_Shredder_v1_0_0_CCA_v0_4_0_US");
     CPCModFeatures::Initialize();
     CEnhancedGraphics::Initialize();
 

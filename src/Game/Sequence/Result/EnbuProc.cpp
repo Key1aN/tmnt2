@@ -611,6 +611,7 @@ void CEnbuProc_Container::EnbuAtomicSet(void)
             switch (m_costume)
             {
             case GAMETYPES::COSTUME_SAMURAI:
+            case GAMETYPES::COSTUME_SHREDDER:
                 {
                     m_pModel->SetPartsDrawEnable(0, true);
                     m_pModel->SetPartsDrawEnable(1, true);

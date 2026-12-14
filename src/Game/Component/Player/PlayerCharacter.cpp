@@ -1666,6 +1666,12 @@ PLAYERID::VALUE CPlayerCharacter::GetID(void) const
 };
 
 
+GAMETYPES::COSTUME CPlayerCharacter::GetCostume(void) const
+{
+    return m_costume;
+};
+
+
 int32 CPlayerCharacter::GetPadID(void) const
 {
     return m_nPadID;

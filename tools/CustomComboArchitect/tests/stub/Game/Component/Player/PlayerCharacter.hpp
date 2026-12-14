@@ -24,6 +24,7 @@ public:
 
     PLAYERTYPES::STATUS GetStatus(void) const { return m_status; }
     PLAYERID::VALUE GetID(void) const { ++m_nGetIDCalls; return m_id; }
+    GAMETYPES::COSTUME GetCostume(void) const { return GAMETYPES::COSTUME_NONE; }
     int32 GetPlayerNo(void) const { return m_no; }
     float GetMotionTime(void) const { return m_fMotionTime; }
     float GetStatusDuration(void) const { return m_fStatusTime; }

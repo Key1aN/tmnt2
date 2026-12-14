@@ -914,6 +914,19 @@ bool CMagic::CheckAttack(void)
             featureAttack = MAGICTYPES::FEATURE_ATTACK_TO_ENEMY_MAPOBJ;
         };
 
+        /*
+         * Regular Shredder's electric balls are authored for the enemy boss.
+         * The playable boss variant gives them a player parent, so only those
+         * instances are retargeted to enemies.  Enemy Shredder is unchanged.
+         */
+        if ((GetID() == MAGICID::ID_SHRD_ELBALL) &&
+            m_pParent &&
+            (m_pParent->GetType() == GAMEOBJECTTYPE::CHARACTER) &&
+            (static_cast<CCharacter*>(m_pParent)->GetCharacterType() == CCharacter::TYPE_PLAYER))
+        {
+            featureAttack = MAGICTYPES::FEATURE_ATTACK_TO_ENEMY;
+        };
+
         switch (featureAttack)
         {
         case MAGICTYPES::FEATURE_ATTACK_TO_PLAYER:

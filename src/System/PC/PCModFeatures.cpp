@@ -88,6 +88,8 @@ namespace
             m_flags |= FLAG_COOL_LIGHTING;
         else if (std::strcmp(line, "feature=custom-combo-architect") == 0)
             m_flags |= FLAG_CUSTOM_COMBO;
+        else if (std::strcmp(line, "feature=playable-shredder") == 0)
+            m_flags |= FLAG_PLAYABLE_SHREDDER;
     }
     std::fclose(stream);
 
@@ -158,4 +160,10 @@ namespace
 /*static*/ bool CPCModFeatures::IsCustomComboEnabled(void)
 {
     return ((m_flags & FLAG_CUSTOM_COMBO) != 0);
+};
+
+
+/*static*/ bool CPCModFeatures::IsPlayableShredderEnabled(void)
+{
+    return ((m_flags & FLAG_PLAYABLE_SHREDDER) != 0);
 };

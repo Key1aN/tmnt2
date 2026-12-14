@@ -1,0 +1,199 @@
+name: Build TMNT2 Core Playable Shredder v1 US
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "codex/playable-shredder-boss-variant-v1-us"
+
+permissions:
+  contents: write
+
+jobs:
+  build-playable-shredder-windows-x86-us:
+    runs-on: windows-2022
+    timeout-minutes: 40
+
+    steps:
+      - name: Check out Playable Shredder source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify source and retail-file boundary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $expected = @(
+            ".github/workflows/build-playable-shredder-v1-us.yml",
+            "PLAYABLE_SHREDDER_V1_US.md",
+            "scripts/lpacview/build_playable_shredder_charselect_lpac.py",
+            "scripts/lpacview/build_playable_shredder_lpac.py",
+            "src/Game/Component/CustomComboArchitect/CustomComboArchitect.cpp",
+            "src/Game/Component/Effect/Magic.cpp",
+            "src/Game/Component/GameMain/GameTypes.hpp",
+            "src/Game/Component/GameMain/LoadInfo/EnbuLoadInfo.cpp",
+            "src/Game/Component/GameMain/LoadInfo/PlayerLoadInfo.cpp",
+            "src/Game/Component/GameMain/LoadInfo/RidePlayerLoadInfo.cpp",
+            "src/Game/Component/Player/ConcretePlayerCharacter/Leonardo.cpp",
+            "src/Game/Component/Player/ConcretePlayerCharacter/Leonardo.hpp",
+            "src/Game/Component/Player/PlayerCharacter.cpp",
+            "src/Game/Component/Player/PlayerCharacter.hpp",
+            "src/Game/Sequence/Menu/CharacterSelectSequence.cpp",
+            "src/Game/Sequence/Result/EnbuProc.cpp",
+            "src/System/PC/PCModFeatures.cpp",
+            "src/System/PC/PCModFeatures.hpp",
+            "src/System/PC/main.cpp",
+            "tools/CustomComboArchitect/tests/stub/Game/Component/Player/PlayerCharacter.hpp",
+            "tools/CustomComboArchitect/tests/stub/Game/Component/GameMain/GameTypes.hpp",
+            "tools/CustomComboArchitect/tests/stub/System/PC/PCModFeatures.hpp"
+          )
+          $changed = @(git diff --name-only d1d9e9e HEAD)
+          $unexpected = @($changed | Where-Object { $_ -notin $expected })
+          $missing = @($expected | Where-Object { $_ -notin $changed })
+          if ($unexpected.Count -or $missing.Count) {
+            throw "Scope mismatch. Unexpected: $($unexpected -join ', '); missing: $($missing -join ', ')"
+          }
+          $retail = @($changed | Where-Object {
+            $_ -match '(^|/)(TMNT2\.exe|TMNT\.DAT|TMNTE\.DAT)$' -or $_ -match '\.(lpac|anm|chr)$'
+          })
+          if ($retail.Count) { throw "Retail files entered source: $($retail -join ', ')" }
+
+      - name: Verify Playable Shredder wiring
+        shell: pwsh
+        run: |
+          $leo = Get-Content "src/Game/Component/Player/ConcretePlayerCharacter/Leonardo.cpp" -Raw
+          $feat = Get-Content "src/System/PC/PCModFeatures.cpp" -Raw
+          $sel = Get-Content "src/Game/Sequence/Menu/CharacterSelectSequence.cpp" -Raw
+          $magic = Get-Content "src/Game/Component/Effect/Magic.cpp" -Raw
+          foreach ($marker in @('"shredder_boss"', "SetEnemyAttackDataRemap", "CElectricAttack", "ID_SHRD_ELBALL", "MOTION_ALIAS")) {
+            if (-not $leo.Contains($marker)) { throw "Leonardo/Shredder wiring missing: $marker" }
+          }
+          if (-not $feat.Contains("feature=playable-shredder")) { throw "Feature flag missing" }
+          foreach ($marker in @("CycleAlternative", "COSTUME_SHREDDER", 'GetRwTexture("db_en_sh_05")')) {
+            if (-not $sel.Contains($marker)) { throw "Three-state selection wiring missing: $marker" }
+          }
+          if ($leo.Contains("costume != GAMETYPES::COSTUME_SAMURAI) || !CPCModFeatures::IsPlayableShredderEnabled")) {
+            throw "Legacy R1 Shredder selection is still present"
+          }
+          if (-not $magic.Contains("GetID() == MAGICID::ID_SHRD_ELBALL")) { throw "Projectile retarget missing" }
+          if (-not (Get-Content "src/Game/Component/CustomComboArchitect/CustomComboArchitect.cpp" -Raw).Contains("IsPlayableShredderEnabled")) {
+            throw "Custom Combo Architect exclusion missing"
+          }
+
+      - name: Stage DirectX headers and x86 libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dxsdk = Join-Path $env:RUNNER_TEMP "tmnt2-dxsdk"
+          $includeOut = Join-Path $dxsdk "Include"
+          $libOut = Join-Path $dxsdk "Lib\x86"
+          New-Item -ItemType Directory -Force -Path $includeOut, $libOut | Out-Null
+          $sdkPackageVersion = "10.0.26100.7705"
+
+          function Get-VerifiedNuGetPackage {
+            param([string]$PackageName, [string]$ExpectedHash, [string]$OutputName)
+            $url = "https://api.nuget.org/v3-flatcontainer/$PackageName/$sdkPackageVersion/$PackageName.$sdkPackageVersion.nupkg"
+            $zip = Join-Path $env:RUNNER_TEMP "$OutputName.zip"
+            $out = Join-Path $env:RUNNER_TEMP $OutputName
+            & curl.exe --location --fail --retry 3 --retry-delay 2 --output $zip $url
+            if ($LASTEXITCODE -ne 0) { throw "Failed to download $PackageName" }
+            $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $ExpectedHash) { throw "$PackageName hash mismatch: $actual" }
+            Expand-Archive -Path $zip -DestinationPath $out -Force
+            return $out
+          }
+
+          $x86 = Get-VerifiedNuGetPackage `
+            -PackageName "microsoft.windows.sdk.cpp.x86" `
+            -ExpectedHash "4a8504308e253842054f0c385817522a895306308bf4d6dc11f09064bb27c280" `
+            -OutputName "winsdk-x86"
+          $kitsRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          $d3d9 = $null
+          if (Test-Path "$kitsRoot\Include") {
+            $d3d9 = Get-ChildItem "$kitsRoot\Include" -Recurse -File -Filter "d3d9.h" |
+              Where-Object { $_.DirectoryName -match "\\(shared|um)$" } |
+              Sort-Object FullName -Descending | Select-Object -First 1
+          }
+          if ($d3d9) {
+            $headers = Get-Item (Split-Path $d3d9.DirectoryName -Parent)
+          } else {
+            $headersPackage = Get-VerifiedNuGetPackage `
+              -PackageName "microsoft.windows.sdk.cpp" `
+              -ExpectedHash "ff455660bee071a744715a9665666fa29c07681579d3d815959a9eec5a556424" `
+              -OutputName "winsdk-headers"
+            $headers = Get-ChildItem "$headersPackage\c\Include" -Directory |
+              Where-Object {
+                (Test-Path (Join-Path $_.FullName "shared\d3d9.h")) -and
+                (Test-Path (Join-Path $_.FullName "um\dinput.h")) -and
+                (Test-Path (Join-Path $_.FullName "um\dsound.h"))
+              } | Sort-Object Name -Descending | Select-Object -First 1
+          }
+          if (-not $headers) { throw "DirectX headers not found" }
+          Copy-Item "$($headers.FullName)\um\*" $includeOut -Recurse -Force
+          Copy-Item "$($headers.FullName)\shared\*" $includeOut -Recurse -Force
+          foreach ($library in @("d3d9.lib", "dinput8.lib", "dxguid.lib", "dsound.lib")) {
+            $source = Join-Path $x86 "c\um\x86\$library"
+            if (-not (Test-Path $source)) { throw "Missing DirectX library: $library" }
+            Copy-Item $source $libOut -Force
+          }
+          "DXSDK_DIR=$dxsdk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Configure US Win32 Release build
+        shell: pwsh
+        run: cmake --preset vs2022 -DOPT_EU_BUILD=OFF -DOPT_DEBUG_TOOLS=ON
+
+      - name: Build TMNT2 Core Playable Shredder
+        shell: pwsh
+        run: cmake --build --preset vs2022-release --parallel
+
+      - name: Collect and verify outputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Get-ChildItem "$env:GITHUB_WORKSPACE\bin\win" -Recurse -File -Filter "TMNT2.exe" |
+            Where-Object { $_.FullName -match "\\release\\" } | Select-Object -First 1
+          $pdb = Get-ChildItem "$env:GITHUB_WORKSPACE" -Recurse -File -Filter "TMNT2.pdb" |
+            Where-Object { $_.FullName -notmatch "\\vendor\\" } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          $map = Get-ChildItem "$env:GITHUB_WORKSPACE" -Recurse -File -Filter "TMNT2.map" |
+            Where-Object { $_.FullName -notmatch "\\vendor\\" } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          if (-not $exe -or -not $pdb -or -not $map) { throw "EXE/PDB/MAP output missing" }
+          $ascii = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe.FullName))
+          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_SHREDDER requested", "shredder_boss", "BUILD TMNT2_Core_Playable_Shredder_v1_0_0_CCA_v0_4_0_US")) {
+            if (-not $ascii.Contains($marker)) { throw "EXE marker missing: $marker" }
+          }
+          $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact-playable-shredder-v1-us"
+          New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
+          $base = "TMNT2_Core_Playable_Shredder_v1_0_0_US"
+          Copy-Item $exe.FullName (Join-Path $artifactDir "$base.exe") -Force
+          Copy-Item $pdb.FullName (Join-Path $artifactDir "$base.pdb") -Force
+          Copy-Item $map.FullName (Join-Path $artifactDir "$base.map") -Force
+          Copy-Item "$env:GITHUB_WORKSPACE\PLAYABLE_SHREDDER_V1_US.md" $artifactDir -Force
+          Get-ChildItem $artifactDir -File | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLowerInvariant())  $($_.Path | Split-Path -Leaf)" } |
+            Set-Content (Join-Path $artifactDir "SHA256SUMS.txt") -Encoding utf8
+
+      - name: Publish build outputs to drop branch
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $drop = Join-Path $env:RUNNER_TEMP "drop"
+          New-Item -ItemType Directory -Force -Path $drop | Out-Null
+          Copy-Item "$env:GITHUB_WORKSPACE\artifact-playable-shredder-v1-us\*" $drop -Force
+          Set-Location $drop
+          git init -q
+          git config core.autocrlf false
+          "* -text" | Set-Content .gitattributes
+          git checkout -q -b drop
+          git add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Build outputs for $env:GITHUB_SHA (run $env:GITHUB_RUN_NUMBER)"
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" drop:refs/heads/build-drops/playable-shredder-v1-us
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TMNT2-Core-Playable-Shredder-v1-US-run-${{ github.run_number }}
+          path: artifact-playable-shredder-v1-us/*
+          if-no-files-found: error
+          retention-days: 14

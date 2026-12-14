@@ -39,9 +39,31 @@ namespace Leonardo
 }; /* namespace Leonardo */
 
 
+namespace PlayableShredder
+{
+    class CElectricAttack : public PlayerStatus::CAttackB
+    {
+    public:
+        virtual void OnAttach(void) override;
+        virtual void OnDetach(void) override;
+        virtual void OnDischargeWave(MAGIC_GENERIC::STEP step) override;
+
+    private:
+        bool m_bShot;
+        uint32 m_hElectric;
+    };
+}; /* namespace PlayableShredder */
+
+
 class CLeonardo : public CPlayerCharacter
 {
 public:
     CLeonardo(GAMETYPES::COSTUME costume);
     virtual ~CLeonardo(void);
+    virtual void ShootingKnife(void) override;
+
+    bool IsShredderVariant(void) const { return m_bShredderVariant; };
+
+private:
+    bool m_bShredderVariant;
 };

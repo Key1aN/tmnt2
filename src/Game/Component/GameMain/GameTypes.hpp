@@ -84,6 +84,9 @@ namespace GAMETYPES
         COSTUME_NONE = 0,
         COSTUME_SAMURAI,
         COSTUME_NEXUS,
+        // PC mod-only identity marker.  This is deliberately separate from
+        // Samurai Leonardo so R1 keeps its retail costume behavior.
+        COSTUME_SHREDDER,
 
         COSTUME_NUM,
     };

@@ -75,6 +75,7 @@ FNAME CRidePlayerLoadInfo::GetFileID(void) const
                     break;
 
                 case GAMETYPES::COSTUME_SAMURAI:
+                case GAMETYPES::COSTUME_SHREDDER:
                     fileID = FPATH("Common/Ride/Leonardo/Leonardo_ExA.lpac");
                     break;
 
@@ -204,6 +205,7 @@ bool CRidePlayerLoadInfo::MakeFileName(char* pszFilenameBuff) const
             break;
 
         case GAMETYPES::COSTUME_SAMURAI:
+        case GAMETYPES::COSTUME_SHREDDER:
             std::sprintf(pszFilenameBuff, "%s%s/%s_EXa.list",
                          pszListFilePath, pszPlayerName, pszPlayerName);
             break;

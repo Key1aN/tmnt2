@@ -12,6 +12,7 @@ public:
     static bool IsWidescreenEnabled(void);
     static bool IsDebugToolsEnabled(void);
     static bool IsKaraiBossVariantEnabled(void);
+    static bool IsPlayableShredderEnabled(void);
     static bool IsComboAssistEnabled(void);
     static bool IsEnhancedGraphicsEnabled(void);
     static bool IsCoolLightingEnabled(void);
@@ -30,6 +31,7 @@ private:
         FLAG_ENHANCED_GRAPHICS   = (1 << 7),
         FLAG_COOL_LIGHTING       = (1 << 8),
         FLAG_CUSTOM_COMBO        = (1 << 9),
+        FLAG_PLAYABLE_SHREDDER   = (1 << 10),
     };
 
     static unsigned int m_flags;

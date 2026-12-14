@@ -70,7 +70,8 @@ private:
 
         float   m_fAnimCharChangeCnt;
         float   m_fAnimCharChangeDuration;
-        bool    m_bSecret;
+        // 0 = main roster, 1 = retail secret roster, 2 = Shredder (Leo only).
+        int32   m_iAlternative;
     };
 
     struct CHARACTERINFO
@@ -108,6 +109,10 @@ public:
     int32 GetCharacterIndex(PLAYERID::VALUE PlayerID) const;
     PLAYERINFO* GetPlayerInfo(int32 iPlayerNo);
     int32 GetRealCursor(int32 iPlayerNo) const;
+    int32 GetVisualCursor(int32 iPlayerNo) const;
+    bool IsShredderSelected(int32 iPlayerNo) const;
+    bool IsAlternativeEnabled(int32 iCursor, int32 iAlternative) const;
+    void CycleAlternative(int32 iPlayerNo, int32 iDirection);
     int32 GetTotalCharNum(void) const;
     bool IsCostumeTaken(int32 i, GAMETYPES::COSTUME Costume) const;
     bool DecideCheck(void) const;
@@ -129,7 +134,7 @@ private:
     GAMETYPES::COSTUME  m_aCostumeSelect[GAMETYPES::PLAYERS_MAX];    
     RwTexture*          m_pTextureWaku;
     RwTexture*          m_pTextureBg[5];
-    RwTexture*          m_pTextureChr[8];
+    RwTexture*          m_pTextureChr[9];
     RwTexture*          m_pTextureIconSelect;
     RwTexture*          m_pTextureIcon[4];
     RwTexture*          m_pTextureTurnNone;
@@ -255,6 +260,8 @@ void CPlayerSelectWorkPool::Move(void)
             pPlayerInfo->m_CursorAnimDir = PLAYERINFO::ANIMDIR_LEFT;
             pPlayerInfo->m_fAnimCharChangeCnt = 0.0f;
             pPlayerInfo->m_iCursorDisplay = pPlayerInfo->m_iCursor;
+            if (pPlayerInfo->m_iAlternative > 1)
+                pPlayerInfo->m_iAlternative = 0;
 
             do
             {
@@ -267,20 +274,21 @@ void CPlayerSelectWorkPool::Move(void)
             pPlayerInfo->m_CursorAnimDir = PLAYERINFO::ANIMDIR_RIGHT;
             pPlayerInfo->m_fAnimCharChangeCnt = 0.0f;
             pPlayerInfo->m_iCursorDisplay = pPlayerInfo->m_iCursor;
+            if (pPlayerInfo->m_iAlternative > 1)
+                pPlayerInfo->m_iAlternative = 0;
 
             do
             {
                 pPlayerInfo->m_iCursor = InvClamp(++pPlayerInfo->m_iCursor, 0, COUNT_OF(m_aPlayerInfo) - 1);
             } while (!m_aCharacterInfo[ GetRealCursor(i) ].m_bEnable);
         }
-        else if (CController::GetDigitalTrigger(iController, CController::DIGITAL_LUP) ||
-                 CController::GetDigitalTrigger(iController, CController::DIGITAL_LDOWN))
+        else if (CController::GetDigitalTrigger(iController, CController::DIGITAL_LUP))
         {
-            if (m_aCharacterInfo[pPlayerInfo->m_iCursor + 4].m_bEnable)
-            {
-                pPlayerInfo->m_bSecret = !pPlayerInfo->m_bSecret;
-                CGameSound::PlaySE(SDCODE_SE(4100));
-            };
+            CycleAlternative(i, -1);
+        }
+        else if (CController::GetDigitalTrigger(iController, CController::DIGITAL_LDOWN))
+        {
+            CycleAlternative(i, 1);
         };
 
         // Costume availability is checked on the real (secret-aware) cursor so the
@@ -414,8 +422,11 @@ void CPlayerSelectWorkPool::DrawChr(int32 iPlayerNo)
 {
     PLAYERINFO* pPlayerInfo = &m_aPlayerInfo[iPlayerNo];
 
-    int32 iCursorOffsetMain = (pPlayerInfo->m_bSecret ? 4 : 0);
-    int32 iCursorOffsetSub  = (pPlayerInfo->m_bSecret ? 0 : 4);
+    const int32 iVisualMain = GetVisualCursor(iPlayerNo);
+    const int32 iVisualMainDisplay = pPlayerInfo->m_iCursorDisplay +
+                                     (pPlayerInfo->m_iAlternative == 1 ? 4 : 0);
+    const int32 iVisualSub = (IsShredderSelected(iPlayerNo) ? 4 :
+                              (pPlayerInfo->m_iCursor + (pPlayerInfo->m_iAlternative ? 0 : 4)));
     
     float fAnimCnt = pPlayerInfo->m_fAnimCharChangeCnt;
     float fAnimDuration = pPlayerInfo->m_fAnimCharChangeDuration;
@@ -444,12 +455,18 @@ void CPlayerSelectWorkPool::DrawChr(int32 iPlayerNo)
 
     if (AlphaBasisOut && AlphaBasisOutSub)
     {
-        m_sprite.SetTexture(m_pTextureChr[pPlayerInfo->m_iCursorDisplay + iCursorOffsetSub]);
+        m_sprite.SetTexture(m_pTextureChr[pPlayerInfo->m_iCursorDisplay +
+                            (pPlayerInfo->m_iAlternative ? 0 : 4)]);
+        m_sprite.ResetUV();
         m_sprite.SetRGBA(0, 0, 0, AlphaBasisOutSub);
         m_sprite.Move(fPosOut - fSubOffset, fPosY);
         m_sprite.Draw();
 
-        m_sprite.SetTexture(m_pTextureChr[pPlayerInfo->m_iCursorDisplay + iCursorOffsetMain]);
+        m_sprite.SetTexture(m_pTextureChr[iVisualMainDisplay]);
+        if (iVisualMainDisplay == 8)
+            m_sprite.SetUV(0.36f, 0.20f, 0.68f, 0.84f);
+        else
+            m_sprite.ResetUV();
         m_sprite.SetRGBA(255, 255, 255, AlphaBasisOut);
         m_sprite.Move(fPosOut, fPosY);
         m_sprite.Draw();
@@ -457,12 +474,17 @@ void CPlayerSelectWorkPool::DrawChr(int32 iPlayerNo)
 
     if (AlphaBasisIn && AlphaBasisInSub)
     {
-        m_sprite.SetTexture(m_pTextureChr[pPlayerInfo->m_iCursor + iCursorOffsetSub]);
+        m_sprite.SetTexture(m_pTextureChr[iVisualSub]);
+        m_sprite.ResetUV();
         m_sprite.SetRGBA(0, 0, 0, AlphaBasisInSub);
         m_sprite.Move(fPosIn - fSubOffset, fPosY);
         m_sprite.Draw();
 
-        m_sprite.SetTexture(m_pTextureChr[pPlayerInfo->m_iCursor + iCursorOffsetMain]);
+        m_sprite.SetTexture(m_pTextureChr[iVisualMain]);
+        if (iVisualMain == 8)
+            m_sprite.SetUV(0.36f, 0.20f, 0.68f, 0.84f);
+        else
+            m_sprite.ResetUV();
         m_sprite.SetRGBA(255, 255, 255, AlphaBasisIn);
         m_sprite.Move(fPosIn, fPosY);
         m_sprite.Draw();
@@ -496,7 +518,7 @@ void CPlayerSelectWorkPool::DrawIcon(int32 iPlayerNo)
         else
             m_sprite.SetRGBA(255, 255, 255, 255);
 
-        int32 iOffset = (m_aPlayerInfo[iPlayerNo].m_bSecret ? 4 : 0);
+        int32 iOffset = (m_aPlayerInfo[iPlayerNo].m_iAlternative == 1 ? 4 : 0);
         if (!m_aCharacterInfo[i + iOffset].m_bEnable)
             m_sprite.SetRGBA(55, 55, 55, 255);        
 
@@ -564,7 +586,7 @@ void CPlayerSelectWorkPool::DrawCursor(int32 iPlayerNo)
     ASSERT(iCursor >= 0);
     ASSERT(iCursor < (COUNT_OF(m_aCharacterInfo) / 2));
 
-    if (!m_aCharacterInfo[4 + iCursor].m_bEnable)
+    if (!IsAlternativeEnabled(iCursor, 1) && !IsAlternativeEnabled(iCursor, 2))
         return;
 
     for (int32 i = 0; i < 4; ++i)
@@ -602,6 +624,17 @@ void CPlayerSelectWorkPool::DrawCursor(int32 iPlayerNo)
 
 void CPlayerSelectWorkPool::DrawNames(int32 iPlayerNo)
 {
+    if (IsShredderSelected(iPlayerNo))
+    {
+        const wchar* pwszName = UTEXT("SHREDDER");
+        CGameFont::SetHeightScaled(1.5f);
+        CGameFont::SetRGBA(255, 255, 255, 255);
+        CGameFont::Show(pwszName,
+                        -205.0f + (iPlayerNo * 140.0f) - (CGameFont::GetStringWidth(pwszName) * 0.5f),
+                        18.0f);
+        return;
+    };
+
     m_sprite.ResetUV();
     m_sprite.SetTexture(m_pTextureName[GetRealCursor(iPlayerNo)]);
     m_sprite.SetOffset(0.5f, 0.5f);
@@ -703,6 +736,9 @@ void CPlayerSelectWorkPool::DrawIconEx(int32 iPlayerNo)
         return;
 
     int32 iCursor = GetRealCursor(iPlayerNo);
+
+    if (IsShredderSelected(iPlayerNo))
+        return;
 
     if ((iCursor >= 4) && !IsCostumeTaken(iCursor, GAMETYPES::COSTUME_SAMURAI))
         return;
@@ -854,6 +890,7 @@ void CPlayerSelectWorkPool::Setting(void)
     m_pTextureChr[5]        = CTextureManager::GetRwTexture("chsel_chara_cas");
     m_pTextureChr[6]        = CTextureManager::GetRwTexture("chsel_chara_kar");
     m_pTextureChr[7]        = CTextureManager::GetRwTexture("chsel_chara_spl");
+    m_pTextureChr[8]        = CTextureManager::GetRwTexture("db_en_sh_05");
     m_pTextureIconSelect    = CTextureManager::GetRwTexture("chsel_icon_select");
     m_pTextureIcon[0]       = CTextureManager::GetRwTexture("chsel_icon_leo");
     m_pTextureIcon[1]       = CTextureManager::GetRwTexture("chsel_icon_rap");
@@ -919,11 +956,18 @@ bool CPlayerSelectWorkPool::PushStackCharacter(int32 iPlayerNo)
     m_aCharacterInfo[iCursor].m_bLocked = true;
 
     const int32 iCostumeCursor = GetRealCursor(iPlayerNo);
-    if (IsCostumeTaken(iCostumeCursor, m_aCostumeSelect[iPlayerNo]))
+    if (IsShredderSelected(iPlayerNo))
+        pPlayerInfo->m_aStackCostume[pPlayerInfo->m_iCharacterNum] = GAMETYPES::COSTUME_SHREDDER;
+    else if (IsCostumeTaken(iCostumeCursor, m_aCostumeSelect[iPlayerNo]))
         pPlayerInfo->m_aStackCostume[pPlayerInfo->m_iCharacterNum] = m_aCostumeSelect[iPlayerNo];
         
-    iCursor += (pPlayerInfo->m_bSecret ? 4 : 0);    
-    pPlayerInfo->m_aStackPlayerID[pPlayerInfo->m_iCharacterNum++] = GetCharacterID(iCursor);
+    if (IsShredderSelected(iPlayerNo))
+        pPlayerInfo->m_aStackPlayerID[pPlayerInfo->m_iCharacterNum++] = PLAYERID::ID_LEO;
+    else
+    {
+        iCursor += (pPlayerInfo->m_iAlternative == 1 ? 4 : 0);
+        pPlayerInfo->m_aStackPlayerID[pPlayerInfo->m_iCharacterNum++] = GetCharacterID(iCursor);
+    };
 
     
     return true;
@@ -972,6 +1016,8 @@ void CPlayerSelectWorkPool::UnselectCharacterSearch(int32 iPlayerNo)
         return;
 
     pPlayerInfo->m_iCursorDisplay = pPlayerInfo->m_iCursor;
+    if (pPlayerInfo->m_iAlternative > 1)
+        pPlayerInfo->m_iAlternative = 0;
     
     int32 i = 0;
     do
@@ -1069,7 +1115,66 @@ int32 CPlayerSelectWorkPool::GetRealCursor(int32 iPlayerNo) const
     ASSERT(iPlayerNo >= 0);
     ASSERT(iPlayerNo < COUNT_OF(m_aPlayerInfo));
 
-    return (m_aPlayerInfo[iPlayerNo].m_iCursor + (m_aPlayerInfo[iPlayerNo].m_bSecret ? 4 : 0));
+    return (m_aPlayerInfo[iPlayerNo].m_iCursor +
+            (m_aPlayerInfo[iPlayerNo].m_iAlternative == 1 ? 4 : 0));
+};
+
+
+int32 CPlayerSelectWorkPool::GetVisualCursor(int32 iPlayerNo) const
+{
+    if (IsShredderSelected(iPlayerNo))
+        return 8;
+
+    return GetRealCursor(iPlayerNo);
+};
+
+
+bool CPlayerSelectWorkPool::IsShredderSelected(int32 iPlayerNo) const
+{
+#if defined(TARGET_PC)
+    return ((m_aPlayerInfo[iPlayerNo].m_iCursor == 0) &&
+            (m_aPlayerInfo[iPlayerNo].m_iAlternative == 2) &&
+            CPCModFeatures::IsPlayableShredderEnabled());
+#else /* defined(TARGET_PC) */
+    (void)iPlayerNo;
+    return false;
+#endif /* defined(TARGET_PC) */
+};
+
+
+bool CPlayerSelectWorkPool::IsAlternativeEnabled(int32 iCursor, int32 iAlternative) const
+{
+    if (iAlternative == 0)
+        return true;
+
+    if (iAlternative == 1)
+        return m_aCharacterInfo[iCursor + 4].m_bEnable;
+
+#if defined(TARGET_PC)
+    return ((iCursor == 0) && (iAlternative == 2) &&
+            CPCModFeatures::IsPlayableShredderEnabled());
+#else /* defined(TARGET_PC) */
+    return false;
+#endif /* defined(TARGET_PC) */
+};
+
+
+void CPlayerSelectWorkPool::CycleAlternative(int32 iPlayerNo, int32 iDirection)
+{
+    PLAYERINFO* pPlayerInfo = GetPlayerInfo(iPlayerNo);
+    const int32 iCount = IsAlternativeEnabled(pPlayerInfo->m_iCursor, 2) ? 3 : 2;
+    int32 iAlternative = pPlayerInfo->m_iAlternative;
+
+    for (int32 i = 0; i < iCount; ++i)
+    {
+        iAlternative = (iAlternative + iDirection + iCount) % iCount;
+        if (IsAlternativeEnabled(pPlayerInfo->m_iCursor, iAlternative))
+        {
+            pPlayerInfo->m_iAlternative = iAlternative;
+            CGameSound::PlaySE(SDCODE_SE(4100));
+            return;
+        };
+    };
 };
 
 
@@ -1094,7 +1199,9 @@ bool CPlayerSelectWorkPool::IsCostumeTaken(int32 iCursor, GAMETYPES::COSTUME Cos
         {
             switch (GetCharacterID(iCursor))
             {
-            case PLAYERID::ID_LEO: secretId = SECRETID::ID_HOME_SAMURAI_LEO; break;
+            case PLAYERID::ID_LEO:
+                secretId = SECRETID::ID_HOME_SAMURAI_LEO;
+                break;
             case PLAYERID::ID_RAP: secretId = SECRETID::ID_HOME_SAMURAI_RAP; break;
             case PLAYERID::ID_MIC: secretId = SECRETID::ID_HOME_SAMURAI_MIC; break;
             case PLAYERID::ID_DON: secretId = SECRETID::ID_HOME_SAMURAI_DON; break;

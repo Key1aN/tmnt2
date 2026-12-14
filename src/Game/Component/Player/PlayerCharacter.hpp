@@ -96,6 +96,7 @@ public:
     PLAYERTYPES::STATUS GetStatusPrev(void) const;
     float GetStatusDuration(void) const;
     PLAYERID::VALUE GetID(void) const;
+    GAMETYPES::COSTUME GetCostume(void) const;
     int32 GetPadID(void) const;
     int32 GetPlayerNo(void) const;
     void GetReplacePosition(RwV3d* pvPosition) const;

@@ -30,6 +30,7 @@ FNAME CEnbuLoadInfo::GetFileID(void) const
                 break;
 
             case GAMETYPES::COSTUME_SAMURAI:
+            case GAMETYPES::COSTUME_SHREDDER:
                 fileID = FPATH("Common/Enbu/Leo/Enbu_LeoExA.lpac");
                 break;
 

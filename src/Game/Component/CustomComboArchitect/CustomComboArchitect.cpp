@@ -558,6 +558,13 @@ namespace
         if ((rPlayerChr.GetID() < PLAYERID::ID_START) || (rPlayerChr.GetID() >= PLAYERID::ID_MAX))
             return false;
 
+        // Shredder shares Leonardo's player ID for save/team compatibility but
+        // uses the boss's compact motion set, not Leonardo's combo-board data.
+        if ((rPlayerChr.GetID() == PLAYERID::ID_LEO) &&
+            (rPlayerChr.GetCostume() == GAMETYPES::COSTUME_SHREDDER) &&
+            CPCModFeatures::IsPlayableShredderEnabled())
+            return false;
+
         int32 no = rPlayerChr.GetPlayerNo();
         if ((no < 0) || (no >= GAMETYPES::PLAYERS_MAX))
             return false;

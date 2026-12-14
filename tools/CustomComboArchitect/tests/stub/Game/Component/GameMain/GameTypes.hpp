@@ -84,6 +84,7 @@ namespace GAMETYPES
         COSTUME_NONE = 0,
         COSTUME_SAMURAI,
         COSTUME_NEXUS,
+        COSTUME_SHREDDER,
 
         COSTUME_NUM,
     };
