@@ -80,8 +80,8 @@ try {
         schemaVersion = 1
         id = 'Playable_Shredder'
         displayName = 'Playable Shredder (Boss Variant)'
-        version = '1.0.0'
-        description = 'Adds regular boss Shredder as a third Leonardo-column character. Press Up or Down on Leonardo to cycle Leonardo, Slashuur, and Shredder; R1 remains Samurai Leonardo. Includes the current cumulative composable core.'
+        version = '1.1.0'
+        description = 'Adds regular boss Shredder as a third Leonardo-column character. Press Up or Down on Leonardo to cycle Leonardo, Slashuur, and Shredder; R1 remains Samurai Leonardo. Version 1.1 fixes landing recovery, adds distinct A-A-B and A-A-C finishers, and makes electric specials release reliably.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = $knownDatHash }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },

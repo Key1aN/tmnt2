@@ -41,11 +41,34 @@ namespace Leonardo
 
 namespace PlayableShredder
 {
+    class CComboAttackAA : public PlayerStatus::CAttackAA
+    {
+    public:
+        virtual void OnRun(void) override;
+    };
+
+    class CComboAttackAAB : public PlayerStatus::CAttackAAB
+    {
+    public:
+        virtual void OnAttach(void) override;
+    };
+
+    class CComboAttackAAC : public PlayerStatus::CAttackAAC
+    {
+    public:
+        virtual void OnAttach(void) override;
+        virtual void OnRun(void) override;
+
+    private:
+        bool m_bShot;
+    };
+
     class CElectricAttack : public PlayerStatus::CAttackB
     {
     public:
         virtual void OnAttach(void) override;
         virtual void OnDetach(void) override;
+        virtual void OnRun(void) override;
         virtual void OnDischargeWave(MAGIC_GENERIC::STEP step) override;
 
     private:

@@ -124,7 +124,7 @@ namespace PlayableShredder
         { "AABBC", "A" }, { "B", "A" }, { "RunAttack", "A" },
         { "Shuriken", "A" }, { "JShuriken", "A" }, { "JAttack", "A" },
         { "J1", "Dash1" }, { "J2", "Dash2" }, { "JDouble", "Dash1" },
-        { "JWall", "Dash2" }, { "J3", "Idle" },
+        { "JWall", "Dash2" }, { "J3", "Dash2" },
         { "YFrontFuttobi1", "YFront" }, { "YFrontFuttobi2", "YFront" },
         { "YFrontFuttobi3", "Yarare1" }, { "YFrontFuttobi4", "Yarare3" },
         { "YBackFuttobi1", "YBack" }, { "YBackFuttobi2", "YBack" },
@@ -181,6 +181,67 @@ namespace PlayableShredder
     };
 
 
+    void CComboAttackAA::OnRun(void)
+    {
+        uint32 result = Character().CheckAttackConnect(
+            static_cast<PLAYERTYPES::FLAG>(PLAYERTYPES::FLAG_REQUEST_ATTACK_MASK));
+
+        if (result == PLAYERTYPES::FLAG_REQUEST_ATTACK_B)
+            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_ATTACK_AAB);
+        else if (result == PLAYERTYPES::FLAG_REQUEST_ATTACK_C)
+            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_ATTACK_AAC);
+
+        // Shredder's built-in finishers are always available.  Leonardo's
+        // crystal-unlock requirements do not apply to this boss variant.
+        PlayerStatus::CAttackCommon::OnRun();
+    };
+
+
+    void CComboAttackAAB::OnAttach(void)
+    {
+        PlayerStatus::CAttackAAB::OnAttach();
+
+        // A-A-B is a close-range advancing claw strike.  Keep the native A
+        // attack data, but give the third hit enough movement to read as a
+        // separate finisher rather than a third copy of the standing slash.
+        RwV3d vLocalVelocity = { 0.0f, 0.0f, 5.5f };
+        RwV3d vWorldVelocity = Math::VECTOR3_ZERO;
+        Character().RotateVectorByDirection(&vWorldVelocity, &vLocalVelocity);
+        Character().SetVelocity(&vWorldVelocity);
+
+#if defined(TARGET_PC)
+        CPCCrashReporter::Breadcrumb("PLAYABLE_SHREDDER combo=AAB");
+#endif /* defined(TARGET_PC) */
+    };
+
+
+    void CComboAttackAAC::OnAttach(void)
+    {
+        m_bShot = false;
+        PlayerStatus::CAttackAAC::OnAttach();
+
+#if defined(TARGET_PC)
+        CPCCrashReporter::Breadcrumb("PLAYABLE_SHREDDER combo=AAC");
+#endif /* defined(TARGET_PC) */
+    };
+
+
+    void CComboAttackAAC::OnRun(void)
+    {
+        float fReleaseTime = Character().GetMotionEndTime() * 0.28f;
+        if (!m_bShot &&
+            (Character().TestCharacterFlag(CHARACTERTYPES::FLAG_OCCURED_TIMING) ||
+             (Character().GetMotionTime() >= fReleaseTime)))
+        {
+            FireElectricBall(m_pPlayerChr, -0.22f);
+            FireElectricBall(m_pPlayerChr,  0.22f);
+            m_bShot = true;
+        };
+
+        PlayerStatus::CAttackCommon::OnRun();
+    };
+
+
     void CElectricAttack::OnAttach(void)
     {
         m_bShot = false;
@@ -204,6 +265,23 @@ namespace PlayableShredder
     };
 
 
+    void CElectricAttack::OnRun(void)
+    {
+        // The retail boss motion can emit a timing marker before the player
+        // releases the charge button.  Guarantee the playable special fires
+        // after release even when that marker has already passed.
+        float fReleaseTime = Character().GetMotionEndTime() * 0.18f;
+        if (!m_bShot &&
+            (Character().TestCharacterFlag(CHARACTERTYPES::FLAG_OCCURED_TIMING) ||
+             (Character().GetMotionTime() >= fReleaseTime)))
+        {
+            OnDischargeWave(MAGIC_GENERIC::STEP_ONE);
+        };
+
+        PlayerStatus::CAttackB::OnRun();
+    };
+
+
     void CElectricAttack::OnDischargeWave(MAGIC_GENERIC::STEP step)
     {
         (void)step;
@@ -213,6 +291,10 @@ namespace PlayableShredder
         FireElectricBall(m_pPlayerChr, -0.35f);
         FireElectricBall(m_pPlayerChr,  0.35f);
         m_bShot = true;
+
+#if defined(TARGET_PC)
+        CPCCrashReporter::Breadcrumb("PLAYABLE_SHREDDER special=electric_ball");
+#endif /* defined(TARGET_PC) */
     };
 }; /* namespace PlayableShredder */
 
@@ -253,6 +335,12 @@ CLeonardo::CLeonardo(GAMETYPES::COSTUME costume)
 
     parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_JUMP,    new Leonardo::CAttackJump);
     parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_AABBC,   new Leonardo::CAttackAABBC);
+    if (bShredderVariant)
+    {
+        parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_AA,  new PlayableShredder::CComboAttackAA);
+        parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_AAB, new PlayableShredder::CComboAttackAAB);
+        parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_AAC, new PlayableShredder::CComboAttackAAC);
+    };
     parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_B,
         (bShredderVariant ? static_cast<CStatus*>(new PlayableShredder::CElectricAttack)
                           : static_cast<CStatus*>(new Leonardo::CAttackB)));

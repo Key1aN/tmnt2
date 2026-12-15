@@ -1,4 +1,4 @@
-# TMNT2 Playable Shredder v1.0.0 (US)
+# TMNT2 Playable Shredder v1.1.0 (US)
 
 Playable regular Shredder is an additional Leonardo-column character on the cumulative T2 Core
 (Karai Boss Variant 1.5.0, Custom Combo Architect 0.4.0, and the current Debug
@@ -17,7 +17,9 @@ but uses a dedicated private costume identity so it cannot collide with R1.
 ## Moves
 
 - A strings: Shredder's native electric melee attack, chained through the normal
-  Leonardo input tree with boss hit data retargeted to enemies at 65% power.
+  input tree with boss hit data retargeted to enemies at 65% power. A-A-B is an
+  advancing claw finisher; A-A-C is an electric projectile finisher. Both are
+  available without Leonardo's crystal unlocks.
 - B / charged B: native electric attack animation plus two player-owned electric
   balls. Player-owned balls hit enemies; enemy Shredder's projectiles are unchanged.
 - Shuriken: one electric ball (uses one shuriken count, preserving the normal economy).
@@ -25,6 +27,15 @@ but uses a dedicated private costume identity so it cannot collide with R1.
 - Missing player-only animations (jump, wall-jump, throws, and extended damage
   reactions) have explicit safe aliases so the motion controller never receives
   an unknown name.
+
+## v1.1 fixes
+
+- Landing now uses a finite recovery motion, preventing Shredder from becoming
+  immovable after a jump.
+- A-A-B and A-A-C have dedicated Shredder behavior instead of appearing as
+  repeated basic attacks.
+- Charged electric attacks now release their projectiles even if the boss
+  animation's original timing marker occurred while the button was held.
 
 Custom Combo Architect deliberately yields to the Shredder variant because its
 editable Leonardo timings do not describe Shredder's compact boss motion set.
