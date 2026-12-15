@@ -1,4 +1,4 @@
-name: Build TMNT2 Core Playable Shredder v1 US
+name: Build TMNT2 Core Playable Ultimate Shredder v2 US
 
 on:
   workflow_dispatch:
@@ -15,7 +15,7 @@ jobs:
     timeout-minutes: 40
 
     steps:
-      - name: Check out Playable Shredder source
+      - name: Check out Playable Ultimate Shredder source
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
@@ -61,14 +61,14 @@ jobs:
           })
           if ($retail.Count) { throw "Retail files entered source: $($retail -join ', ')" }
 
-      - name: Verify Playable Shredder wiring
+      - name: Verify Playable Ultimate Shredder wiring
         shell: pwsh
         run: |
           $leo = Get-Content "src/Game/Component/Player/ConcretePlayerCharacter/Leonardo.cpp" -Raw
           $feat = Get-Content "src/System/PC/PCModFeatures.cpp" -Raw
           $sel = Get-Content "src/Game/Sequence/Menu/CharacterSelectSequence.cpp" -Raw
           $magic = Get-Content "src/Game/Component/Effect/Magic.cpp" -Raw
-          foreach ($marker in @('"shredder_boss"', "SetEnemyAttackDataRemap", "CElectricAttack", "ID_SHRD_ELBALL", "MOTION_ALIAS")) {
+          foreach ($marker in @('"mega_shredder"', "SetEnemyAttackDataRemap", "CTenguAttackAA", "CChargeRush", "CThunderAttack", "ID_TENGSWORD", "ID_SHRD_ELBALL", "ID_THUNDER", "MOTION_ALIAS")) {
             if (-not $leo.Contains($marker)) { throw "Leonardo/Shredder wiring missing: $marker" }
           }
           if (-not $feat.Contains("feature=playable-shredder")) { throw "Feature flag missing" }
@@ -145,7 +145,7 @@ jobs:
         shell: pwsh
         run: cmake --preset vs2022 -DOPT_EU_BUILD=OFF -DOPT_DEBUG_TOOLS=ON
 
-      - name: Build TMNT2 Core Playable Shredder
+      - name: Build TMNT2 Core Playable Ultimate Shredder
         shell: pwsh
         run: |
           $ErrorActionPreference = "Continue"
@@ -175,12 +175,12 @@ jobs:
             Where-Object { $_.FullName -notmatch "\\vendor\\" } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
           if (-not $exe -or -not $pdb -or -not $map) { throw "EXE/PDB/MAP output missing" }
           $ascii = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe.FullName))
-          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_SHREDDER requested", "shredder_boss", "BUILD TMNT2_Core_Playable_Shredder_v1_0_0_CCA_v0_4_0_US")) {
+          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Playable_Ultimate_Shredder_v2_0_0_CCA_v0_4_0_US")) {
             if (-not $ascii.Contains($marker)) { throw "EXE marker missing: $marker" }
           }
           $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact-playable-shredder-v1-us"
           New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
-          $base = "TMNT2_Core_Playable_Shredder_v1_0_0_US"
+          $base = "TMNT2_Core_Playable_Ultimate_Shredder_v2_0_0_US"
           Copy-Item $exe.FullName (Join-Path $artifactDir "$base.exe") -Force
           Copy-Item $pdb.FullName (Join-Path $artifactDir "$base.pdb") -Force
           Copy-Item $map.FullName (Join-Path $artifactDir "$base.map") -Force
@@ -209,7 +209,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TMNT2-Core-Playable-Shredder-v1-US-run-${{ github.run_number }}
+          name: TMNT2-Core-Playable-Ultimate-Shredder-v2-US-run-${{ github.run_number }}
           path: artifact-playable-shredder-v1-us/*
           if-no-files-found: error
           retention-days: 14

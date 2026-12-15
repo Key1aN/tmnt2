@@ -915,11 +915,14 @@ bool CMagic::CheckAttack(void)
         };
 
         /*
-         * Regular Shredder's electric balls are authored for the enemy boss.
-         * The playable boss variant gives them a player parent, so only those
-         * instances are retargeted to enemies.  Enemy Shredder is unchanged.
+         * Ultimate Shredder's Tengu Sword, electric balls, and thunder are
+         * authored for an enemy boss.  The playable variant gives them a
+         * player parent, so only those instances are retargeted to enemies.
+         * Enemy-owned versions are unchanged.
          */
-        if ((GetID() == MAGICID::ID_SHRD_ELBALL) &&
+        if (((GetID() == MAGICID::ID_TENGSWORD) ||
+             (GetID() == MAGICID::ID_SHRD_ELBALL) ||
+             (GetID() == MAGICID::ID_THUNDER)) &&
             m_pParent &&
             (m_pParent->GetType() == GAMEOBJECTTYPE::CHARACTER) &&
             (static_cast<CCharacter*>(m_pParent)->GetCharacterType() == CCharacter::TYPE_PLAYER))

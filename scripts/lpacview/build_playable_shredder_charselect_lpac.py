@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Losslessly add a Shredder reference image to the US character-select LPAC.
+"""Losslessly add the Shredder reference image used by Ultimate Shredder.
 
 The original character-select texture dictionary and 2D animation stay byte
 identical.  Shredder's retail database-art dictionary is appended as an
@@ -66,7 +66,7 @@ def build(charselect_data: bytes, database_data: bytes) -> tuple[bytes, dict]:
         "original_chunks": len(source_chunks),
         "appended_chunks": 1,
         "output_chunks": len(check),
-        "added_texture_set": "db_shredder -> charselect",
+        "added_texture_set": "db_shredder -> charselect (Ultimate Shredder slot)",
         "portrait_texture": "db_en_sh_05",
         "output_size": len(output),
         "output_sha256": sha256(output),

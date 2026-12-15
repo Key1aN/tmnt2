@@ -39,21 +39,9 @@ namespace Leonardo
 }; /* namespace Leonardo */
 
 
-namespace PlayableShredder
+namespace PlayableUltimateShredder
 {
-    class CComboAttackAA : public PlayerStatus::CAttackAA
-    {
-    public:
-        virtual void OnRun(void) override;
-    };
-
-    class CComboAttackAAB : public PlayerStatus::CAttackAAB
-    {
-    public:
-        virtual void OnAttach(void) override;
-    };
-
-    class CComboAttackAAC : public PlayerStatus::CAttackAAC
+    class CTenguAttackAA : public PlayerStatus::CAttackAA
     {
     public:
         virtual void OnAttach(void) override;
@@ -63,19 +51,46 @@ namespace PlayableShredder
         bool m_bShot;
     };
 
-    class CElectricAttack : public PlayerStatus::CAttackB
+    class CChargeRush : public PlayerStatus::CAttackCommon
     {
     public:
+        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
         virtual void OnAttach(void) override;
         virtual void OnDetach(void) override;
         virtual void OnRun(void) override;
-        virtual void OnDischargeWave(MAGIC_GENERIC::STEP step) override;
 
     private:
-        bool m_bShot;
+        int32 m_step;
+        float m_fMoveTimer;
+        RwV3d m_vVelocity;
+    };
+
+    class CElectricAttack : public PlayerStatus::CAttackCommon
+    {
+    public:
+        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
+        virtual void OnAttach(void) override;
+        virtual void OnDetach(void) override;
+        virtual void OnRun(void) override;
+
+    private:
+        int32 m_shotStep;
         uint32 m_hElectric;
     };
-}; /* namespace PlayableShredder */
+
+    class CThunderAttack : public PlayerStatus::CAttackCommon
+    {
+    public:
+        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
+        virtual void OnAttach(void) override;
+        virtual void OnDetach(void) override;
+        virtual void OnRun(void) override;
+
+    private:
+        bool m_bReleased;
+        uint32 m_hElectric;
+    };
+}; /* namespace PlayableUltimateShredder */
 
 
 class CLeonardo : public CPlayerCharacter
@@ -89,4 +104,5 @@ public:
 
 private:
     bool m_bShredderVariant;
+    uint32 m_hTenguSwordEffect;
 };

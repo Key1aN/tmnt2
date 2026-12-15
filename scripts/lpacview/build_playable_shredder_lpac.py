@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Losslessly append regular boss Shredder assets to Samurai Leonardo's LPAC.
+"""Losslessly append Mega/Ultimate Shredder assets to Samurai Leonardo's LPAC.
 
 US retail inputs:
   entry 134: player/leonardo/leonardo_exa.lpac
-  entry 65:  stage archive containing enemy088 and all Shredder effects
+  entry 88:  ST58OB1 archive containing enemy090 and all final-boss effects
 
 Every original Leonardo chunk stays byte-identical.  Only copied chunk names and
-the copied model's texture-set reference are changed to ``shredder_boss``.
+the copied model's texture-set reference are changed to ``mega_shredder``.
 """
 
 from __future__ import annotations
@@ -24,11 +24,11 @@ PLAYER_ENTRY = 134
 PLAYER_SIZE = 646_528
 PLAYER_SHA256 = "bded9124d5f38a2fae808c726a775535536873c5202563a58a8afb631f159add"
 PLAYER_CHUNKS = 52
-BOSS_ENTRY = 65
-BOSS_SIZE = 2_319_808
-BOSS_SHA256 = "50e6fca42b1a54dceb35e1402731f19896523f18f0eec6b47454cf564fd56826"
-BOSS_NAME = "enemy088"
-NEW_NAME = "shredder_boss"
+BOSS_ENTRY = 88
+BOSS_SIZE = 2_683_072
+BOSS_SHA256 = "b292c7b2bb4d7ce509450c48a2a3cf9967f32c147000f8ff3669d354364f97c6"
+BOSS_NAME = "enemy090"
+NEW_NAME = "mega_shredder"
 
 TYPE_MODEL_TOON = 1
 TYPE_MOTION_SET = 2
@@ -37,7 +37,8 @@ TYPE_MOTION_PARAMETER = 4
 TYPE_TEXTURE_DICTIONARY = 7
 TYPE_EFFECT = 10
 TYPE_ADD_TEXTURE_DICTIONARY = 16
-EFFECT_NAMES = ("shrd_elec", "shrd_elball", "shrd_elend")
+EFFECT_NAMES = ("tengsword", "shrd_elec", "thunder", "shrd_elball",
+                "shrd_elend", "wind_press", "warp_start")
 
 
 def align(value: int) -> int:
@@ -128,7 +129,7 @@ def build(player_data: bytes, boss_data: bytes) -> tuple[bytes, dict]:
     if len(player) != PLAYER_CHUNKS:
         raise ValueError("Unexpected Samurai Leonardo chunk count")
     if any(chunk.name == NEW_NAME for chunk in player):
-        raise ValueError("Samurai Leonardo LPAC already contains Shredder records")
+        raise ValueError("Samurai Leonardo LPAC already contains Ultimate Shredder records")
 
     texture = one(boss, TYPE_TEXTURE_DICTIONARY, BOSS_NAME)
     model = one(boss, TYPE_MODEL_TOON, BOSS_NAME)
@@ -136,9 +137,9 @@ def build(player_data: bytes, boss_data: bytes) -> tuple[bytes, dict]:
     parameter = one(boss, TYPE_MOTION_PARAMETER, BOSS_NAME)
     motions = boss[motion_set + 1:parameter]
     if not motions or any(chunk.type != TYPE_MOTION for chunk in motions):
-        raise ValueError("Shredder motion block is not contiguous")
+        raise ValueError("Ultimate Shredder motion block is not contiguous")
     if boss[model].header[32:48].split(b"\0", 1)[0] != BOSS_NAME.encode():
-        raise ValueError("Shredder model texture-set reference is unexpected")
+        raise ValueError("Ultimate Shredder model texture-set reference is unexpected")
 
     added = [renamed(boss[texture], NEW_NAME),
              renamed(boss[model], NEW_NAME, NEW_NAME),
@@ -164,7 +165,7 @@ def build(player_data: bytes, boss_data: bytes) -> tuple[bytes, dict]:
     for offset, chunk in enumerate(added):
         got = check[PLAYER_CHUNKS + offset]
         if got.type != chunk.type or got.payload != chunk.payload:
-            raise AssertionError(f"Appended Shredder chunk {offset} changed")
+            raise AssertionError(f"Appended Ultimate Shredder chunk {offset} changed")
     if output[8:ALIGNMENT] != player_data[8:ALIGNMENT]:
         raise AssertionError("LPAC header changed outside the chunk count")
 

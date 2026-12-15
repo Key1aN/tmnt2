@@ -62,7 +62,7 @@ $knownExeHash = 'b827478461e1687f9404679211fc2d2d47bd7222aeb81a8554bd793575a8956
 $knownDatHash = 'cadae3cea3ad60a1f61acf4984f47adb15efccc880fe82c254b332196caa04b2'
 Assert-File $OriginalExe 4796416 $knownExeHash
 Assert-File $OriginalDat 502067200 $knownDatHash
-Assert-File $LeonardoLpac 1109568 '61d378d2cbd0b45794ded5599fbb0d425b49b212ab5be370bfafe896ebecb603'
+Assert-File $LeonardoLpac 1398400 '6601f9d2ed889c30b43e74154cdef88048c73e5e76247c61d6c892c70ab6555f'
 Assert-File $CharacterSelectLpac 5419008 '3458a9d2b4d128a01597fb0d00bbcf551fb8ad9b7aca0e09f3cc2e1aabb76861'
 if (Test-Path -LiteralPath $Output) { throw "Refusing to overwrite: $Output" }
 
@@ -79,9 +79,9 @@ try {
     $manifest = [ordered]@{
         schemaVersion = 1
         id = 'Playable_Shredder'
-        displayName = 'Playable Shredder (Boss Variant)'
-        version = '1.1.1'
-        description = 'Adds regular boss Shredder as a third Leonardo-column character. Press Up or Down on Leonardo to cycle Leonardo, Slashuur, and Shredder; R1 remains Samurai Leonardo. Version 1.1.1 fixes landing recovery, adds responsive A-A-B and A-A-C finishers, and makes electric specials release reliably.'
+        displayName = 'Playable Ultimate Shredder (Mega Shredder)'
+        version = '2.0.0'
+        description = 'Replaces the incorrect regular-Shredder variant with the final boss Mega/Ultimate Shredder as the third Leonardo-column character. Press Up or Down on Leonardo to cycle Leonardo, Slashuur, and Ultimate Shredder. Uses enemy090 with native AA Tengu Sword waves, A-A-B four-stage charge rush, A-A-C electric volleys, B thunder, and final-boss jump and damage motions.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = $knownDatHash }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },

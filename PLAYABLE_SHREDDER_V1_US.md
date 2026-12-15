@@ -1,64 +1,53 @@
-# TMNT2 Playable Shredder v1.1.1 (US)
+# TMNT2 Playable Ultimate Shredder v2.0.0 (US)
 
-Playable regular Shredder is an additional Leonardo-column character on the cumulative T2 Core
-(Karai Boss Variant 1.5.0, Custom Combo Architect 0.4.0, and the current Debug
-Tools/graphics/combat features). Existing features remain off unless their own
-packages are enabled.
+Mega Shredder, also known as Ultimate Shredder, is an additional
+Leonardo-column character on the cumulative T2 Core. This version replaces the
+incorrect regular-Shredder implementation; it uses the final boss `enemy090`.
 
 ## Selection
 
 Highlight Leonardo and press **Up/Down** to cycle among **Leonardo, Slashuur,
-and Shredder**. Slashuur remains selectable; Shredder is a third choice. R1
-continues to select Samurai Leonardo and does not select Shredder.
+and Ultimate Shredder**. Slashuur remains selectable, and R1 remains Samurai
+Leonardo. Ultimate Shredder keeps `ID_LEO` internally for team-slot compatibility
+and uses the existing private Shredder costume identity.
 
-Internally Shredder keeps `ID_LEO` for team-slot and gameplay compatibility,
-but uses a dedicated private costume identity so it cannot collide with R1.
+## Native final-boss moves
 
-## Moves
+- **A, A:** native `A` into `AA`, including a three-way Tengu Sword wave from
+  the real sword bone.
+- **A, A, B:** native four-stage `B1`-`B4` charge rush.
+- **A, A, C:** native `C` electric attack with three timed projectile volleys.
+- **B / charged B release:** native `E` thunder special, striking active enemies.
+- **Shuriken:** Tengu Sword wave while preserving the normal shuriken economy.
+- **Jump and landing:** native `J1`, `J2`, and `J3`; double/wall jump safely reuse
+  `J2`, and aerial attack uses native `F2`. Velocity is reset after finishers so
+  the character cannot remain immovable after landing.
+- Dash, guard, walk, throw setup, and damage reactions use enemy090's own
+  compatible final-boss motions. Only absent player-only states are aliased.
 
-- A strings: Shredder's native electric melee attack, chained through the normal
-  input tree with boss hit data retargeted to enemies at 65% power. A-A-B is an
-  advancing claw finisher; A-A-C is an electric projectile finisher. Both are
-  available without Leonardo's crystal unlocks.
-- B / charged B: native electric attack animation plus two player-owned electric
-  balls. Player-owned balls hit enemies; enemy Shredder's projectiles are unchanged.
-- Shuriken: one electric ball (uses one shuriken count, preserving the normal economy).
-- Dash, guard, run, walk, and damage reactions use Shredder's native animations.
-- Missing player-only animations (jump, wall-jump, throws, and extended damage
-  reactions) have explicit safe aliases so the motion controller never receives
-  an unknown name.
+All boss magic is player-owned and retargeted to enemies only. Enemy versions of
+Tengu Sword, electric balls, and thunder remain unchanged.
 
-## v1.1 fixes
-
-- Landing now uses a finite recovery motion, preventing Shredder from becoming
-  immovable after a jump.
-- A-A-B and A-A-C have dedicated Shredder behavior instead of appearing as
-  repeated basic attacks. Version 1.1.1 also moves Shredder's chain point
-  earlier so normal-speed button taps buffer correctly on his long boss motion.
-- Charged electric attacks now release their projectiles even if the boss
-  animation's original timing marker occurred while the button was held.
-
-Custom Combo Architect deliberately yields to the Shredder variant because its
-editable Leonardo timings do not describe Shredder's compact boss motion set.
+Custom Combo Architect yields to this variant because Leonardo's editable motion
+timings do not describe enemy090's native boss sequences.
 
 ## Assets
 
 `scripts/lpacview/build_playable_shredder_lpac.py` reads only the verified US
 retail DAT. It preserves all 52 Samurai Leonardo chunks in AFS entry 134 byte for
-byte and appends 24 records copied from stage entry 65: Shredder texture/model,
-14 motions, motion parameters, and the three electric effect pairs. Output:
-76 chunks, 1,109,568 bytes, SHA-256
-`61d378d2cbd0b45794ded5599fbb0d425b49b212ab5be370bfafe896ebecb603`.
+byte and appends 50 records copied from ST58OB1 entry 88: enemy090 texture/model,
+32 motions, motion parameters, and seven final-boss effect pairs. Output: 102
+chunks, 1,398,400 bytes, SHA-256
+`6601f9d2ed889c30b43e74154cdef88048c73e5e76247c61d6c892c70ab6555f`.
 
-`scripts/lpacview/build_playable_shredder_charselect_lpac.py` preserves both
-original character-select records byte for byte and appends Shredder's retail
-database-art texture dictionary to the existing selection texture set. Output:
-3 chunks, 5,419,008 bytes, SHA-256
+The character-select builder preserves both original records byte for byte and
+appends the retail Shredder database-art texture dictionary. Output: 3 chunks,
+5,419,008 bytes, SHA-256
 `3458a9d2b4d128a01597fb0d00bbcf551fb8ad9b7aca0e09f3cc2e1aabb76861`.
 
 ## Validation status
 
-- Lossless LPAC build and untouched-chunk comparison: passed.
-- Source/build and package validation: performed by the dedicated CI workflow.
-- Hands-on three-state character-select, combat, stage-transition, and multiplayer acceptance:
+- Incorrect regular-Shredder package deactivated through T2 Mod Manager.
+- Lossless enemy090 LPAC build and untouched-chunk comparison: passed.
+- Source/build, package validation, and live selection/combat acceptance are
   required before release acceptance.
