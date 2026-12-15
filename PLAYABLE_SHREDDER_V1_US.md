@@ -1,4 +1,4 @@
-# TMNT2 Playable Shredder v1.1.0 (US)
+# TMNT2 Playable Shredder v1.1.1 (US)
 
 Playable regular Shredder is an additional Leonardo-column character on the cumulative T2 Core
 (Karai Boss Variant 1.5.0, Custom Combo Architect 0.4.0, and the current Debug
@@ -33,7 +33,8 @@ but uses a dedicated private costume identity so it cannot collide with R1.
 - Landing now uses a finite recovery motion, preventing Shredder from becoming
   immovable after a jump.
 - A-A-B and A-A-C have dedicated Shredder behavior instead of appearing as
-  repeated basic attacks.
+  repeated basic attacks. Version 1.1.1 also moves Shredder's chain point
+  earlier so normal-speed button taps buffer correctly on his long boss motion.
 - Charged electric attacks now release their projectiles even if the boss
   animation's original timing marker occurred while the button was held.
 

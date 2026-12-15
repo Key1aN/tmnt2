@@ -351,7 +351,10 @@ CLeonardo::CLeonardo(GAMETYPES::COSTUME costume)
     {
         SetMotionAliasTable(PlayableShredder::MOTION_ALIAS, COUNT_OF(PlayableShredder::MOTION_ALIAS));
         SetEnemyAttackDataRemap(true, PlayableShredder::ATTACK_POWER_SCALE);
-        SetChainConnectFallbackRatio(0.42f);
+        // The boss A motion is roughly two seconds long and has no player
+        // chain marker.  An early fallback lets normal A-A-B/A-A-C tapping
+        // advance before the following input overwrites the buffered A.
+        SetChainConnectFallbackRatio(0.18f);
     };
 
     m_pModuleMan->Include(CCircleShadowModule::New(this, 1.5f, 1.5f, false));
