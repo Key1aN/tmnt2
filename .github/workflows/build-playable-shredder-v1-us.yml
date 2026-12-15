@@ -27,6 +27,7 @@ jobs:
           $expected = @(
             ".github/workflows/build-playable-shredder-v1-us.yml",
             "PLAYABLE_SHREDDER_V1_US.md",
+            "scripts/package_playable_shredder.ps1",
             "scripts/lpacview/build_playable_shredder_charselect_lpac.py",
             "scripts/lpacview/build_playable_shredder_lpac.py",
             "src/Game/Component/CustomComboArchitect/CustomComboArchitect.cpp",
