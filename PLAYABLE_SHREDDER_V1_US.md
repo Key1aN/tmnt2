@@ -1,8 +1,13 @@
-# TMNT2 Playable Ultimate Shredder v2.1.0 (US)
+# TMNT2 Playable Ultimate Shredder v2.1.1 (US)
 
 Mega Shredder, also known as Ultimate Shredder, is an additional Leonardo-column
 character on the cumulative T2 Core. It uses the final boss `enemy090`, not the
 limited regular-Shredder character.
+
+v2.1.1 fixes the confirmed stage-opening crash caused by the retail PC build's
+32-entry texture-set pool becoming exhausted with Ultimate Shredder's resources
+and the cumulative mod stack. The PC pool is expanded to 128 bounded entries,
+matching the engine's existing fixed-pool design without changing retail assets.
 
 ## Selection
 

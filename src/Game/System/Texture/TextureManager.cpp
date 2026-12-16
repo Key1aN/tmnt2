@@ -38,6 +38,11 @@ namespace
 
 #ifdef _DEBUG
 #define TEXTURE_SET_NUM (256)
+#elif defined(TARGET_PC)
+// Retail's 32 slots are exhausted by some stages once Ultimate Shredder's
+// model and effect dictionaries are resident alongside the cumulative mod
+// stack. Keep the debug capacity and give the PC release a bounded expansion.
+#define TEXTURE_SET_NUM (128)
 #else
 #define TEXTURE_SET_NUM (32)
 #endif
@@ -338,6 +343,8 @@ void CTextureContainer::GenerationDec(void)
 void CTextureContainer::AddTextDict(const char* pszName, RwTexDictionary* pTexDict)
 {
     ASSERT(!m_listFree.empty());
+    if (m_listFree.empty())
+        return;
 
     CTextureSet* pTextureSet = m_listFree.front();
     m_listFree.erase(pTextureSet);
@@ -352,6 +359,8 @@ void CTextureContainer::AddTextDict(const char* pszName, RwTexDictionary* pTexDi
 void CTextureContainer::AllocTextureSet(const char* pszName, void* pBuffer, uint32 uBufferSize) 
 {
     ASSERT(!m_listFree.empty());
+    if (m_listFree.empty())
+        return;
 
     CTextureSet* pTextureSet = m_listFree.front();
     m_listFree.erase(pTextureSet);
