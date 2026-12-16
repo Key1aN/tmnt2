@@ -50,6 +50,26 @@ namespace PlayableUltimateShredder
         STATUS_BOSS_MAX,
     };
 
+    class CPlayerSwordTracer final : public Utils6034::ITracer
+    {
+    public:
+        CPlayerSwordTracer(void);
+        virtual const RwV3d& GetPosition(void) const override;
+        virtual const RwV3d& GetDirection(void) const override;
+        virtual void OnUpdate(void) override;
+        void Initialize(CPlayerCharacter* pPlayer, int32 boneId);
+        void SetOffset(const RwV3d* pOffset);
+        void SetDirection(const RwV3d* pDirection);
+
+    private:
+        CPlayerCharacter* m_pPlayer;
+        int32 m_boneId;
+        RwV3d m_offset;
+        RwV3d m_localDirection;
+        RwV3d m_position;
+        RwV3d m_direction;
+    };
+
     class CFastAttackA : public PlayerStatus::CAttackA
     {
     public:
@@ -135,6 +155,6 @@ public:
 
 private:
     bool m_bShredderVariant;
-    Utils6034::CBoneTracer m_swordBoneTracer;
+    PlayableUltimateShredder::CPlayerSwordTracer m_swordBoneTracer;
     Utils6034::CTraceEffect m_swordTraceEffect;
 };

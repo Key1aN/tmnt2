@@ -119,6 +119,66 @@ namespace PlayableUltimateShredder
     static const float ATTACK_POWER_SCALE = 0.7f;
     static const float COMBO_MOTION_SPEED = 1.18f;
 
+
+    CPlayerSwordTracer::CPlayerSwordTracer(void)
+    : m_pPlayer(nullptr)
+    , m_boneId(-1)
+    , m_offset(Math::VECTOR3_ZERO)
+    , m_localDirection(Math::VECTOR3_AXIS_Z)
+    , m_position(Math::VECTOR3_ZERO)
+    , m_direction(Math::VECTOR3_AXIS_Z)
+    {
+        ;
+    };
+
+
+    const RwV3d& CPlayerSwordTracer::GetPosition(void) const
+    {
+        return m_position;
+    };
+
+
+    const RwV3d& CPlayerSwordTracer::GetDirection(void) const
+    {
+        return m_direction;
+    };
+
+
+    void CPlayerSwordTracer::OnUpdate(void)
+    {
+        RwV3d vDisplaced = Math::VECTOR3_ZERO;
+        m_pPlayer->GetBonePosition(&vDisplaced, m_boneId, &m_offset);
+        RwV3d vPlayerPosition = Math::VECTOR3_ZERO;
+        m_pPlayer->GetPosition(&vPlayerPosition);
+        Math::Vec3_Add(&m_position, &vPlayerPosition, &vDisplaced);
+
+        RwV3d vBoneCenter = Math::VECTOR3_ZERO;
+        RwV3d vBladePoint = Math::VECTOR3_ZERO;
+        m_pPlayer->GetBonePosition(&vBoneCenter, m_boneId, &Math::VECTOR3_ZERO);
+        m_pPlayer->GetBonePosition(&vBladePoint, m_boneId, &m_localDirection);
+        Math::Vec3_Sub(&m_direction, &vBladePoint, &vBoneCenter);
+        Math::Vec3_Normalize(&m_direction, &m_direction);
+    };
+
+
+    void CPlayerSwordTracer::Initialize(CPlayerCharacter* pPlayer, int32 boneId)
+    {
+        m_pPlayer = pPlayer;
+        m_boneId = boneId;
+    };
+
+
+    void CPlayerSwordTracer::SetOffset(const RwV3d* pOffset)
+    {
+        m_offset = *pOffset;
+    };
+
+
+    void CPlayerSwordTracer::SetDirection(const RwV3d* pDirection)
+    {
+        m_localDirection = *pDirection;
+    };
+
     // Ultimate Shredder (enemy090) already has the player-compatible core
     // motions.  Only states absent from the boss set are aliased here.
     static const CCharacter::MOTIONALIAS MOTION_ALIAS[] =
@@ -714,7 +774,7 @@ CLeonardo::CLeonardo(GAMETYPES::COSTUME costume)
         // lightning beside the sword instead of along it.
         const RwV3d vSwordOffset = { -0.3f, 0.1f, 0.0f };
         const RwV3d vSwordDirection = { -0.6f, -0.1f, 0.0f };
-        m_swordBoneTracer.Initialize(&Compositor(), 7);
+        m_swordBoneTracer.Initialize(this, 7);
         m_swordBoneTracer.SetOffset(&vSwordOffset);
         m_swordBoneTracer.SetDirection(&vSwordDirection);
         m_swordBoneTracer.SetEnableDirection(true);

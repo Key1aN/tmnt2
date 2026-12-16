@@ -724,7 +724,7 @@ bool CHitAttackContainer::IsHitTarget(const CHitAttackData* pAttack, const CHitC
     // A player-owned Ultimate Shredder Tengu wave uses TARGET_ALL_EXCEPT_SELF
     // so it can break objects and hit allied players. Its attack object is the
     // magic effect, not its owner, so explicitly exclude the parent player.
-    if (pAttack->GetObjectType() == GAMEOBJECTTYPE::EFFECT)
+    if (pAttack->GetObject()->GetType() == GAMEOBJECTTYPE::EFFECT)
     {
         const CMagic* pMagic = static_cast<const CMagic*>(pAttack->GetObject());
         if ((pMagic->GetID() == MAGICID::ID_TENGSWORD) &&
