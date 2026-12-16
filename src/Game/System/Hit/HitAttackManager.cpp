@@ -10,6 +10,7 @@
 #include "Game/System/GameObject/GameObjectType.hpp"
 #include "Game/System/GameObject/GameObjectManager.hpp"
 #include "Game/System/Character/Character.hpp"
+#include "Game/Component/Effect/Magic.hpp"
 #include "Game/System/Misc/DebugShape.hpp"
 
 
@@ -719,6 +720,19 @@ bool CHitAttackContainer::IsHitTarget(const CHitAttackData* pAttack, const CHitC
     ASSERT(pCatch);
     ASSERT(pAttack->GetObject());
     ASSERT(pCatch->GetObject());
+
+    // A player-owned Ultimate Shredder Tengu wave uses TARGET_ALL_EXCEPT_SELF
+    // so it can break objects and hit allied players. Its attack object is the
+    // magic effect, not its owner, so explicitly exclude the parent player.
+    if (pAttack->GetObjectType() == GAMEOBJECTTYPE::EFFECT)
+    {
+        const CMagic* pMagic = static_cast<const CMagic*>(pAttack->GetObject());
+        if ((pMagic->GetID() == MAGICID::ID_TENGSWORD) &&
+            (pMagic->GetParent() == pCatch->GetObjectHandle()))
+        {
+            return false;
+        };
+    };
 
     if (pAttack->GetObjectHandle() == pCatch->GetObjectHandle())
         return ((pAttack->GetTarget() & CHitAttackData::TARGET_SELF) != 0);

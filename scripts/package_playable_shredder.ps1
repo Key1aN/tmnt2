@@ -80,8 +80,8 @@ try {
         schemaVersion = 1
         id = 'Playable_Shredder'
         displayName = 'Playable Ultimate Shredder (Mega Shredder)'
-        version = '2.0.0'
-        description = 'Replaces the incorrect regular-Shredder variant with the final boss Mega/Ultimate Shredder as the third Leonardo-column character. Press Up or Down on Leonardo to cycle Leonardo, Slashuur, and Ultimate Shredder. Uses enemy090 with native AA Tengu Sword waves, A-A-B four-stage charge rush, A-A-C electric volleys, B thunder, and final-boss jump and damage motions.'
+        version = '2.1.0'
+        description = 'Final-boss Mega/Ultimate Shredder as the third Leonardo-column character. Up/Down cycles Leonardo, Slashuur, and Ultimate Shredder. Normal Triangle remains shuriken; Guard+A performs boss B1-B4, Guard+Triangle performs the boss C lightning-blob volleys, Guard+heavy performs the native throw, Guard+jump performs F1-F3, and heavy release performs E thunder. AA Tengu blast affects everything except its owner, the sword lightning is attached to the retail sword trace, and combos are faster.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = $knownDatHash }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },

@@ -1,4 +1,4 @@
-name: Build TMNT2 Core Playable Ultimate Shredder v2 US
+name: Build TMNT2 Core Playable Ultimate Shredder v2.1 US
 
 on:
   workflow_dispatch:
@@ -39,8 +39,12 @@ jobs:
             "src/Game/Component/GameMain/LoadInfo/RidePlayerLoadInfo.cpp",
             "src/Game/Component/Player/ConcretePlayerCharacter/Leonardo.cpp",
             "src/Game/Component/Player/ConcretePlayerCharacter/Leonardo.hpp",
+            "src/Game/Component/Player/ConcreteManipulator/ManipulatorLeonardo.cpp",
+            "src/Game/Component/Player/ConcreteManipulator/ManipulatorLeonardo.hpp",
+            "src/Game/Component/Player/Manipulator.cpp",
             "src/Game/Component/Player/PlayerCharacter.cpp",
             "src/Game/Component/Player/PlayerCharacter.hpp",
+            "src/Game/System/Hit/HitAttackManager.cpp",
             "src/Game/Sequence/Menu/CharacterSelectSequence.cpp",
             "src/Game/Sequence/Result/EnbuProc.cpp",
             "src/System/PC/PCModFeatures.cpp",
@@ -68,8 +72,12 @@ jobs:
           $feat = Get-Content "src/System/PC/PCModFeatures.cpp" -Raw
           $sel = Get-Content "src/Game/Sequence/Menu/CharacterSelectSequence.cpp" -Raw
           $magic = Get-Content "src/Game/Component/Effect/Magic.cpp" -Raw
-          foreach ($marker in @('"mega_shredder"', "SetEnemyAttackDataRemap", "CTenguAttackAA", "CChargeRush", "CThunderAttack", "ID_TENGSWORD", "ID_SHRD_ELBALL", "ID_THUNDER", "MOTION_ALIAS")) {
+          $manipulator = Get-Content "src/Game/Component/Player/ConcreteManipulator/ManipulatorLeonardo.cpp" -Raw
+          foreach ($marker in @('"mega_shredder"', "SetEnemyAttackDataRemap", "CTenguAttackAA", "CChargeRush", "CThunderAttack", "STATUS_BOSS_CHARGE", "STATUS_BOSS_ELECTRIC", "STATUS_BOSS_JUMP", "FireBossElectricVolley", "vSwordOffset", "ID_TENGSWORD", "ID_SHRD_ELBALL", "ID_THUNDER", "MOTION_ALIAS")) {
             if (-not $leo.Contains($marker)) { throw "Leonardo/Shredder wiring missing: $marker" }
+          }
+          foreach ($marker in @("RunBossMoveChord", "STATUS_BOSS_CHARGE", "STATUS_BOSS_ELECTRIC", "STATUS_BOSS_JUMP")) {
+            if (-not $manipulator.Contains($marker)) { throw "Boss input chord missing: $marker" }
           }
           if (-not $feat.Contains("feature=playable-shredder")) { throw "Feature flag missing" }
           foreach ($marker in @("CycleAlternative", "COSTUME_SHREDDER", 'GetRwTexture("db_en_sh_05")')) {
@@ -175,12 +183,12 @@ jobs:
             Where-Object { $_.FullName -notmatch "\\vendor\\" } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
           if (-not $exe -or -not $pdb -or -not $map) { throw "EXE/PDB/MAP output missing" }
           $ascii = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe.FullName))
-          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Playable_Ultimate_Shredder_v2_0_0_CCA_v0_4_0_US")) {
+          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Playable_Ultimate_Shredder_v2_1_0_CCA_v0_4_0_US")) {
             if (-not $ascii.Contains($marker)) { throw "EXE marker missing: $marker" }
           }
           $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact-playable-shredder-v1-us"
           New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
-          $base = "TMNT2_Core_Playable_Ultimate_Shredder_v2_0_0_US"
+          $base = "TMNT2_Core_Playable_Ultimate_Shredder_v2_1_0_US"
           Copy-Item $exe.FullName (Join-Path $artifactDir "$base.exe") -Force
           Copy-Item $pdb.FullName (Join-Path $artifactDir "$base.pdb") -Force
           Copy-Item $map.FullName (Join-Path $artifactDir "$base.map") -Force
@@ -209,7 +217,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TMNT2-Core-Playable-Ultimate-Shredder-v2-US-run-${{ github.run_number }}
+          name: TMNT2-Core-Playable-Ultimate-Shredder-v2.1-US-run-${{ github.run_number }}
           path: artifact-playable-shredder-v1-us/*
           if-no-files-found: error
           retention-days: 14

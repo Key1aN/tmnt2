@@ -8,4 +8,12 @@ class CLeonardoManipulator : public CManipulator
 public:
     CLeonardoManipulator(CPlayerCharacter* pPlayerChr, int32 nControllerNo);
     virtual ~CLeonardoManipulator(void);
+    virtual void RunGrounding(void) override;
+    virtual void RunGuardReady(void) override;
+    virtual void RunGuard(void) override;
+
+private:
+    bool IsUltimateShredder(void) const;
+    bool RunBossMoveChord(void);
+    bool StartBossMove(int32 status);
 };

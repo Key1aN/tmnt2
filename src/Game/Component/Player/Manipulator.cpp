@@ -9,6 +9,7 @@
 #include "ConcreteManipulator/ManipulatorCasey.hpp"
 #include "ConcreteManipulator/ManipulatorKarai.hpp"
 #include "ConcreteManipulator/ManipulatorSplinter.hpp"
+#include "ConcretePlayerCharacter/Leonardo.hpp"
 
 #include "Game/Component/GameData/GameData.hpp"
 #include "Game/Component/GameMain/GameProperty.hpp"
@@ -178,7 +179,11 @@ bool CManipulator::RunCombatOverhaul(PLAYERTYPES::STATUS status)
     };
 
     // 4 combo break: Guard held + Jump pressed while the gauge is full.
-    if ((m_input.m_guard == GUARD_ON) &&
+    const bool bUltimateShredder =
+        ((m_pPlayerChr->GetID() == PLAYERID::ID_LEO) &&
+         static_cast<const CLeonardo*>(m_pPlayerChr)->IsShredderVariant());
+    if (!bUltimateShredder &&
+        (m_input.m_guard == GUARD_ON) &&
         (m_input.m_jump == JUMP_ON) &&
         CCombatOverhaul::TryPlayerBurst(*m_pPlayerChr))
     {

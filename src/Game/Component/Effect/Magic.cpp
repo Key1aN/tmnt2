@@ -915,19 +915,26 @@ bool CMagic::CheckAttack(void)
         };
 
         /*
-         * Ultimate Shredder's Tengu Sword, electric balls, and thunder are
-         * authored for an enemy boss.  The playable variant gives them a
-         * player parent, so only those instances are retargeted to enemies.
-         * Enemy-owned versions are unchanged.
+         * Ultimate Shredder's playable Tengu Sword is intentionally a true
+         * boss blast: enemies, allied players, boxes, and shots are valid,
+         * while HitAttackManager excludes its owning player. Electric balls
+         * and thunder damage enemies and map objects. Enemy-owned instances
+         * retain their retail player target.
          */
-        if (((GetID() == MAGICID::ID_TENGSWORD) ||
-             (GetID() == MAGICID::ID_SHRD_ELBALL) ||
-             (GetID() == MAGICID::ID_THUNDER)) &&
+        if ((GetID() == MAGICID::ID_TENGSWORD) &&
             m_pParent &&
             (m_pParent->GetType() == GAMEOBJECTTYPE::CHARACTER) &&
             (static_cast<CCharacter*>(m_pParent)->GetCharacterType() == CCharacter::TYPE_PLAYER))
         {
-            featureAttack = MAGICTYPES::FEATURE_ATTACK_TO_ENEMY;
+            featureAttack = MAGICTYPES::FEATURE_NONE;
+        }
+        else if (((GetID() == MAGICID::ID_SHRD_ELBALL) ||
+                  (GetID() == MAGICID::ID_THUNDER)) &&
+                 m_pParent &&
+                 (m_pParent->GetType() == GAMEOBJECTTYPE::CHARACTER) &&
+                 (static_cast<CCharacter*>(m_pParent)->GetCharacterType() == CCharacter::TYPE_PLAYER))
+        {
+            featureAttack = MAGICTYPES::FEATURE_ATTACK_TO_ENEMY_MAPOBJ;
         };
 
         switch (featureAttack)
