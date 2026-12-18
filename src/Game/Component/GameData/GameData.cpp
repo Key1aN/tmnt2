@@ -1,4 +1,5 @@
 #include "GameData.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 
 #include "Game/System/SaveLoad/SaveLoadTMNT2.hpp"
 #include "Game/Component/GameMain/SecretInfo.hpp"
@@ -110,7 +111,8 @@ static COptionData::RAWDATA s_OptionBackup;
     {
         CSecretInfo::CheckStartStage(idStage);
         
-        if (PlayParam().GetStageMode() == GAMETYPES::STAGEMODE_NEXUS)
+        if ((PlayParam().GetStageMode() == GAMETYPES::STAGEMODE_NEXUS) &&
+            !CRogueNexus::IsActive())
         {
             GAMETYPES::NEXUSID idNexus = CAreaInfo::GetNexusID(PlayParam().GetArea());
             int32 stageIndex = PlayParam().GetStageIndex();
@@ -129,7 +131,8 @@ static COptionData::RAWDATA s_OptionBackup;
     {
         CSecretInfo::CheckEndStage(idStage);
 
-        if (PlayParam().GetStageMode() == GAMETYPES::STAGEMODE_NEXUS)
+        if ((PlayParam().GetStageMode() == GAMETYPES::STAGEMODE_NEXUS) &&
+            !CRogueNexus::IsActive())
         {
             GAMETYPES::NEXUSID idNexus = CAreaInfo::GetNexusID(PlayParam().GetArea());
             int32 stageIndex = PlayParam().GetStageIndex();

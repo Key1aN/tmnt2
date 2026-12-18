@@ -1,4 +1,5 @@
 #include "HomeSequence.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 #include "HomeTypes.hpp"
 #include "HomeStageSequence.hpp"
 
@@ -197,6 +198,7 @@ int32 CHomeSequence::Branch(int32 iLabel, const void* param)
             }
             else
             {
+                CRogueNexus::EndRun();
                 iNextSequenceLabel = PROCLABEL_SEQ_HOMESTAGE;
             };
         }
@@ -216,7 +218,12 @@ int32 CHomeSequence::Branch(int32 iLabel, const void* param)
             {
             case CGamePlayResult::AREARESULT_GAMECLEAR:
                 {
-                    if (CGameData::PlayParam().GetArea() != AREAID::ID_AREA60_D)
+                    if (CRogueNexus::IsActive())
+                    {
+                        CRogueNexus::EndRun();
+                        iNextSequenceLabel = PROCLABEL_SEQ_HOMESTAGE;
+                    }
+                    else if (CGameData::PlayParam().GetArea() != AREAID::ID_AREA60_D)
                         iNextSequenceLabel = PROCLABEL_SEQ_HOMESTAGE;
                     else
                         iNextSequenceLabel = PROCLABEL_SEQ_ENDING;
@@ -241,8 +248,9 @@ int32 CHomeSequence::Branch(int32 iLabel, const void* param)
                         }
                         break;
 
-                    case CGamePlayResult::EXITSUB_TO_TITLE:
+					case CGamePlayResult::EXITSUB_TO_TITLE:
                         {
+                            CRogueNexus::EndRun();
                             iNextSequenceLabel = PROCESSTYPES::LABEL_EOL;
                         }
                         break;

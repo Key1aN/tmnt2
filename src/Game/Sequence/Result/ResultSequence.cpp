@@ -1,6 +1,8 @@
 #include "ResultSequence.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 
 #include "Game/Component/GameMain/AreaInfo.hpp"
+#include "Game/Component/GameMain/StageInfo.hpp"
 #include "Game/Component/GameData/GameData.hpp"
 #include "Game/Component/GameMain/NexusInfo.hpp"
 #include "Game/System/2d/GameFont.hpp"
@@ -751,6 +753,14 @@ bool CResultWorkPool::CheckGetCrystal(void) const
 
 int32 CResultWorkPool::GetBattleNexusBattleNo(void) const
 {
+    if (CRogueNexus::IsActive())
+    {
+        int32 nStageIndex = CGameData::PlayParam().GetStageIndex() + 1;
+        if (!IsBattleNexusCleared())
+            --nStageIndex;
+        return nStageIndex;
+    };
+
     STAGEID::VALUE idStage = CGameData::PlayParam().GetStage();
     AREAID::VALUE idArea = CGameData::PlayParam().GetArea();
     int32 nStageIndex = CAreaInfo::IndexOfStage(idArea, idStage) + 1;
@@ -1293,7 +1303,12 @@ void CResultSequence::BeginFadeIn(void)
 
             case AREAID::ID_AREA60_D:
                 {
-                    if (CGameData::Record().Nexus().GetTournamentState(GAMETYPES::NEXUSID_BATTLE_NEXUS) == CNexusRecord::STATE_CLEAR)
+                    if (CRogueNexus::IsActive())
+                    {
+                        Animation2D().SetText("NRB_S_00", CGameText::GetText(GAMETEXT_PRIZE_DEKU));
+                        Animation2D().SetText("NRB_S_01", CGameText::GetText(GAMETEXT_EMPTY));
+                    }
+                    else if (CGameData::Record().Nexus().GetTournamentState(GAMETYPES::NEXUSID_BATTLE_NEXUS) == CNexusRecord::STATE_CLEAR)
                     {
                         Animation2D().SetText("NRB_S_00", CGameText::GetText(GAMETEXT_PRIZE_DEKU));
                         Animation2D().SetText("NRB_S_01", CGameText::GetText(GAMETEXT_EMPTY));
@@ -1331,8 +1346,13 @@ void CResultSequence::BeginFadeIn(void)
                     char szBuff[256];
                     szBuff[0] = '\0';
 
-                    GAMETYPES::NEXUSID idNexus = CAreaInfo::GetNexusID(idArea);
-                    const wchar* pwszText = CNexusInfo::GetTeamName(idNexus, i);
+                    STAGEID::VALUE encounterStage = (CRogueNexus::IsActive() ?
+                                                      CRogueNexus::GetStage(i) :
+                                                      CAreaInfo::GetStageID(idArea, i));
+                    AREAID::VALUE encounterArea = CStageInfo::GetAreaID(encounterStage);
+                    GAMETYPES::NEXUSID idNexus = CAreaInfo::GetNexusID(encounterArea);
+                    int32 encounterIndex = CAreaInfo::IndexOfStage(encounterArea, encounterStage);
+                    const wchar* pwszText = CNexusInfo::GetTeamName(idNexus, encounterIndex);
                     CTextData::ToMultibyte(szBuff, sizeof(szBuff), pwszText);
 
                     std::sprintf(szOrgStr, "NRD_S_%02d", i + 1);

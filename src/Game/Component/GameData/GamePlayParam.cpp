@@ -1,4 +1,5 @@
 #include "GamePlayParam.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 #include "GameData.hpp"
 
 #include "Game/Component/GameMain/AreaInfo.hpp"
@@ -144,7 +145,9 @@ void CGamePlayParam::SetStartArea(AREAID::VALUE idArea, int32 iStageIndex)
 {
     m_AreaID        = idArea;
     m_iStageIndex   = iStageIndex;
-    m_StageID       = CAreaInfo::GetStageID(m_AreaID, m_iStageIndex);
+    m_StageID       = ((CRogueNexus::IsActive() && (m_AreaID == AREAID::ID_AREA60_D)) ?
+                       CRogueNexus::GetStage(m_iStageIndex) :
+                       CAreaInfo::GetStageID(m_AreaID, m_iStageIndex));
 };
 
 
@@ -156,7 +159,9 @@ bool CGamePlayParam::NextStage(void)
     if (++m_iStageIndex >= CAreaInfo::GetStageNum(m_AreaID))
         return false;
 
-    m_StageID = CAreaInfo::GetStageID(m_AreaID, m_iStageIndex);
+    m_StageID = ((CRogueNexus::IsActive() && (m_AreaID == AREAID::ID_AREA60_D)) ?
+                 CRogueNexus::GetStage(m_iStageIndex) :
+                 CAreaInfo::GetStageID(m_AreaID, m_iStageIndex));
     
     return true;
 };
@@ -507,6 +512,14 @@ GAMETYPES::PRIZE* CGamePlayParam::getPrizeArray(AREAID::VALUE idArea) const
         GAMETYPES::PRIZE_NONE,
     };
 
+    static GAMETYPES::PRIZE s_aPrizeRogueNexus[] =
+    {
+        GAMETYPES::PRIZE_COMEBACK,
+        GAMETYPES::PRIZE_NONE,
+        GAMETYPES::PRIZE_NONE,
+        GAMETYPES::PRIZE_NONE,
+    };
+
     static_assert(COUNT_OF(s_aPrizeArea06) == GAMETYPES::PRIZE_MAX, "update me");
     static_assert(COUNT_OF(s_aPrizeArea13) == GAMETYPES::PRIZE_MAX, "update me");
     static_assert(COUNT_OF(s_aPrizeArea22) == GAMETYPES::PRIZE_MAX, "update me");
@@ -517,6 +530,10 @@ GAMETYPES::PRIZE* CGamePlayParam::getPrizeArray(AREAID::VALUE idArea) const
     static_assert(COUNT_OF(s_aPrizeArea60C) == GAMETYPES::PRIZE_MAX, "update me");
     static_assert(COUNT_OF(s_aPrizeArea60D) == GAMETYPES::PRIZE_MAX, "update me");
     static_assert(COUNT_OF(s_aPrizeNexus2nd) == GAMETYPES::PRIZE_MAX, "update me");
+    static_assert(COUNT_OF(s_aPrizeRogueNexus) == GAMETYPES::PRIZE_MAX, "update me");
+
+    if (CRogueNexus::IsActive() && (idArea == AREAID::ID_AREA60_D))
+        return s_aPrizeRogueNexus;
 
     GAMETYPES::PRIZE* pPrizeArray = s_aPrizeDummy;
     

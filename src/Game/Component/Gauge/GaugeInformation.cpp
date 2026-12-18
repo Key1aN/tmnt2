@@ -1,4 +1,5 @@
 #include "GaugeInformation.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 
 #include "Game/Component/GameData/GameData.hpp"
 #include "Game/Component/GameMain/MapInfo.hpp"
@@ -879,7 +880,8 @@ void CGaugeInformation_Container::DispBattleNexusInfoSub(void)
         STAGEID::VALUE IdStage = CGameData::PlayParam().GetStage();
         AREAID::VALUE IdArea = CGameData::PlayParam().GetArea();
 
-        int32 stageIndex = CAreaInfo::IndexOfStage(IdArea, IdStage);
+        AREAID::VALUE encounterArea = (CRogueNexus::IsActive() ? CStageInfo::GetAreaID(IdStage) : IdArea);
+        int32 stageIndex = CAreaInfo::IndexOfStage(encounterArea, IdStage);
 
         CSystem2D::PushRenderState();
 
@@ -897,7 +899,7 @@ void CGaugeInformation_Container::DispBattleNexusInfoSub(void)
                         -20.0f);
 
         /* draw team name str */
-        GAMETYPES::NEXUSID nexusId = CAreaInfo::GetNexusID(IdArea);
+        GAMETYPES::NEXUSID nexusId = CAreaInfo::GetNexusID(encounterArea);
         ASSERT(nexusId >= 0);
         ASSERT(nexusId < GAMETYPES::NEXUSID_NUM);
 
@@ -908,6 +910,16 @@ void CGaugeInformation_Container::DispBattleNexusInfoSub(void)
         CGameFont::Show(pwszText,
                         -(CGameFont::GetStringWidth(pwszText) * 0.5f),
                         20.0f);
+
+        if (CRogueNexus::IsActive())
+        {
+            const wchar* pwszModifier = CRogueNexus::GetModifierName(CGameData::PlayParam().GetStageIndex());
+            CGameFont::SetHeightScaled(1.5f);
+            CGameFont::SetRGBA(80, 235, 255, Alpha);
+            CGameFont::Show(pwszModifier,
+                            -(CGameFont::GetStringWidth(pwszModifier) * 0.5f),
+                            48.0f);
+        };
 
         CSystem2D::PopRenderState();
     };

@@ -1,4 +1,5 @@
 #include "NexusMenuSequence.hpp"
+#include "RogueNexus.hpp"
 
 #include "Game/Component/GameData/GameData.hpp"
 #include "Game/Component/GameMain/AreaInfo.hpp"
@@ -325,6 +326,7 @@ CNexusMenuSequence::~CNexusMenuSequence(void)
 
 bool CNexusMenuSequence::OnAttach(const void* pParam)
 {
+    CRogueNexus::EndRun();
     m_nexusmenu = NEXUSMENU_NONE;
 
 #ifdef TMNT2_BUILD_EU
@@ -390,6 +392,11 @@ void CNexusMenuSequence::OnMove(bool bRet, const void* pReturnValue)
                     idArea = AREAID::ID_AREA60_D;
                     break;
 
+                case NEXUSMENU_ROGUE_NEXUS:
+                    CRogueNexus::BeginRun();
+                    idArea = AREAID::ID_AREA60_D;
+                    break;
+
                 default:
                     ASSERT(false);
                     break;
@@ -399,7 +406,8 @@ void CNexusMenuSequence::OnMove(bool bRet, const void* pReturnValue)
                 ASSERT(idNexus >= 0);
                 ASSERT(idNexus < GAMETYPES::NEXUSID_NUM);
 
-                CGameData::Record().Nexus().SetTournamentState(idNexus, CNexusRecord::STATE_NORMAL);
+                if (!CRogueNexus::IsActive())
+                    CGameData::Record().Nexus().SetTournamentState(idNexus, CNexusRecord::STATE_NORMAL);
                 CGameData::PlayParam().SetStartArea(idArea, 0);
 
                 Ret();
@@ -418,6 +426,15 @@ void CNexusMenuSequence::OnMove(bool bRet, const void* pReturnValue)
 void CNexusMenuSequence::OnDraw(void) const
 {
     CAnim2DSequence::OnDraw();
+
+    CSystem2D::PushRenderState();
+    CGameFont::SetHeightScaled(1.75f);
+    CGameFont::SetRGBA(80, 235, 255, 255);
+    CGameFont::Show(UTEXT("FIFTH BATTLE: ROGUE NEXUS"), -270.0f, 190.0f);
+    CGameFont::SetHeightScaled(1.35f);
+    CGameFont::SetRGBA(255, 255, 255, 255);
+    CGameFont::Show(UTEXT("SELECT: randomized 10-round run"), -270.0f, 214.0f);
+    CSystem2D::PopRenderState();
 
 #ifdef TMNT2_BUILD_EU
     CSystem2D::PushRenderState();
@@ -661,7 +678,14 @@ void CNexusMenuSequence::MessageProc(void)
     
     m_nexusmenu = NEXUSMENU_NONE;
 
-    if (Animation2D().CheckMessageGetURL("Exit"))
+    int32 controller = CGameData::Attribute().GetVirtualPad();
+    if (CController::GetDigitalTrigger(controller, CController::DIGITAL_SELECT))
+    {
+        CMenuSound::PlaySE(CMenuSound::SOUND_ID_OK);
+        m_nexusmenu = NEXUSMENU_ROGUE_NEXUS;
+        bResult = true;
+    }
+    else if (Animation2D().CheckMessageGetURL("Exit"))
     {
         m_nexusmenu = NEXUSMENU_EXIT;
         bResult = true;

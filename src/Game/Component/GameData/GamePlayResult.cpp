@@ -1,4 +1,5 @@
 #include "GamePlayResult.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 #include "GameData.hpp"
 #include "GameTime.hpp"
 
@@ -195,7 +196,8 @@ bool CGamePlayResult::IsScenarioEnding(void) const
 bool CGamePlayResult::IsNexusEnding(void) const
 {
     if (m_result == AREARESULT_GAMECLEAR)
-        return (CGameData::PlayParam().GetArea() == AREAID::ID_AREA60_D);
+        return ((CGameData::PlayParam().GetArea() == AREAID::ID_AREA60_D) &&
+                !CRogueNexus::IsActive());
 
     return false;
 };
@@ -415,7 +417,7 @@ void CGamePlayResult::ApplyToRecord(void)
         break;
 
     case GAMETYPES::RESULTTYPE_NEXUS:
-        if (m_result == AREARESULT_GAMECLEAR)
+        if ((m_result == AREARESULT_GAMECLEAR) && !CRogueNexus::IsActive())
         {
             GAMETYPES::NEXUSID idNexus = CAreaInfo::GetNexusID(CGameData::PlayParam().GetArea());
             ASSERT(idNexus != GAMETYPES::NEXUSID_NUM);
