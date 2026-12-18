@@ -1,11 +1,12 @@
-# TMNT2 Playable Ultimate Shredder v2.2.0 (US)
+# TMNT2 Playable Ultimate Shredder v2.3.0 (US)
 
 Mega Shredder, also known as Ultimate Shredder, is an additional Leonardo-column
 character on the cumulative T2 Core. It uses the final boss `enemy090`, not the
 limited regular-Shredder character.
 
-v2.2.0 corrects the final-boss controls and collision behavior. It retains
-v2.1.1's stage-opening crash fix and 128-entry bounded PC texture-set pool.
+v2.3.0 fixes character-change effect cleanup, confirmed-catch Nage behavior,
+boss throws, and charge-rush targeting/steering. It retains v2.2.0's corrected
+final-boss controls and collision behavior plus v2.1.1's stage-opening crash fix.
 
 ## Selection
 
@@ -16,12 +17,16 @@ Leonardo.
 ## Controls and final-boss moves
 
 - **A, A:** native `A` into `AA`, including the three-way Tengu Sword blast.
-- **Guard + A:** native boss `B1`-`B4` charge attack.
+- **Guard + A:** native boss `B1`-`B4` charge attack. It selects a nearby target
+  in the requested direction and remains analog-steerable during the rush;
+  holding backward moves backward even before Shredder finishes turning.
 - **Guard + Triangle:** native boss `C`, firing two four-blob volleys followed
   by two fast finishing projectiles. The small blobs home toward living enemies
   for their full lifetime. Normal Triangle throws one real shuriken.
-- **Guard + heavy attack:** native `Nage1`/`Nage2` grab and throw. Ungrabbable
-  bosses receive the `Nage2` force-throw impact instead of ignoring the move.
+- **Guard + heavy attack:** native `Nage1`/`Nage2` grab and throw. `Nage2` starts
+  only after a confirmed catch. Bosses that disable the normal throw states use
+  a close-range hand carry and release path. Successful grabs have a 10-second
+  cooldown; misses do not play the throwing-away animation.
 - **Heavy attack / charged heavy release:** native `E` thunder attack.
 - **Guard + Dash:** native `F1` launch, `F2` air phase, and `F3` landing with
   the boss Wind Press effect.
@@ -35,7 +40,8 @@ wave and its impact explosion. Enemy boss magic is unchanged.
 
 The persistent Tengu Sword lightning uses enemy090's exact retail bone-7 tracer,
 offset, and direction, keeping the lightning on the sword instead of floating
-beside the character.
+beside the character. It is stopped on the character sleep event, so changing
+away from Shredder cannot leave a frozen sword effect in the stage.
 
 ## Boss move audit
 
