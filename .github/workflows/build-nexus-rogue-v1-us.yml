@@ -66,7 +66,9 @@ jobs:
             "src/Game/Component/GameData/GamePlayResult.cpp",
             "src/Game/Component/Gauge/GaugeInformation.cpp",
             "src/Game/Sequence/Home/HomeSequence.cpp",
-            "src/Game/Sequence/Result/ResultSequence.cpp"
+            "src/Game/Sequence/Result/ResultSequence.cpp",
+            "scripts/package_nexus_rogue.ps1",
+            "scripts/verify_nexus_rogue_package.ps1"
           )
           $changed = @(git diff --name-only d1d9e9e HEAD)
           $unexpected = @($changed | Where-Object { $_ -notin $expected })

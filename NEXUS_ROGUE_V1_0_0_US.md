@@ -31,6 +31,6 @@ The same modifier never appears twice in a row. The current modifier is shown un
 ## Compatibility and saves
 
 - Built on Playable Ultimate Shredder v2.3.1.
-- Uses existing Nexus stages and assets; the package only needs an executable delta.
+- Uses existing Nexus stages. The standalone package contains the executable delta plus the same verified Ultimate Shredder character-select and Leonardo-slot LPAC replacements used by v2.3.1.
 - Rogue runs do not overwrite the clear state, stage statistics, or ending state of the original fourth Battle Nexus tournament.
 - Completion grants the normal repeat-tournament reward rather than unique antiques or story unlocks.
