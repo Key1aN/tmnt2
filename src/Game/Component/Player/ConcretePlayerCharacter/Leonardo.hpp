@@ -107,7 +107,12 @@ namespace PlayableUltimateShredder
     class CShredderLiftChallenge : public PlayerStatus::CLiftChallenge
     {
     public:
+        virtual void OnAttach(void) override;
+        virtual void OnDetach(void) override;
         virtual void OnRun(void) override;
+
+    private:
+        bool m_bBossCaught;
     };
 
     class CBossThrowImpact : public CStatus
@@ -189,17 +194,14 @@ public:
     bool IsShredderVariant(void) const { return m_bShredderVariant; };
     bool IsNageReady(void) const { return m_fNageCooldown <= 0.0f; };
     void StartNageCooldown(void);
-    void SetChargeSteering(bool bMove, float fDirection);
-    bool GetChargeSteering(float* pfDirection) const;
     bool BeginBossNage(CEnemy* pEnemy);
     CEnemy* GetBossNageTarget(void) const;
+    bool MoveBossNageTargetToHand(void);
     void ReleaseBossNageTarget(bool bThrow);
 
 private:
     bool m_bShredderVariant;
     bool m_bSwordTraceActive;
-    bool m_bChargeSteering;
-    float m_fChargeDirection;
     float m_fNageCooldown;
     uint32 m_hBossNageTarget;
     PlayableUltimateShredder::CPlayerSwordTracer m_swordBoneTracer;

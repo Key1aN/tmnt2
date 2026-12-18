@@ -10,6 +10,7 @@
 #include "Game/System/GameObject/GameObjectType.hpp"
 #include "Game/System/GameObject/GameObjectManager.hpp"
 #include "Game/System/Character/Character.hpp"
+#include "Game/Component/Player/PlayerCharacter.hpp"
 #include "Game/Component/Effect/Magic.hpp"
 #include "Game/System/Misc/DebugShape.hpp"
 
@@ -727,11 +728,31 @@ bool CHitAttackContainer::IsHitTarget(const CHitAttackData* pAttack, const CHitC
     if (pAttack->GetObject()->GetType() == GAMEOBJECTTYPE::EFFECT)
     {
         const CMagic* pMagic = static_cast<const CMagic*>(pAttack->GetObject());
-        if (((pMagic->GetID() == MAGICID::ID_TENGSWORD) ||
-             (pMagic->GetID() == MAGICID::ID_EXPL_B1_PLAYER)) &&
-            (pMagic->GetParent() == pCatch->GetObjectHandle()))
+        if ((pMagic->GetID() == MAGICID::ID_TENGSWORD) ||
+            (pMagic->GetID() == MAGICID::ID_EXPL_B1_PLAYER))
         {
-            return false;
+            const uint32 hParent = pMagic->GetParent();
+            if (hParent == pCatch->GetObjectHandle())
+                return false;
+
+            // Some player catch registrations can use a different character
+            // handle. Resolve both objects and compare the owning player slot
+            // as a second, explicit self-immunity check.
+            CGameObject* pParent = CGameObjectManager::GetObject(hParent);
+            if (pParent &&
+                (pParent->GetType() == GAMEOBJECTTYPE::CHARACTER) &&
+                (pCatch->GetObjectType() == GAMEOBJECTTYPE::CHARACTER))
+            {
+                CCharacter* pParentCharacter = static_cast<CCharacter*>(pParent);
+                CCharacter* pCatchCharacter = static_cast<CCharacter*>(pCatch->GetObject());
+                if ((pParentCharacter->GetCharacterType() == CCharacter::TYPE_PLAYER) &&
+                    (pCatchCharacter->GetCharacterType() == CCharacter::TYPE_PLAYER) &&
+                    (static_cast<CPlayerCharacter*>(pParentCharacter)->GetPlayerNo() ==
+                     static_cast<CPlayerCharacter*>(pCatchCharacter)->GetPlayerNo()))
+                {
+                    return false;
+                };
+            };
         };
     };
 

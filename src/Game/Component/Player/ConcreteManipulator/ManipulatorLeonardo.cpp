@@ -20,18 +20,6 @@ CLeonardoManipulator::~CLeonardoManipulator(void)
 };
 
 
-void CLeonardoManipulator::BranchForStatus(PLAYERTYPES::STATUS status)
-{
-    if (IsUltimateShredder())
-    {
-        static_cast<CLeonardo*>(m_pPlayerChr)->SetChargeSteering(
-            (m_input.m_move != MOVE_IDLE), m_input.m_fDirection);
-    };
-
-    CManipulator::BranchForStatus(status);
-};
-
-
 void CLeonardoManipulator::RunGrounding(void)
 {
     if (!RunBossMoveChord())

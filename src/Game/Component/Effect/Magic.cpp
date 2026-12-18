@@ -1059,7 +1059,9 @@ void CMagic::Vanishing(RwV3d* pvPosition)
 
         if (std::strlen(m_szVanishMagicName) > 0)
         {
-            CMagicManager::Play(m_szVanishMagicName, pvPosition, &m_movement.m_vVelocity, nullptr, true);
+            CGameObject* pVanishParent =
+                ((GetID() == MAGICID::ID_TENGSWORD) ? m_pParent : nullptr);
+            CMagicManager::Play(m_szVanishMagicName, pvPosition, &m_movement.m_vVelocity, pVanishParent, true);
             VanishingSE();
         };
     };
