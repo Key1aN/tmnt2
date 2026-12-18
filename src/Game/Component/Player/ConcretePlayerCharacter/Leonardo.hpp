@@ -6,6 +6,8 @@
 #include "Game/Component/Player/ConcretePlayerStatus/PlayerStatusThrow.hpp"
 #include "Game/Component/Enemy/ConcreteAIModerator/BaseAI6034.hpp"
 
+class CEnemy;
+
 
 namespace Leonardo
 {
@@ -181,12 +183,25 @@ public:
     CLeonardo(GAMETYPES::COSTUME costume);
     virtual ~CLeonardo(void);
     virtual void Run(void) override;
+    virtual void MessageProc(int32 nMessageID, void* pParam) override;
     virtual void ShootingKnife(void) override;
 
     bool IsShredderVariant(void) const { return m_bShredderVariant; };
+    bool IsNageReady(void) const { return m_fNageCooldown <= 0.0f; };
+    void StartNageCooldown(void);
+    void SetChargeSteering(bool bMove, float fDirection);
+    bool GetChargeSteering(float* pfDirection) const;
+    bool BeginBossNage(CEnemy* pEnemy);
+    CEnemy* GetBossNageTarget(void) const;
+    void ReleaseBossNageTarget(bool bThrow);
 
 private:
     bool m_bShredderVariant;
+    bool m_bSwordTraceActive;
+    bool m_bChargeSteering;
+    float m_fChargeDirection;
+    float m_fNageCooldown;
+    uint32 m_hBossNageTarget;
     PlayableUltimateShredder::CPlayerSwordTracer m_swordBoneTracer;
     Utils6034::CTraceEffect m_swordTraceEffect;
 };

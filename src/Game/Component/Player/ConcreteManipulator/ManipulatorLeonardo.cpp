@@ -20,6 +20,18 @@ CLeonardoManipulator::~CLeonardoManipulator(void)
 };
 
 
+void CLeonardoManipulator::BranchForStatus(PLAYERTYPES::STATUS status)
+{
+    if (IsUltimateShredder())
+    {
+        static_cast<CLeonardo*>(m_pPlayerChr)->SetChargeSteering(
+            (m_input.m_move != MOVE_IDLE), m_input.m_fDirection);
+    };
+
+    CManipulator::BranchForStatus(status);
+};
+
+
 void CLeonardoManipulator::RunGrounding(void)
 {
     if (!RunBossMoveChord())
@@ -79,7 +91,11 @@ bool CLeonardoManipulator::RunBossMoveChord(void)
 
     // Test lift first because Guard + heavy also reports ATTACK_B.
     if (m_input.m_lift == LIFT_ON)
+    {
+        if (!static_cast<CLeonardo*>(m_pPlayerChr)->IsNageReady())
+            return true;
         return StartBossMove(PLAYERTYPES::STATUS_LIFT);
+    };
 
     if (m_input.m_attack == ATTACK_A)
         return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_CHARGE);
