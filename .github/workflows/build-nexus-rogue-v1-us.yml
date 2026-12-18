@@ -202,9 +202,14 @@ jobs:
           $map = Get-ChildItem "$env:GITHUB_WORKSPACE" -Recurse -File -Filter "TMNT2.map" |
             Where-Object { $_.FullName -notmatch "\\vendor\\" } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
           if (-not $exe -or -not $pdb -or -not $map) { throw "EXE/PDB/MAP output missing" }
-          $ascii = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe.FullName))
-          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Nexus_Rogue_v1_0_0_Shredder_v2_3_1_US", "FIFTH BATTLE: ROGUE NEXUS", "HIGH STAKES: NO HEAL, RICH LOOT")) {
+          $exeBytes = [IO.File]::ReadAllBytes($exe.FullName)
+          $ascii = [Text.Encoding]::ASCII.GetString($exeBytes)
+          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Nexus_Rogue_v1_0_0_Shredder_v2_3_1_US")) {
             if (-not $ascii.Contains($marker)) { throw "EXE marker missing: $marker" }
+          }
+          $unicode = [Text.Encoding]::Unicode.GetString($exeBytes)
+          foreach ($marker in @("FIFTH BATTLE: ROGUE NEXUS", "HIGH STAKES: NO HEAL, RICH LOOT")) {
+            if (-not $unicode.Contains($marker)) { throw "EXE Unicode marker missing: $marker" }
           }
           $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact-nexus-rogue-v1-us"
           New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
@@ -241,4 +246,3 @@ jobs:
           path: artifact-nexus-rogue-v1-us/*
           if-no-files-found: error
           retention-days: 14
-
