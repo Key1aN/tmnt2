@@ -727,7 +727,8 @@ bool CHitAttackContainer::IsHitTarget(const CHitAttackData* pAttack, const CHitC
     if (pAttack->GetObject()->GetType() == GAMEOBJECTTYPE::EFFECT)
     {
         const CMagic* pMagic = static_cast<const CMagic*>(pAttack->GetObject());
-        if ((pMagic->GetID() == MAGICID::ID_TENGSWORD) &&
+        if (((pMagic->GetID() == MAGICID::ID_TENGSWORD) ||
+             (pMagic->GetID() == MAGICID::ID_EXPL_B1_PLAYER)) &&
             (pMagic->GetParent() == pCatch->GetObjectHandle()))
         {
             return false;

@@ -179,11 +179,7 @@ bool CManipulator::RunCombatOverhaul(PLAYERTYPES::STATUS status)
     };
 
     // 4 combo break: Guard held + Jump pressed while the gauge is full.
-    const bool bUltimateShredder =
-        ((m_pPlayerChr->GetID() == PLAYERID::ID_LEO) &&
-         static_cast<const CLeonardo*>(m_pPlayerChr)->IsShredderVariant());
-    if (!bUltimateShredder &&
-        (m_input.m_guard == GUARD_ON) &&
+    if ((m_input.m_guard == GUARD_ON) &&
         (m_input.m_jump == JUMP_ON) &&
         CCombatOverhaul::TryPlayerBurst(*m_pPlayerChr))
     {
@@ -262,9 +258,17 @@ bool CManipulator::RunCombatOverhaul(PLAYERTYPES::STATUS status)
         break;
 
     case PLAYERTYPES::STATUS_GUARD:
+        {
         // 9 attack, dash or jump straight out of a held guard (Guard + B stays the lift)
         m_ovBufferedAttack = ATTACK_OFF;
-        if (bGuardRules &&
+        const bool bUltimateShredder =
+            ((m_pPlayerChr->GetID() == PLAYERID::ID_LEO) &&
+             static_cast<const CLeonardo*>(m_pPlayerChr)->IsShredderVariant());
+        const bool bBossChord = bUltimateShredder &&
+            ((m_input.m_attack == ATTACK_A) ||
+             (m_input.m_knife == KNIFE_ON) ||
+             (m_input.m_dash == DASH_ON));
+        if (bGuardRules && !bBossChord &&
             (m_input.m_lift == LIFT_OFF) &&
             ((m_input.m_attack == ATTACK_A) || (m_input.m_dash == DASH_ON) || (m_input.m_jump == JUMP_ON)))
         {
@@ -273,6 +277,7 @@ bool CManipulator::RunCombatOverhaul(PLAYERTYPES::STATUS status)
             RunGrounding();
             return true;
         };
+        }
         break;
 
     case PLAYERTYPES::STATUS_GUARD_FINISH:

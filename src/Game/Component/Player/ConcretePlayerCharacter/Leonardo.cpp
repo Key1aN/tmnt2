@@ -11,11 +11,13 @@
 #include "Game/Component/GameMain/GameProperty.hpp"
 #include "Game/Component/Player/PlayerTracer.hpp"
 #include "Game/Component/Enemy/Enemy.hpp"
+#include "Game/Component/Enemy/EnemyTracer.hpp"
 #include "Game/System/Model/Model.hpp"
 #include "Game/System/Model/ModelManager.hpp"
 #include "Game/System/MotionParameter/MotionParameterManager.hpp"
 #include "Game/System/Map/WorldMap.hpp"
 #include "Game/System/Hit/HitAttackData.hpp"
+#include "Game/System/Hit/HitAttackManager.hpp"
 #include "Game/System/Sound/GameSound.hpp"
 
 #if defined(TARGET_PC)
@@ -184,7 +186,7 @@ namespace PlayableUltimateShredder
     static const CCharacter::MOTIONALIAS MOTION_ALIAS[] =
     {
         { "Run", "Walk" }, { "B", "B1" }, { "RunAttack", "B2" },
-        { "Shuriken", "A" }, { "JShuriken", "F2" }, { "JAttack", "F2" },
+        { "Shuriken", "C" }, { "JShuriken", "F2" }, { "JAttack", "F2" },
         { "JDouble", "J2" }, { "JWall", "J2" },
         { "YWall1", "YFrontFuttobi2" }, { "YWall2", "YFrontFuttobi4" },
         { "Piyori", "Idle" }, { "BiriBiri", "YFront" },
@@ -259,13 +261,14 @@ namespace PlayableUltimateShredder
     static uint32 FireElectricBallAt(CPlayerCharacter* pPlayer,
                                      const RwV3d& vPosition,
                                      const RwV3d& vDirection,
+                                     CTracer* pTarget,
                                      float fSpeed,
                                      float fLive,
                                      int32 damage,
                                      float fScale = 1.0f)
     {
         uint32 hMagic = CMagicManager::Play(MAGICID::GetNameFromID(MAGICID::ID_SHRD_ELBALL),
-                                            &vPosition, &vDirection, pPlayer, true);
+                                            &vPosition, &vDirection, pPlayer, pTarget, true);
         if (hMagic)
         {
             CMagicManager::SetSpeed(hMagic, fSpeed);
@@ -275,6 +278,24 @@ namespace PlayableUltimateShredder
             CMagicManager::SetScale(hMagic, fScale);
         };
         return hMagic;
+    };
+
+
+    static CTracer* MakeElectricTarget(int32 targetOffset)
+    {
+        const int32 enemyMax = CGameProperty::GetEnemyMax();
+        if (enemyMax <= 0)
+            return nullptr;
+
+        for (int32 step = 0; step < enemyMax; ++step)
+        {
+            const int32 index = (targetOffset + step) % enemyMax;
+            CEnemy* pEnemy = CGameProperty::GetEnemy(index);
+            if (pEnemy)
+                return new CEnemyTracer(&pEnemy->Character());
+        };
+
+        return nullptr;
     };
 
 
@@ -300,7 +321,7 @@ namespace PlayableUltimateShredder
             RwV3d vDirection = Math::VECTOR3_ZERO;
             Math::Vec3_Add(&vDirection, &vForward, &vSide);
             Math::Vec3_Normalize(&vDirection, &vDirection);
-            FireElectricBallAt(pPlayer, vPosition, vDirection, 4.0f, 3.5f, 5);
+            FireElectricBallAt(pPlayer, vPosition, vDirection, MakeElectricTarget(i), 4.0f, 3.5f, 5);
         };
     };
 
@@ -314,7 +335,7 @@ namespace PlayableUltimateShredder
         for (int32 i = 0; i < COUNT_OF(aBone); ++i)
         {
             RwV3d vPosition = *pPlayer->GetModel()->GetBonePositionFromID(aBone[i]);
-            FireElectricBallAt(pPlayer, vPosition, vForward, 23.0f, 3.5f, 12, 4.0f);
+            FireElectricBallAt(pPlayer, vPosition, vForward, nullptr, 23.0f, 3.5f, 12, 4.0f);
         };
     };
 
@@ -421,15 +442,113 @@ namespace PlayableUltimateShredder
             m_bShot = true;
         };
 
-        uint32 result = Character().CheckAttackConnect(
-            static_cast<PLAYERTYPES::FLAG>(PLAYERTYPES::FLAG_REQUEST_ATTACK_MASK));
-
-        if (result == PLAYERTYPES::FLAG_REQUEST_ATTACK_B)
-            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_ATTACK_AAB);
-        else if (result == PLAYERTYPES::FLAG_REQUEST_ATTACK_C)
-            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_ATTACK_AAC);
-
         PlayerStatus::CAttackCommon::OnRun();
+    };
+
+
+    DEFINE_ENABLED_STATUS_FOR(CShurikenThrow, { PLAYERTYPES::STATUS_IDLE,
+                                                 PLAYERTYPES::STATUS_WALK,
+                                                 PLAYERTYPES::STATUS_RUN,
+                                                 PLAYERTYPES::STATUS_ATTACK_KNIFE });
+
+
+    void CShurikenThrow::OnAttach(void)
+    {
+        m_bShot = false;
+        Character().ResetAcceleration();
+        Character().ResetVelocity();
+        Character().ChangeMotion("C", true);
+        Character().SetPlayerFlag(PLAYERTYPES::FLAG_DISABLE_THROW_KNIFE);
+    };
+
+
+    void CShurikenThrow::OnDetach(void)
+    {
+        Character().ClearPlayerFlag(PLAYERTYPES::FLAG_DISABLE_THROW_KNIFE);
+    };
+
+
+    void CShurikenThrow::OnRun(void)
+    {
+        const float fRelease = Character().GetMotionEndTime() * 0.2f;
+        if (!m_bShot && (Character().GetMotionTime() >= fRelease))
+        {
+            CGameSound::PlayObjectSE(m_pPlayerChr, SDCODE_SE(0x1020));
+            Character().ShootingKnife();
+            Character().ClearPlayerFlag(PLAYERTYPES::FLAG_DISABLE_THROW_KNIFE);
+            m_bShot = true;
+        };
+
+        if (Character().IsMotionEnd())
+            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
+    };
+
+
+    void CShredderLiftChallenge::OnRun(void)
+    {
+        if (Character().LiftInfo().m_bLiftSuccess)
+        {
+            PlayerStatus::CLiftChallenge::OnRun();
+            return;
+        };
+
+        if (Character().IsMotionEnd())
+            StateMachine().ChangeStatus(static_cast<PLAYERTYPES::STATUS>(STATUS_BOSS_THROW));
+    };
+
+
+    DEFINE_ENABLED_STATUS_FOR(CBossThrowImpact, { PLAYERTYPES::STATUS_LIFT_CHALLENGE });
+
+
+    void CBossThrowImpact::OnAttach(void)
+    {
+        m_bImpact = false;
+        Character().ResetAcceleration();
+        Character().ResetVelocity();
+        Character().ChangeMotion("Nage2", true);
+    };
+
+
+    void CBossThrowImpact::OnDetach(void)
+    {
+        ;
+    };
+
+
+    void CBossThrowImpact::OnRun(void)
+    {
+        const float fImpactTime = Character().GetMotionEndTime() * 0.45f;
+        if (!m_bImpact &&
+            (Character().TestCharacterFlag(CHARACTERTYPES::FLAG_OCCURED_TIMING) ||
+             (Character().GetMotionTime() >= fImpactTime)))
+        {
+            RwV3d vPosition = Math::VECTOR3_ZERO;
+            Character().GetBodyPosition(&vPosition);
+            RwV3d vForward = { 0.0f, 0.0f, 1.5f };
+            Character().RotateVectorByDirection(&vForward, &vForward);
+            Math::Vec3_Add(&vPosition, &vPosition, &vForward);
+
+            RwSphere sphere = {};
+            sphere.center = vPosition;
+            sphere.radius = 2.2f;
+
+            CHitAttackData attack;
+            attack.SetObject(Character().GetHandle());
+            attack.SetObjectPos(&vPosition);
+            attack.SetShape(CHitAttackData::SHAPE_SPHERE);
+            attack.SetSphere(&sphere);
+            attack.SetPower(24);
+            attack.SetTarget(CHitAttackData::TARGET_ENEMY);
+            attack.SetAntiguard(CHitAttackData::ANTIGUARD_INVALID);
+            attack.SetMotion("Nage2");
+            attack.SetStatus(CHitAttackData::STATUS_FLYAWAY);
+            attack.SetFlyawayParameter(12.0f, 4.0f);
+            CHitAttackManager::RegistAttack(&attack);
+            m_bImpact = true;
+        };
+
+        if (Character().IsMotionEnd())
+            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
     };
 
 
@@ -454,7 +573,7 @@ namespace PlayableUltimateShredder
         PlayerStatus::CAttackCommon::OnAttach();
 
 #if defined(TARGET_PC)
-        CPCCrashReporter::Breadcrumb("PLAYABLE_ULTIMATE_SHREDDER combo=AAB charge_rush");
+        CPCCrashReporter::Breadcrumb("PLAYABLE_ULTIMATE_SHREDDER guard_basic=charge_rush");
 #endif /* defined(TARGET_PC) */
     };
 
@@ -542,7 +661,7 @@ namespace PlayableUltimateShredder
         PlayerStatus::CAttackCommon::OnAttach();
 
 #if defined(TARGET_PC)
-        CPCCrashReporter::Breadcrumb("PLAYABLE_ULTIMATE_SHREDDER combo=AAC electric");
+        CPCCrashReporter::Breadcrumb("PLAYABLE_ULTIMATE_SHREDDER guard_shuriken=electric");
 #endif /* defined(TARGET_PC) */
     };
 
@@ -745,8 +864,8 @@ CLeonardo::CLeonardo(GAMETYPES::COSTUME costume)
     {
         parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_A,   new PlayableUltimateShredder::CFastAttackA);
         parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_AA,  new PlayableUltimateShredder::CTenguAttackAA);
-        parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_AAB, new PlayableUltimateShredder::CChargeRush);
-        parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_AAC, new PlayableUltimateShredder::CElectricAttack);
+        parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_KNIFE, new PlayableUltimateShredder::CShurikenThrow);
+        parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_LIFT_CHALLENGE, new PlayableUltimateShredder::CShredderLiftChallenge);
         parameter.m_pStateMachine->RegistStatus(
             static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_CHARGE),
             new PlayableUltimateShredder::CChargeRush);
@@ -756,6 +875,9 @@ CLeonardo::CLeonardo(GAMETYPES::COSTUME costume)
         parameter.m_pStateMachine->RegistStatus(
             static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_JUMP),
             new PlayableUltimateShredder::CFJumpAttack);
+        parameter.m_pStateMachine->RegistStatus(
+            static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_THROW),
+            new PlayableUltimateShredder::CBossThrowImpact);
     };
     parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_B,
         (bShredderVariant ? static_cast<CStatus*>(new PlayableUltimateShredder::CThunderAttack)

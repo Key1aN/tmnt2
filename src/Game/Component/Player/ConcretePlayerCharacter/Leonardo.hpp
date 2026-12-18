@@ -3,6 +3,7 @@
 #include "Game/Component/Player/PlayerCharacter.hpp"
 #include "Game/Component/Player/PlayerStatus.hpp"
 #include "Game/Component/Player/ConcretePlayerStatus/PlayerStatusAttack.hpp"
+#include "Game/Component/Player/ConcretePlayerStatus/PlayerStatusThrow.hpp"
 #include "Game/Component/Enemy/ConcreteAIModerator/BaseAI6034.hpp"
 
 
@@ -47,6 +48,7 @@ namespace PlayableUltimateShredder
         STATUS_BOSS_CHARGE = PLAYERTYPES::NORMALMAX,
         STATUS_BOSS_ELECTRIC,
         STATUS_BOSS_JUMP,
+        STATUS_BOSS_THROW,
         STATUS_BOSS_MAX,
     };
 
@@ -86,6 +88,36 @@ namespace PlayableUltimateShredder
 
     private:
         bool m_bShot;
+    };
+
+    class CShurikenThrow : public CStatus
+    {
+    public:
+        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
+        virtual void OnAttach(void) override;
+        virtual void OnDetach(void) override;
+        virtual void OnRun(void) override;
+
+    private:
+        bool m_bShot;
+    };
+
+    class CShredderLiftChallenge : public PlayerStatus::CLiftChallenge
+    {
+    public:
+        virtual void OnRun(void) override;
+    };
+
+    class CBossThrowImpact : public CStatus
+    {
+    public:
+        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
+        virtual void OnAttach(void) override;
+        virtual void OnDetach(void) override;
+        virtual void OnRun(void) override;
+
+    private:
+        bool m_bImpact;
     };
 
     class CChargeRush : public PlayerStatus::CAttackCommon

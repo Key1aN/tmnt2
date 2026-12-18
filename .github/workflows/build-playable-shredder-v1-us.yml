@@ -1,4 +1,4 @@
-name: Build TMNT2 Core Playable Ultimate Shredder v2.1.1 US
+name: Build TMNT2 Core Playable Ultimate Shredder v2.2.0 US
 
 on:
   workflow_dispatch:
@@ -75,10 +75,10 @@ jobs:
           $magic = Get-Content "src/Game/Component/Effect/Magic.cpp" -Raw
           $manipulator = Get-Content "src/Game/Component/Player/ConcreteManipulator/ManipulatorLeonardo.cpp" -Raw
           $textures = Get-Content "src/Game/System/Texture/TextureManager.cpp" -Raw
-          foreach ($marker in @('"mega_shredder"', "SetEnemyAttackDataRemap", "CTenguAttackAA", "CChargeRush", "CThunderAttack", "STATUS_BOSS_CHARGE", "STATUS_BOSS_ELECTRIC", "STATUS_BOSS_JUMP", "FireBossElectricVolley", "vSwordOffset", "ID_TENGSWORD", "ID_SHRD_ELBALL", "ID_THUNDER", "MOTION_ALIAS")) {
+          foreach ($marker in @('"mega_shredder"', "SetEnemyAttackDataRemap", "CTenguAttackAA", "CShurikenThrow", "CShredderLiftChallenge", "CBossThrowImpact", "CChargeRush", "CThunderAttack", "STATUS_BOSS_CHARGE", "STATUS_BOSS_ELECTRIC", "STATUS_BOSS_JUMP", "STATUS_BOSS_THROW", "FireBossElectricVolley", "MakeElectricTarget", "vSwordOffset", "ID_TENGSWORD", "ID_SHRD_ELBALL", "ID_THUNDER", "MOTION_ALIAS")) {
             if (-not $leo.Contains($marker)) { throw "Leonardo/Shredder wiring missing: $marker" }
           }
-          foreach ($marker in @("RunBossMoveChord", "STATUS_BOSS_CHARGE", "STATUS_BOSS_ELECTRIC", "STATUS_BOSS_JUMP")) {
+          foreach ($marker in @("RunBossMoveChord", "STATUS_BOSS_CHARGE", "STATUS_BOSS_ELECTRIC", "STATUS_BOSS_JUMP", "m_input.m_dash", "m_input.m_lift")) {
             if (-not $manipulator.Contains($marker)) { throw "Boss input chord missing: $marker" }
           }
           if (-not $textures.Contains("#define TEXTURE_SET_NUM (128)")) { throw "Expanded PC texture pool missing" }
@@ -90,6 +90,10 @@ jobs:
             throw "Legacy R1 Shredder selection is still present"
           }
           if (-not $magic.Contains("GetID() == MAGICID::ID_SHRD_ELBALL")) { throw "Projectile retarget missing" }
+          if (-not $magic.Contains("GetID() == MAGICID::ID_EXPL_B1_PLAYER")) { throw "Tengu impact owner exclusion missing" }
+          if ($leo.Contains("STATUS_ATTACK_AAB, new PlayableUltimateShredder::CChargeRush") -or $leo.Contains("STATUS_ATTACK_AAC, new PlayableUltimateShredder::CElectricAttack")) {
+            throw "Removed AAB/AAC boss shortcuts are still registered"
+          }
           if (-not (Get-Content "src/Game/Component/CustomComboArchitect/CustomComboArchitect.cpp" -Raw).Contains("IsPlayableShredderEnabled")) {
             throw "Custom Combo Architect exclusion missing"
           }
@@ -186,12 +190,12 @@ jobs:
             Where-Object { $_.FullName -notmatch "\\vendor\\" } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
           if (-not $exe -or -not $pdb -or -not $map) { throw "EXE/PDB/MAP output missing" }
           $ascii = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe.FullName))
-          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Playable_Ultimate_Shredder_v2_1_1_CCA_v0_4_0_US")) {
+          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Playable_Ultimate_Shredder_v2_2_0_CCA_v0_4_0_US")) {
             if (-not $ascii.Contains($marker)) { throw "EXE marker missing: $marker" }
           }
           $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact-playable-shredder-v1-us"
           New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
-          $base = "TMNT2_Core_Playable_Ultimate_Shredder_v2_1_1_US"
+          $base = "TMNT2_Core_Playable_Ultimate_Shredder_v2_2_0_US"
           Copy-Item $exe.FullName (Join-Path $artifactDir "$base.exe") -Force
           Copy-Item $pdb.FullName (Join-Path $artifactDir "$base.pdb") -Force
           Copy-Item $map.FullName (Join-Path $artifactDir "$base.map") -Force
@@ -220,7 +224,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TMNT2-Core-Playable-Ultimate-Shredder-v2.1.1-US-run-${{ github.run_number }}
+          name: TMNT2-Core-Playable-Ultimate-Shredder-v2.2.0-US-run-${{ github.run_number }}
           path: artifact-playable-shredder-v1-us/*
           if-no-files-found: error
           retention-days: 14

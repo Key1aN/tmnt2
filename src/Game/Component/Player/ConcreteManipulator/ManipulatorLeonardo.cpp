@@ -58,18 +58,28 @@ bool CLeonardoManipulator::StartBossMove(int32 status)
 #if defined(TARGET_PC)
     CPCCrashReporter::Breadcrumb("PLAYABLE_ULTIMATE_SHREDDER guard_move status=%d result=%d", status, static_cast<int32>(result));
 #endif /* defined(TARGET_PC) */
+    if ((requested == PLAYERTYPES::STATUS_LIFT) &&
+        (result == PLAYERTYPES::STATUS_LIFT_CHALLENGE))
+    {
+        return true;
+    };
+
     return (result == requested);
 };
 
 
 // Ultimate Shredder boss controls:
 // Guard + basic = B charge rush, Guard + Shuriken = C electric orbs,
-// Guard + Jump = F leap. Guard + heavy deliberately stays on the retail
-// player grab/throw path, which uses the boss's native Nage1/Nage2 motions.
+// Guard + Dash = F leap, and Guard + heavy = the native Nage throw path.
+// Guard + Jump is deliberately left to the universal guard break.
 bool CLeonardoManipulator::RunBossMoveChord(void)
 {
     if (!IsUltimateShredder() || (m_input.m_guard != GUARD_ON))
         return false;
+
+    // Test lift first because Guard + heavy also reports ATTACK_B.
+    if (m_input.m_lift == LIFT_ON)
+        return StartBossMove(PLAYERTYPES::STATUS_LIFT);
 
     if (m_input.m_attack == ATTACK_A)
         return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_CHARGE);
@@ -77,9 +87,8 @@ bool CLeonardoManipulator::RunBossMoveChord(void)
     if (m_input.m_knife == KNIFE_ON)
         return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_ELECTRIC);
 
-    if (m_input.m_jump == JUMP_ON)
+    if (m_input.m_dash == DASH_ON)
         return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_JUMP);
 
-    // Guard + heavy is m_lift and must continue through RunGuardCommon().
     return false;
 };

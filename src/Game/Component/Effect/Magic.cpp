@@ -921,7 +921,8 @@ bool CMagic::CheckAttack(void)
          * and thunder damage enemies and map objects. Enemy-owned instances
          * retain their retail player target.
          */
-        if ((GetID() == MAGICID::ID_TENGSWORD) &&
+        if (((GetID() == MAGICID::ID_TENGSWORD) ||
+             (GetID() == MAGICID::ID_EXPL_B1_PLAYER)) &&
             m_pParent &&
             (m_pParent->GetType() == GAMEOBJECTTYPE::CHARACTER) &&
             (static_cast<CCharacter*>(m_pParent)->GetCharacterType() == CCharacter::TYPE_PLAYER))
@@ -1131,12 +1132,16 @@ void CMagic::VanishingHorizontal(RwV3d* pvNormal, RwV3d* pvPosition)
                 &Math::VECTOR3_ZERO
             );
 
-            uint32 hMagic = CMagicManager::Play(m_szVanishMagicName, pvPosition, &vDirection, nullptr, true);
+            CGameObject* pVanishParent =
+                ((GetID() == MAGICID::ID_TENGSWORD) ? m_pParent : nullptr);
+            uint32 hMagic = CMagicManager::Play(m_szVanishMagicName, pvPosition, &vDirection, pVanishParent, true);
             CMagicManager::SetDirection(hMagic, &matrix);
         }
         else
         {
-            CMagicManager::Play(m_szVanishMagicName, pvPosition, &vDirection, nullptr, true);
+            CGameObject* pVanishParent =
+                ((GetID() == MAGICID::ID_TENGSWORD) ? m_pParent : nullptr);
+            CMagicManager::Play(m_szVanishMagicName, pvPosition, &vDirection, pVanishParent, true);
             VanishingSE();
         };
     };
