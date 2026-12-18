@@ -1,12 +1,12 @@
-# TMNT2 Playable Ultimate Shredder v2.3.0 (US)
+# TMNT2 Playable Ultimate Shredder v2.3.1 (US)
 
 Mega Shredder, also known as Ultimate Shredder, is an additional Leonardo-column
 character on the cumulative T2 Core. It uses the final boss `enemy090`, not the
 limited regular-Shredder character.
 
-v2.3.0 fixes character-change effect cleanup, confirmed-catch Nage behavior,
-boss throws, and charge-rush targeting/steering. It retains v2.2.0's corrected
-final-boss controls and collision behavior plus v2.1.1's stage-opening crash fix.
+v2.3.1 corrects the charge-rush direction lock, makes small C blobs more reliable,
+carries bosses during Nage1 before the Nage2 release, and fixes owner propagation
+for both Tengu waves and their impact explosions. It retains v2.3.0's effect cleanup.
 
 ## Selection
 
@@ -17,15 +17,16 @@ Leonardo.
 ## Controls and final-boss moves
 
 - **A, A:** native `A` into `AA`, including the three-way Tengu Sword blast.
-- **Guard + A:** native boss `B1`-`B4` charge attack. It selects a nearby target
-  in the requested direction and remains analog-steerable during the rush;
-  holding backward moves backward even before Shredder finishes turning.
+- **Guard + A:** native boss `B1`-`B4` charge attack. The guard-time stick chooses
+  its world direction, smart targeting assists toward an enemy near that direction,
+  and the rush then commits to that heading without mid-rush reverse movement.
 - **Guard + Triangle:** native boss `C`, firing two four-blob volleys followed
-  by two fast finishing projectiles. The small blobs home toward living enemies
-  for their full lifetime. Normal Triangle throws one real shuriken.
+  by two fast finishing projectiles. The small blobs home toward enemy body
+  positions, live longer, and use a larger impact sphere. Normal Triangle throws
+  one real shuriken.
 - **Guard + heavy attack:** native `Nage1`/`Nage2` grab and throw. `Nage2` starts
-  only after a confirmed catch. Bosses that disable the normal throw states use
-  a close-range hand carry and release path. Successful grabs have a 10-second
+  only after a confirmed catch. Bosses that disable the normal throw states are
+  attached to Shredder's hand during Nage1, then released during Nage2. Successful grabs have a 10-second
   cooldown; misses do not play the throwing-away animation.
 - **Heavy attack / charged heavy release:** native `E` thunder attack.
 - **Guard + Dash:** native `F1` launch, `F2` air phase, and `F3` landing with

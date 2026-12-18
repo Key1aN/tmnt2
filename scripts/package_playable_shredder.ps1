@@ -80,8 +80,8 @@ try {
         schemaVersion = 1
         id = 'Playable_Shredder'
         displayName = 'Playable Ultimate Shredder (Mega Shredder)'
-        version = '2.3.0'
-        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. AA is the only ground combo. Triangle throws one real shuriken; Guard+A performs a smart-targeting, analog-steerable B1-B4 rush; Guard+Triangle performs homing C lightning blobs; Guard+heavy performs confirmed-catch-only Nage1/Nage2, supports bosses, and has a 10-second successful-use cooldown; Guard+Dash performs F1-F3; Guard+Jump remains the universal guard break; and heavy release performs E thunder. Sword lightning stops when changing characters, and the Tengu blast and its explosion exclude their owner.'
+        version = '2.3.1'
+        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. AA is the only ground combo. Triangle throws one real shuriken; Guard+A commits to the guard-time stick direction with smart target assistance; Guard+Triangle fires longer-lived homing C blobs with improved body impact; Guard+heavy carries bosses during Nage1, throws during Nage2, and has a 10-second successful-use cooldown; Guard+Dash performs F1-F3; Guard+Jump remains the universal guard break; and heavy release performs E thunder. Sword lightning stops when changing characters, and both the Tengu blast and its spawned impact explosion exclude their owner.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = $knownDatHash }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },
