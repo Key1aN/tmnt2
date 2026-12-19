@@ -767,6 +767,13 @@ PLAYERTYPES::STATUS CPlayerCharacter::RequestStatusMorphing(PLAYERTYPES::STATUS 
     if ((statusNext == PLAYERTYPES::STATUS_ATTACK_A) ||
         (statusNext == PLAYERTYPES::STATUS_ATTACK_B))
     {
+        const bool bUltimateShredderHeavy =
+            ((statusNext == PLAYERTYPES::STATUS_ATTACK_B) &&
+             (GetID() == PLAYERID::ID_LEO) &&
+             static_cast<const CLeonardo*>(this)->IsShredderVariant());
+        if (bUltimateShredderHeavy)
+            return PLAYERTYPES::STATUS_ATTACK_B;
+
         if ((statusCurr == PLAYERTYPES::STATUS_RUN) &&
             (m_pStateMachine->GetStatusDuration() >= 1.0f))
         {

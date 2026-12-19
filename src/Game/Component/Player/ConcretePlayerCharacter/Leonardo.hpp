@@ -166,7 +166,6 @@ namespace PlayableUltimateShredder
     private:
         bool m_bReleased;
         uint32 m_hElectric;
-        PLAYERTYPES::CHARGEPHASE m_phase;
     };
 }; /* namespace PlayableUltimateShredder */
 
@@ -180,8 +179,6 @@ public:
     virtual void MessageProc(int32 nMessageID, void* pParam) override;
 
     bool IsShredderVariant(void) const { return m_bShredderVariant; };
-    bool IsNageReady(void) const { return m_fNageCooldown <= 0.0f; };
-    void StartNageCooldown(void);
     bool BeginBossNage(CEnemy* pEnemy);
     CEnemy* GetBossNageTarget(void) const;
     bool MoveBossNageTargetToHand(void);
@@ -192,7 +189,6 @@ public:
 private:
     bool m_bShredderVariant;
     bool m_bSwordTraceActive;
-    float m_fNageCooldown;
     uint32 m_hBossNageTarget;
     bool m_bChargeRushDirection;
     float m_fChargeRushDirection;

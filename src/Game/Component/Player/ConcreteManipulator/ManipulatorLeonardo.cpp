@@ -39,13 +39,15 @@ void CLeonardoManipulator::RunGrounding(void)
     if (RunBossMoveChord())
         return;
 
-    // Ultimate Shredder has no Triangle action. Ignore it without blocking
-    // movement, jumping, guarding, or either normal attack button.
-    KNIFE knife = m_input.m_knife;
-    if (IsUltimateShredder())
-        m_input.m_knife = KNIFE_OFF;
+    // Triangle is the native C Lightning Blobs attack. It bypasses the retail
+    // shuriken state entirely, so it costs no shuriken and cannot throw one.
+    if (IsUltimateShredder() && (m_input.m_knife == KNIFE_ON))
+    {
+        StartBossMove(PlayableUltimateShredder::STATUS_BOSS_ELECTRIC);
+        return;
+    };
+
     CManipulator::RunGrounding();
-    m_input.m_knife = knife;
 };
 
 
@@ -107,8 +109,8 @@ bool CLeonardoManipulator::StartBossMove(int32 status)
 
 // Ultimate Shredder boss controls:
 // Guard + basic = B charge rush and Guard + heavy = the native Nage path.
-// Triangle (guarded or not) is deliberately unassigned. Guard + Jump remains
-// the universal guard break and the F attack is airborne Basic Attack.
+// Guard + Triangle remains unassigned; unguarded Triangle is C Lightning Blobs.
+// Guard + Jump remains the universal guard break and F is airborne Basic.
 bool CLeonardoManipulator::RunBossMoveChord(void)
 {
     if (!IsUltimateShredder() || (m_input.m_guard != GUARD_ON))
@@ -116,11 +118,7 @@ bool CLeonardoManipulator::RunBossMoveChord(void)
 
     // Test lift first because Guard + heavy also reports ATTACK_B.
     if (m_input.m_lift == LIFT_ON)
-    {
-        if (!static_cast<CLeonardo*>(m_pPlayerChr)->IsNageReady())
-            return true;
         return StartBossMove(PLAYERTYPES::STATUS_LIFT);
-    };
 
     if (m_input.m_attack == ATTACK_A)
         return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_CHARGE);

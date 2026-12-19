@@ -80,8 +80,8 @@ try {
         schemaVersion = 1
         id = 'Playable_Shredder'
         displayName = 'Playable Ultimate Shredder (Mega Shredder)'
-        version = '2.5.0'
-        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. Triangle and Guard+Triangle are unassigned. Heavy fires homing lightning blobs; charge levels one and two fire two and three large homing blobs, while full charge performs E Thunder. Airborne Basic performs the F jump impact against enemies and boxes. Nage grabs normal enemies and bosses, carries them through Nage1, then damages and forces a supported thrown/flyaway fall in Nage2. Tengu wave and impact damage companions but not their owner. Charge Rush can steer during B2 only.'
+        version = '2.6.0'
+        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. Triangle performs the complete smart-homing C Lightning Blobs sequence; Guard+Triangle remains unassigned. Heavy immediately performs E Thunder and Shredder charge-heavy is disabled. Charge Rush steers during B1 and B2 while B3/B4 remain locked. Nage has no cooldown, smart-faces eligible targets, refuses enemies without retail THROWN_FRONT support, and sends a normalized retail throw arc so touchdown produces damage and the flat bound/fall reaction. All Shredder-specific cooldowns are removed.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = $knownDatHash }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },
@@ -92,7 +92,7 @@ try {
         conflicts = @()
         core = [ordered]@{
             id = 'TMNT2_Composable_Core_v1_US'
-            priority = 172
+            priority = 174
             capabilities = @('intro-skip','msaa','brutal-difficulties','widescreen','ultimate-slashuur','debug-tools-f4','karai-boss-variant','combo-assist','enhanced-graphics','cool-lighting','custom-combo-architect','playable-shredder')
         }
         featureFlags = @('playable-shredder')
