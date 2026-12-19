@@ -5976,15 +5976,17 @@ private:
                 }
                 break;
 
-            case CCombatOverhaul::MARKER_ENEMY_GAUGE:
+            case CCombatOverhaul::MARKER_ENEMY_HEALTH:
                 {
-                    float w = 44.0f * scale;
-                    float h = 4.0f * scale;
+                    float w = 54.0f * scale;
+                    float h = 5.0f * scale;
                     float top = y - (14.0f * scale);
-                    if (marker.m_fValue > 0.0f)
-                        OverhaulBar(s_batch, x - (w * 0.5f), top, w, h, marker.m_fValue, { 0xFF, 0xA0, 0x20, 0xF0 });
-                    if (marker.m_fValue2 > 0.0f)
-                        OverhaulBar(s_batch, x - (w * 0.5f), top + h + (3.0f * scale), w, h, marker.m_fValue2, { 0xC0, 0x60, 0xFF, 0xF0 });
+                    RwRGBA fill = { 0x48, 0xE8, 0x68, 0xF0 };
+                    if (marker.m_fValue <= 0.25f)
+                        fill = { 0xFF, 0x38, 0x30, 0xF0 };
+                    else if (marker.m_fValue <= 0.50f)
+                        fill = { 0xFF, 0xB0, 0x28, 0xF0 };
+                    OverhaulBar(s_batch, x - (w * 0.5f), top, w, h, marker.m_fValue, fill);
                 }
                 break;
 

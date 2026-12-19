@@ -2364,7 +2364,7 @@ CCombatOverhaul::AdjustDefenceFlag(
         PushMarker((ind.m_bHeavy ? MARKER_ATTACK_HEAVY : MARKER_ATTACK_LIGHT), vHead, fAge, 0.0f);
     };
 
-    // enemy posture / combo break gauges
+    // One readable enemy health gauge replaces the posture/combo-break pair.
     int32 enemyMax = CGameProperty::GetEnemyMax();
     for (int32 i = 0; i < enemyMax; ++i)
     {
@@ -2372,8 +2372,8 @@ CCombatOverhaul::AdjustDefenceFlag(
         if (!IsEnemyTargetable(pEnemy))
             continue;
 
-        ENEMYSTATE* e = EnemyState(pEnemy->Character().Compositor().GetHandle(), false);
-        if (!e || ((e->m_fPosture <= 0.0f) && (e->m_fBurst <= 0.0f)))
+        const int32 hpMax = pEnemy->GetHPMax();
+        if (hpMax <= 0)
             continue;
 
         RwV3d vHead = Math::VECTOR3_ZERO;
@@ -2381,7 +2381,9 @@ CCombatOverhaul::AdjustDefenceFlag(
         EnemyHeadPosition(pEnemy, vHead, vBody);
         vHead.y += 0.12f;
 
-        PushMarker(MARKER_ENEMY_GAUGE, vHead, e->m_fPosture, e->m_fBurst);
+        const float hpRatio = Clamp(static_cast<float>(pEnemy->GetHP()) /
+                                    static_cast<float>(hpMax), 0.0f, 1.0f);
+        PushMarker(MARKER_ENEMY_HEALTH, vHead, hpRatio, 0.0f);
     };
 
     // targets

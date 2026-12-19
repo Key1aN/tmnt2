@@ -14,6 +14,7 @@
 #include "Game/Component/Enemy/EnemyCharacter.hpp"
 #include "Game/Component/Enemy/CharacterCompositor.hpp"
 #include "Game/Component/Enemy/EnemyTracer.hpp"
+#include "Game/Component/Shot/ShotManager.hpp"
 #include "Game/System/Model/Model.hpp"
 #include "Game/System/Model/ModelManager.hpp"
 #include "Game/System/MotionParameter/MotionParameterManager.hpp"
@@ -124,13 +125,21 @@ namespace PlayableUltimateShredder
     static const float ATTACK_POWER_SCALE = 0.7f;
     static const float COMBO_MOTION_SPEED = 1.18f;
     static const float NAGE_COOLDOWN = 10.0f;
+    static const float NAGE_CATCH_START = 0.4333f;
+    static const float NAGE_RELEASE_TIME = 0.5f;
+    static const int32 NAGE_DAMAGE = 20;
+    static const float SHURIKEN_LIFE = 9.0f;
+    static const float SHURIKEN_AIM_RANGE = 35.0f;
+    static const float SHURIKEN_AIM_ANGLE = MATH_DEG2RAD(45.0f);
 
 
     static CEnemy* FindBossNageTarget(CPlayerCharacter& chr)
     {
-        RwV3d vMe = Math::VECTOR3_ZERO;
-        chr.GetFootPosition(&vMe);
-        const float fRangeSq = 3.2f * 3.2f;
+        RwV3d* pHand = chr.GetModel()->GetBonePositionFromID(4);
+        if (!pHand)
+            return nullptr;
+
+        const float fRangeSq = 1.8f * 1.8f;
         float fBestSq = fRangeSq;
         CEnemy* pBest = nullptr;
 
@@ -140,24 +149,20 @@ namespace PlayableUltimateShredder
             if (!pEnemy || (pEnemy->GetHP() <= 0) || !pEnemy->Character().IsRunning())
                 continue;
 
-            // The native path already handles enemies with the complete throw
-            // state group. This fallback exists only for bosses that disable it.
-            if (pEnemy->Character().StatusSubject().IsContained(ENEMYTYPES::STATUS_CAUGHT))
+            // Ordinary enemies arrive through LiftInfo and the retail catch
+            // collision. This authored-timing fallback is reserved for bosses,
+            // including bosses which happen to expose a CAUGHT observer but
+            // reject the retail throw result in their damage rules.
+            if ((pEnemy->GetID() < ENEMYID::BOSSBEGIN) ||
+                (pEnemy->GetID() >= ENEMYID::BOSSEND))
                 continue;
 
             RwV3d vTarget = Math::VECTOR3_ZERO;
-            pEnemy->GetPosition(&vTarget);
-            const float dx = vTarget.x - vMe.x;
-            const float dz = vTarget.z - vMe.z;
-            const float fSq = (dx * dx) + (dz * dz);
+            pEnemy->Character().GetBodyPosition(&vTarget);
+            RwV3d vDistance = Math::VECTOR3_ZERO;
+            Math::Vec3_Sub(&vDistance, &vTarget, pHand);
+            const float fSq = Math::Vec3_Dot(&vDistance, &vDistance);
             if ((fSq >= fBestSq) || (fSq < 0.01f))
-                continue;
-
-            const float fDirection = Math::ATan2(dx, dz);
-            float fDiff = fDirection - chr.GetDirection();
-            while (fDiff > MATH_PI) fDiff -= MATH_PI2;
-            while (fDiff < -MATH_PI) fDiff += MATH_PI2;
-            if (std::fabs(fDiff) > MATH_DEG2RAD(75.0f))
                 continue;
 
             fBestSq = fSq;
@@ -165,6 +170,53 @@ namespace PlayableUltimateShredder
         };
 
         return pBest;
+    };
+
+
+    static bool GetShurikenAimDirection(CPlayerCharacter& chr,
+                                         const RwV3d& vOrigin,
+                                         RwV3d* pDirection)
+    {
+        RwV3d vForward = Math::VECTOR3_AXIS_Z;
+        chr.RotateVectorByDirection(&vForward, &vForward);
+
+        const float fMinDot = std::cos(SHURIKEN_AIM_ANGLE);
+        float fBestScore = 1000000.0f;
+        bool bFound = false;
+
+        for (int32 i = 0; i < CGameProperty::GetEnemyMax(); ++i)
+        {
+            CEnemy* pEnemy = CGameProperty::GetEnemy(i);
+            if (!pEnemy || (pEnemy->GetHP() <= 0) || !pEnemy->Character().IsRunning())
+                continue;
+
+            RwV3d vTarget = Math::VECTOR3_ZERO;
+            pEnemy->Character().GetBodyPosition(&vTarget);
+
+            RwV3d vToTarget = Math::VECTOR3_ZERO;
+            Math::Vec3_Sub(&vToTarget, &vTarget, &vOrigin);
+            const float fDistance = Math::Vec3_Length(&vToTarget);
+            if ((fDistance <= 0.01f) || (fDistance > SHURIKEN_AIM_RANGE))
+                continue;
+
+            Math::Vec3_Scale(&vToTarget, &vToTarget, 1.0f / fDistance);
+            const float fDot = Math::Vec3_Dot(&vForward, &vToTarget);
+            if (fDot < fMinDot)
+                continue;
+
+            // Favour what the player is aiming at, then the closer target.
+            const float fScore = ((1.0f - fDot) * 40.0f) + (fDistance * 0.025f);
+            if (fScore < fBestScore)
+            {
+                fBestScore = fScore;
+                *pDirection = vToTarget;
+                bFound = true;
+            };
+        };
+
+        if (!bFound)
+            *pDirection = vForward;
+        return bFound;
     };
 
 
@@ -628,14 +680,29 @@ namespace PlayableUltimateShredder
     {
         if (Character().LiftInfo().m_bLiftSuccess)
         {
-            static_cast<CLeonardo&>(Character()).StartNageCooldown();
-            PlayerStatus::CLiftChallenge::OnRun();
-            return;
+            CGameObject* pObject = CGameObjectManager::GetObject(Character().LiftInfo().m_szLiftObjectName);
+            if (!m_bBossCaught && pObject && (pObject->GetType() == GAMEOBJECTTYPE::ENEMY))
+            {
+                CEnemy* pEnemy = static_cast<CEnemy*>(pObject);
+                CLeonardo& shredder = static_cast<CLeonardo&>(Character());
+                if (shredder.BeginBossNage(pEnemy))
+                {
+                    if (pEnemy->Character().StatusSubject().IsContained(ENEMYTYPES::STATUS_CAUGHT))
+                    {
+                        CHitCatchData::RESULT result = static_cast<CHitCatchData::RESULT>(Character().LiftInfo().m_iStatus);
+                        CGameObjectManager::SendMessage(pEnemy, CHARACTERTYPES::MESSAGEID_CATCH, &result);
+                    };
+                    m_bBossCaught = true;
+                    Character().LiftInfo().m_bLiftSuccess = false;
+                };
+            };
         };
 
         CLeonardo& shredder = static_cast<CLeonardo&>(Character());
-        const float fCatchTime = Character().GetMotionEndTime() * 0.28f;
-        if (!m_bBossCaught && (Character().GetMotionTime() >= fCatchTime))
+        const float fConnectTime = Character().GetNextChainMotionConnectTime();
+        if (!m_bBossCaught &&
+            (Character().GetMotionTime() < fConnectTime) &&
+            (Character().GetMotionTime() >= NAGE_CATCH_START))
         {
             CEnemy* pBoss = FindBossNageTarget(Character());
             if (pBoss && shredder.BeginBossNage(pBoss))
@@ -651,18 +718,16 @@ namespace PlayableUltimateShredder
             return;
         };
 
-        if (Character().IsMotionEnd())
+        if (m_bBossCaught && (Character().GetMotionTime() >= fConnectTime))
         {
-            if (m_bBossCaught)
-            {
-                // Transfer ownership of the held boss to Nage2. OnDetach must
-                // not release it during this intentional state transition.
-                m_bBossCaught = false;
-                StateMachine().ChangeStatus(static_cast<PLAYERTYPES::STATUS>(STATUS_BOSS_THROW));
-            }
-            else
-                StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
+            // This is the boss observer's exact Nage1 -> Nage2 chain point.
+            m_bBossCaught = false;
+            StateMachine().ChangeStatus(static_cast<PLAYERTYPES::STATUS>(STATUS_BOSS_THROW));
+            return;
         };
+
+        if (!m_bBossCaught && Character().IsMotionEnd())
+            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
     };
 
 
@@ -700,39 +765,20 @@ namespace PlayableUltimateShredder
             return;
         };
 
-        const float fImpactTime = Character().GetMotionEndTime() * 0.45f;
         if (!m_bImpact &&
             (Character().TestCharacterFlag(CHARACTERTYPES::FLAG_OCCURED_TIMING) ||
-             (Character().GetMotionTime() >= fImpactTime)))
+             (Character().GetMotionTime() >= NAGE_RELEASE_TIME)))
         {
-            RwV3d vPosition = Math::VECTOR3_ZERO;
-            Character().GetBodyPosition(&vPosition);
-            RwV3d vForward = { 0.0f, 0.0f, 1.5f };
-            Character().RotateVectorByDirection(&vForward, &vForward);
-            Math::Vec3_Add(&vPosition, &vPosition, &vForward);
-
-            RwSphere sphere = {};
-            sphere.center = vPosition;
-            sphere.radius = 2.2f;
-
-            CHitAttackData attack;
-            attack.SetObject(Character().GetHandle());
-            attack.SetObjectPos(&vPosition);
-            attack.SetShape(CHitAttackData::SHAPE_SPHERE);
-            attack.SetSphere(&sphere);
-            attack.SetPower(24);
-            attack.SetTarget(CHitAttackData::TARGET_ENEMY);
-            attack.SetAntiguard(CHitAttackData::ANTIGUARD_INVALID);
-            attack.SetMotion("Nage2");
-            attack.SetStatus(CHitAttackData::STATUS_FLYAWAY);
-            attack.SetFlyawayParameter(12.0f, 4.0f);
-            CHitAttackManager::RegistAttack(&attack);
             shredder.ReleaseBossNageTarget(true);
             m_bImpact = true;
         };
 
         if (Character().IsMotionEnd())
+        {
+            if (m_bImpact)
+                Character().SetDirection(Character().GetDirection() - MATH_PI);
             StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
+        };
     };
 
 
@@ -1159,6 +1205,9 @@ bool CLeonardo::BeginBossNage(CEnemy* pEnemy)
     m_hBossNageTarget = pEnemy->GetHandle();
     pEnemy->StopAI();
     pEnemy->Character().Compositor().SetCharacterFlag(CHARACTERTYPES::FLAG_CANCEL_GRAVITY);
+    pEnemy->Character().Compositor().RequestDamage(PlayableUltimateShredder::NAGE_DAMAGE);
+    CGameSound::PlayObjectSE(this, SDCODE_SE(4362));
+    CGameSound::PlayObjectSE(this, SDCODE_SE(8464));
     StartNageCooldown();
     return true;
 };
@@ -1174,8 +1223,10 @@ bool CLeonardo::MoveBossNageTargetToHand(void)
     if (!pHand)
         return false;
 
+    RwV3d vLift = *pHand;
+    vLift.y += 0.3f;
     pEnemy->Character().SetDirection(GetDirection());
-    pEnemy->Character().SetPosition(pHand);
+    pEnemy->Character().SetPosition(&vLift);
     pEnemy->Character().Compositor().ResetVelocity();
     return true;
 };
@@ -1201,10 +1252,20 @@ void CLeonardo::ReleaseBossNageTarget(bool bThrow)
     target.ClearCharacterFlag(CHARACTERTYPES::FLAG_CANCEL_GRAVITY);
     if (bThrow)
     {
-        RwV3d vThrow = { 0.0f, 4.0f, 12.0f };
+        // Ultimate Shredder's retail throw vector. Nage2 is authored around
+        // this local backwards vector, which visually launches the victim
+        // forward as the boss completes the turn.
+        RwV3d vThrow = { 0.0f, 0.0f, -15.0f };
         RotateVectorByDirection(&vThrow, &vThrow);
-        target.SetVelocity(&vThrow);
-        target.RequestDamage(24);
+        if (pEnemy->Character().StatusSubject().IsContained(ENEMYTYPES::STATUS_THROWN_FRONT))
+            CGameObjectManager::SendMessage(pEnemy, CHARACTERTYPES::MESSAGEID_THROW, &vThrow);
+        else
+            target.SetVelocity(&vThrow);
+    }
+    else if (pEnemy->Character().StatusSubject().IsContained(ENEMYTYPES::STATUS_THROWN_FRONT))
+    {
+        RwV3d vRelease = Math::VECTOR3_ZERO;
+        CGameObjectManager::SendMessage(pEnemy, CHARACTERTYPES::MESSAGEID_MISSTHROW, &vRelease);
     };
     pEnemy->StartAI();
 };
@@ -1214,5 +1275,35 @@ void CLeonardo::ShootingKnife(void)
 {
     // Triangle remains the normal shuriken. Boss C is Guard + Triangle and is
     // intercepted by CLeonardoManipulator before this status starts.
-    CPlayerCharacter::ShootingKnife();
+    if (!m_bShredderVariant)
+    {
+        CPlayerCharacter::ShootingKnife();
+        return;
+    };
+
+    RwV3d vPosition = *m_pModel->GetBonePositionFromID(m_feature.m_nKnifeAttachBoneID);
+    RwV3d vLocal = Math::VECTOR3_ZERO;
+    Math::Vec3_Sub(&vLocal, &vPosition, &m_vPosition);
+    const float fY = vLocal.y;
+    vLocal.y = 0.0f;
+    const float fLength = Math::Vec3_Length(&vLocal);
+    if (fLength > 0.6f)
+    {
+        vLocal.x *= 0.5f / fLength;
+        vLocal.z *= 0.5f / fLength;
+        vLocal.y = fY;
+        Math::Vec3_Add(&vPosition, &vLocal, &m_vPosition);
+    };
+
+    RwV3d vDirection = Math::VECTOR3_ZERO;
+    GetShurikenAimDirection(*this, vPosition, &vDirection);
+    CShotManager::Shot(SHOTID::ID_KNIFE_PLAYER,
+                       &vPosition,
+                       &vDirection,
+                       this,
+                       MATH_DEG2RAD(8.0f),
+                       PlayableUltimateShredder::SHURIKEN_LIFE);
+
+    if (!TestAttribute(PLAYERTYPES::ATTRIBUTE_INNUMERABLE_KNIFE))
+        CGameProperty::Player(m_nPlayerNo)->AddShurikenNum(-1);
 };

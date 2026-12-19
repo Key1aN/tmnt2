@@ -1,12 +1,14 @@
-# TMNT2 Playable Ultimate Shredder v2.3.1 (US)
+# TMNT2 Playable Ultimate Shredder v2.4.0 (US)
 
 Mega Shredder, also known as Ultimate Shredder, is an additional Leonardo-column
 character on the cumulative T2 Core. It uses the final boss `enemy090`, not the
 limited regular-Shredder character.
 
-v2.3.1 corrects the charge-rush direction lock, makes small C blobs more reliable,
-carries bosses during Nage1 before the Nage2 release, and fixes owner propagation
-for both Tengu waves and their impact explosions. It retains v2.3.0's effect cleanup.
+v2.4.0 replaces the approximate player Nage with enemy090's retail catch window,
+Nage1-to-Nage2 chain point, hand-bone carry offset, 20-damage catch, sounds,
+release timing, throw vector, and ending turn. The same choreography can grab
+bosses that reject the retail throw result. It also extends normal shuriken life
+to 9 seconds and improves forward smart aim. All v2.3.1 fixes remain.
 
 ## Selection
 
@@ -24,15 +26,21 @@ Leonardo.
   by two fast finishing projectiles. The small blobs home toward enemy body
   positions, live longer, and use a larger impact sphere. Normal Triangle throws
   one real shuriken.
-- **Guard + heavy attack:** native `Nage1`/`Nage2` grab and throw. `Nage2` starts
-  only after a confirmed catch. Bosses that disable the normal throw states are
-  attached to Shredder's hand during Nage1, then released during Nage2. Successful grabs have a 10-second
-  cooldown; misses do not play the throwing-away animation.
+- **Guard + heavy attack:** enemy090's retail `Nage1`/`Nage2` sequence. The catch
+  is active at 0.4333 seconds with 20 damage, carries the victim from hand bone 4
+  with the original +0.3 offset, chains at 0.5667 seconds, and releases at the
+  authored 0.5-second Nage2 event with the retail `(0, 0, -15)` throw vector.
+  Bosses use the same sequence. Successful grabs have a 10-second cooldown;
+  misses never enter Nage2.
 - **Heavy attack / charged heavy release:** native `E` thunder attack.
 - **Guard + Dash:** native `F1` launch, `F2` air phase, and `F3` landing with
   the boss Wind Press effect.
 - **Guard + Jump:** the normal universal guard break, unchanged from the other
   playable characters.
+
+Normal **Triangle** shurikens smart-aim at a living enemy within a 45-degree
+forward cone and 35-metre range, and remain alive for 9 seconds so they travel
+farther when no target is available.
 
 The ground combo plays 18 percent faster. The player-owned AA Tengu blast uses
 the all-target collision path, so it can hit enemies, breakable map objects,

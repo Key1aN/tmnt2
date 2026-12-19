@@ -56,7 +56,7 @@ public:
         MARKER_ATTACK_HEAVY,        // value = age 0..1
         MARKER_LOCKON,              // value unused
         MARKER_SOFT_TARGET,         // value unused
-        MARKER_ENEMY_GAUGE,         // value = posture 0..1, value2 = combo break 0..1
+        MARKER_ENEMY_HEALTH,        // value = current HP / maximum HP
     };
 
     struct MARKERINFO

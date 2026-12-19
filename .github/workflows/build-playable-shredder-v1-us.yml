@@ -1,10 +1,10 @@
-name: Build TMNT2 Core Playable Ultimate Shredder v2.3.1 US
+name: Build TMNT2 Core Playable Ultimate Shredder v2.4.0 US
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - "codex/playable-shredder-boss-variant-v1-us"
+      - "codex/playable-shredder-v2-4-0-us"
 
 permissions:
   contents: write
@@ -28,10 +28,13 @@ jobs:
             ".github/workflows/build-playable-shredder-v1-us.yml",
             "PLAYABLE_SHREDDER_V1_US.md",
             "scripts/package_playable_shredder.ps1",
+            "scripts/package_debug_tools_enemy_health.ps1",
             "scripts/verify_playable_shredder_package.ps1",
             "scripts/lpacview/build_playable_shredder_charselect_lpac.py",
             "scripts/lpacview/build_playable_shredder_lpac.py",
             "src/Game/Component/CustomComboArchitect/CustomComboArchitect.cpp",
+            "src/Game/Component/CombatOverhaul/CombatOverhaul.cpp",
+            "src/Game/Component/CombatOverhaul/CombatOverhaul.hpp",
             "src/Game/Component/Effect/Magic.cpp",
             "src/Game/Component/GameMain/GameTypes.hpp",
             "src/Game/Component/GameMain/LoadInfo/EnbuLoadInfo.cpp",
@@ -48,6 +51,7 @@ jobs:
             "src/Game/System/Texture/TextureManager.cpp",
             "src/Game/Sequence/Menu/CharacterSelectSequence.cpp",
             "src/Game/Sequence/Result/EnbuProc.cpp",
+            "src/Game/Sequence/DebugTools/DebugToolsProcess.cpp",
             "src/System/PC/PCModFeatures.cpp",
             "src/System/PC/PCModFeatures.hpp",
             "src/System/PC/main.cpp",
@@ -190,12 +194,12 @@ jobs:
             Where-Object { $_.FullName -notmatch "\\vendor\\" } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
           if (-not $exe -or -not $pdb -or -not $map) { throw "EXE/PDB/MAP output missing" }
           $ascii = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($exe.FullName))
-          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Playable_Ultimate_Shredder_v2_3_1_CCA_v0_4_0_US")) {
+          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Playable_Ultimate_Shredder_v2_4_0_CCA_v0_4_0_US")) {
             if (-not $ascii.Contains($marker)) { throw "EXE marker missing: $marker" }
           }
           $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact-playable-shredder-v1-us"
           New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
-          $base = "TMNT2_Core_Playable_Ultimate_Shredder_v2_3_1_US"
+          $base = "TMNT2_Core_Playable_Ultimate_Shredder_v2_4_0_US"
           Copy-Item $exe.FullName (Join-Path $artifactDir "$base.exe") -Force
           Copy-Item $pdb.FullName (Join-Path $artifactDir "$base.pdb") -Force
           Copy-Item $map.FullName (Join-Path $artifactDir "$base.map") -Force
@@ -224,7 +228,7 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TMNT2-Core-Playable-Ultimate-Shredder-v2.3.1-US-run-${{ github.run_number }}
+          name: TMNT2-Core-Playable-Ultimate-Shredder-v2.4.0-US-run-${{ github.run_number }}
           path: artifact-playable-shredder-v1-us/*
           if-no-files-found: error
           retention-days: 14
