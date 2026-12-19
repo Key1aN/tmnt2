@@ -21,6 +21,7 @@
 #include "Game/System/Map/WorldMap.hpp"
 #include "Game/System/Hit/HitAttackData.hpp"
 #include "Game/System/Hit/HitAttackManager.hpp"
+#include "Game/System/Hit/HitCatchData.hpp"
 #include "Game/System/GameObject/GameObjectManager.hpp"
 #include "Game/System/Sound/GameSound.hpp"
 
@@ -1281,9 +1282,11 @@ void CLeonardo::ShootingKnife(void)
         return;
     };
 
-    RwV3d vPosition = *m_pModel->GetBonePositionFromID(m_feature.m_nKnifeAttachBoneID);
+    RwV3d vPosition = *GetModel()->GetBonePositionFromID(Feature().m_nKnifeAttachBoneID);
+    RwV3d vPlayerPosition = Math::VECTOR3_ZERO;
+    GetPosition(&vPlayerPosition);
     RwV3d vLocal = Math::VECTOR3_ZERO;
-    Math::Vec3_Sub(&vLocal, &vPosition, &m_vPosition);
+    Math::Vec3_Sub(&vLocal, &vPosition, &vPlayerPosition);
     const float fY = vLocal.y;
     vLocal.y = 0.0f;
     const float fLength = Math::Vec3_Length(&vLocal);
@@ -1292,11 +1295,11 @@ void CLeonardo::ShootingKnife(void)
         vLocal.x *= 0.5f / fLength;
         vLocal.z *= 0.5f / fLength;
         vLocal.y = fY;
-        Math::Vec3_Add(&vPosition, &vLocal, &m_vPosition);
+        Math::Vec3_Add(&vPosition, &vLocal, &vPlayerPosition);
     };
 
     RwV3d vDirection = Math::VECTOR3_ZERO;
-    GetShurikenAimDirection(*this, vPosition, &vDirection);
+    PlayableUltimateShredder::GetShurikenAimDirection(*this, vPosition, &vDirection);
     CShotManager::Shot(SHOTID::ID_KNIFE_PLAYER,
                        &vPosition,
                        &vDirection,
@@ -1305,5 +1308,5 @@ void CLeonardo::ShootingKnife(void)
                        PlayableUltimateShredder::SHURIKEN_LIFE);
 
     if (!TestAttribute(PLAYERTYPES::ATTRIBUTE_INNUMERABLE_KNIFE))
-        CGameProperty::Player(m_nPlayerNo)->AddShurikenNum(-1);
+        CGameProperty::Player(GetPlayerNo())->AddShurikenNum(-1);
 };
