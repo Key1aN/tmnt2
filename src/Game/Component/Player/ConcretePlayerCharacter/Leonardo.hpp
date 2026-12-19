@@ -92,18 +92,6 @@ namespace PlayableUltimateShredder
         bool m_bShot;
     };
 
-    class CShurikenThrow : public CStatus
-    {
-    public:
-        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
-        virtual void OnAttach(void) override;
-        virtual void OnDetach(void) override;
-        virtual void OnRun(void) override;
-
-    private:
-        bool m_bShot;
-    };
-
     class CShredderLiftChallenge : public PlayerStatus::CLiftChallenge
     {
     public:
@@ -178,6 +166,7 @@ namespace PlayableUltimateShredder
     private:
         bool m_bReleased;
         uint32 m_hElectric;
+        PLAYERTYPES::CHARGEPHASE m_phase;
     };
 }; /* namespace PlayableUltimateShredder */
 
@@ -189,7 +178,6 @@ public:
     virtual ~CLeonardo(void);
     virtual void Run(void) override;
     virtual void MessageProc(int32 nMessageID, void* pParam) override;
-    virtual void ShootingKnife(void) override;
 
     bool IsShredderVariant(void) const { return m_bShredderVariant; };
     bool IsNageReady(void) const { return m_fNageCooldown <= 0.0f; };
@@ -198,12 +186,16 @@ public:
     CEnemy* GetBossNageTarget(void) const;
     bool MoveBossNageTargetToHand(void);
     void ReleaseBossNageTarget(bool bThrow);
+    void SetChargeRushDirection(float fDirection);
+    bool GetChargeRushDirection(float* pDirection) const;
 
 private:
     bool m_bShredderVariant;
     bool m_bSwordTraceActive;
     float m_fNageCooldown;
     uint32 m_hBossNageTarget;
+    bool m_bChargeRushDirection;
+    float m_fChargeRushDirection;
     PlayableUltimateShredder::CPlayerSwordTracer m_swordBoneTracer;
     Utils6034::CTraceEffect m_swordTraceEffect;
 };

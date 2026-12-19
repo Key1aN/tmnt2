@@ -20,10 +20,43 @@ CLeonardoManipulator::~CLeonardoManipulator(void)
 };
 
 
+void CLeonardoManipulator::BranchForStatus(PLAYERTYPES::STATUS status)
+{
+    if (IsUltimateShredder() &&
+        (status == static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_CHARGE)))
+    {
+        if (m_input.m_move != MOVE_IDLE)
+            static_cast<CLeonardo*>(m_pPlayerChr)->SetChargeRushDirection(m_input.m_fDirection);
+        return;
+    };
+
+    CManipulator::BranchForStatus(status);
+};
+
+
 void CLeonardoManipulator::RunGrounding(void)
 {
-    if (!RunBossMoveChord())
-        CManipulator::RunGrounding();
+    if (RunBossMoveChord())
+        return;
+
+    // Ultimate Shredder has no Triangle action. Ignore it without blocking
+    // movement, jumping, guarding, or either normal attack button.
+    KNIFE knife = m_input.m_knife;
+    if (IsUltimateShredder())
+        m_input.m_knife = KNIFE_OFF;
+    CManipulator::RunGrounding();
+    m_input.m_knife = knife;
+};
+
+
+bool CLeonardoManipulator::RunAerialCommon(void)
+{
+    KNIFE knife = m_input.m_knife;
+    if (IsUltimateShredder())
+        m_input.m_knife = KNIFE_OFF;
+    const bool result = CManipulator::RunAerialCommon();
+    m_input.m_knife = knife;
+    return result;
 };
 
 
@@ -51,7 +84,11 @@ bool CLeonardoManipulator::IsUltimateShredder(void) const
 bool CLeonardoManipulator::StartBossMove(int32 status)
 {
     if (m_input.m_move != MOVE_IDLE)
+    {
         m_pPlayerChr->SetDirection(m_input.m_fDirection);
+        if (status == PlayableUltimateShredder::STATUS_BOSS_CHARGE)
+            static_cast<CLeonardo*>(m_pPlayerChr)->SetChargeRushDirection(m_input.m_fDirection);
+    };
 
     PLAYERTYPES::STATUS requested = static_cast<PLAYERTYPES::STATUS>(status);
     PLAYERTYPES::STATUS result = m_pPlayerChr->ChangeStatus(requested);
@@ -69,9 +106,9 @@ bool CLeonardoManipulator::StartBossMove(int32 status)
 
 
 // Ultimate Shredder boss controls:
-// Guard + basic = B charge rush, Guard + Shuriken = C electric orbs,
-// Guard + Dash = F leap, and Guard + heavy = the native Nage throw path.
-// Guard + Jump is deliberately left to the universal guard break.
+// Guard + basic = B charge rush and Guard + heavy = the native Nage path.
+// Triangle (guarded or not) is deliberately unassigned. Guard + Jump remains
+// the universal guard break and the F attack is airborne Basic Attack.
 bool CLeonardoManipulator::RunBossMoveChord(void)
 {
     if (!IsUltimateShredder() || (m_input.m_guard != GUARD_ON))
@@ -89,10 +126,7 @@ bool CLeonardoManipulator::RunBossMoveChord(void)
         return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_CHARGE);
 
     if (m_input.m_knife == KNIFE_ON)
-        return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_ELECTRIC);
-
-    if (m_input.m_dash == DASH_ON)
-        return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_JUMP);
+        return true;
 
     return false;
 };

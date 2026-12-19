@@ -735,9 +735,10 @@ bool CHitAttackContainer::IsHitTarget(const CHitAttackData* pAttack, const CHitC
             if (hParent == pCatch->GetObjectHandle())
                 return false;
 
-            // Some player catch registrations can use a different character
-            // handle. Resolve both objects and compare the owning player slot
-            // as a second, explicit self-immunity check.
+            // AI companions intentionally share the human player's slot, so a
+            // slot-only comparison made the whole companion team immune. Keep
+            // the secondary self check only when both slot and character ID
+            // identify the same playable character.
             CGameObject* pParent = CGameObjectManager::GetObject(hParent);
             if (pParent &&
                 (pParent->GetType() == GAMEOBJECTTYPE::CHARACTER) &&
@@ -746,11 +747,15 @@ bool CHitAttackContainer::IsHitTarget(const CHitAttackData* pAttack, const CHitC
                 CCharacter* pParentCharacter = static_cast<CCharacter*>(pParent);
                 CCharacter* pCatchCharacter = static_cast<CCharacter*>(pCatch->GetObject());
                 if ((pParentCharacter->GetCharacterType() == CCharacter::TYPE_PLAYER) &&
-                    (pCatchCharacter->GetCharacterType() == CCharacter::TYPE_PLAYER) &&
-                    (static_cast<CPlayerCharacter*>(pParentCharacter)->GetPlayerNo() ==
-                     static_cast<CPlayerCharacter*>(pCatchCharacter)->GetPlayerNo()))
+                    (pCatchCharacter->GetCharacterType() == CCharacter::TYPE_PLAYER))
                 {
-                    return false;
+                    CPlayerCharacter* pOwner = static_cast<CPlayerCharacter*>(pParentCharacter);
+                    CPlayerCharacter* pVictim = static_cast<CPlayerCharacter*>(pCatchCharacter);
+                    if ((pOwner->GetPlayerNo() == pVictim->GetPlayerNo()) &&
+                        (pOwner->GetID() == pVictim->GetID()))
+                    {
+                        return false;
+                    };
                 };
             };
         };

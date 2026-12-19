@@ -80,8 +80,8 @@ try {
         schemaVersion = 1
         id = 'Playable_Shredder'
         displayName = 'Playable Ultimate Shredder (Mega Shredder)'
-        version = '2.4.0'
-        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. Guard+heavy now follows enemy090 retail Nage timing, damage, hand-bone carry, Nage2 release, sound, direction turn, and throw vector, with a boss-compatible fallback and a 10-second successful-use cooldown. Triangle shurikens live 9 seconds and smart-aim at enemies up to 35 metres within a 45-degree forward cone. All earlier AA, charge, electric, jump, thunder, sword-effect cleanup, and self-immunity fixes remain.'
+        version = '2.5.0'
+        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. Triangle and Guard+Triangle are unassigned. Heavy fires homing lightning blobs; charge levels one and two fire two and three large homing blobs, while full charge performs E Thunder. Airborne Basic performs the F jump impact against enemies and boxes. Nage grabs normal enemies and bosses, carries them through Nage1, then damages and forces a supported thrown/flyaway fall in Nage2. Tengu wave and impact damage companions but not their owner. Charge Rush can steer during B2 only.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = $knownDatHash }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },
@@ -92,7 +92,7 @@ try {
         conflicts = @()
         core = [ordered]@{
             id = 'TMNT2_Composable_Core_v1_US'
-            priority = 170
+            priority = 172
             capabilities = @('intro-skip','msaa','brutal-difficulties','widescreen','ultimate-slashuur','debug-tools-f4','karai-boss-variant','combo-assist','enhanced-graphics','cool-lighting','custom-combo-architect','playable-shredder')
         }
         featureFlags = @('playable-shredder')
