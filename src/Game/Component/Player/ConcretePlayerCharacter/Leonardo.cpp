@@ -655,11 +655,6 @@ namespace PlayableUltimateShredder
                 CLeonardo& shredder = static_cast<CLeonardo&>(Character());
                 if (shredder.BeginBossNage(pEnemy))
                 {
-                    if (pEnemy->Character().StatusSubject().IsContained(ENEMYTYPES::STATUS_CAUGHT))
-                    {
-                        CHitCatchData::RESULT result = static_cast<CHitCatchData::RESULT>(Character().LiftInfo().m_iStatus);
-                        CGameObjectManager::SendMessage(pEnemy, CHARACTERTYPES::MESSAGEID_CATCH, &result);
-                    };
                     m_bBossCaught = true;
                     Character().LiftInfo().m_bLiftSuccess = false;
                 };
@@ -1200,12 +1195,18 @@ void CLeonardo::MessageProc(int32 nMessageID, void* pParam)
 bool CLeonardo::BeginBossNage(CEnemy* pEnemy)
 {
     if (!pEnemy ||
+        !pEnemy->Character().StatusSubject().IsContained(ENEMYTYPES::STATUS_CAUGHT) ||
+        !pEnemy->Character().StatusSubject().IsContained(ENEMYTYPES::STATUS_LIFTED) ||
         !pEnemy->Character().StatusSubject().IsContained(ENEMYTYPES::STATUS_THROWN_FRONT))
         return false;
 
     m_hBossNageTarget = pEnemy->GetHandle();
-    pEnemy->StopAI();
-    pEnemy->Character().Compositor().SetCharacterFlag(CHARACTERTYPES::FLAG_CANCEL_GRAVITY);
+    // Use the enemy's retail throw chain. Stopping AI here resets its status to
+    // IDLE, which is why the previous build visually carried an enemy that was
+    // still attacking. CAUGHT -> LIFTED -> THROWN_FRONT owns the animation,
+    // touchdown damage and flat recovery exactly as a normal retail throw does.
+    CHitCatchData::RESULT result = CHitCatchData::RESULT_THROWFRONT;
+    CGameObjectManager::SendMessage(pEnemy, CHARACTERTYPES::MESSAGEID_CATCH, &result);
     CGameSound::PlayObjectSE(this, SDCODE_SE(4362));
     CGameSound::PlayObjectSE(this, SDCODE_SE(8464));
     return true;
@@ -1224,9 +1225,11 @@ bool CLeonardo::MoveBossNageTargetToHand(void)
 
     RwV3d vLift = *pHand;
     vLift.y += 0.3f;
-    pEnemy->Character().SetDirection(GetDirection());
-    pEnemy->Character().SetPosition(&vLift);
-    pEnemy->Character().Compositor().ResetVelocity();
+    CCharacter::MSG_LIFT_INFO liftInfo = {};
+    liftInfo.m_vPosition = vLift;
+    liftInfo.m_fDirection = GetDirection();
+    liftInfo.m_iStatus = PLAYERTYPES::STATUS_LIFT;
+    CGameObjectManager::SendMessage(pEnemy, CHARACTERTYPES::MESSAGEID_LIFT, &liftInfo);
     return true;
 };
 
@@ -1251,11 +1254,11 @@ void CLeonardo::ReleaseBossNageTarget(bool bThrow)
     target.ClearCharacterFlag(CHARACTERTYPES::FLAG_CANCEL_GRAVITY);
     if (bThrow)
     {
-        // MESSAGEID_THROW expects a normalized arc. The enemy's retail
-        // THROWN_FRONT observer applies its own force and turns touchdown into
-        // the flat bound/fall state where the queued damage is delivered.
-        RwV3d vThrow = { 0.0f, 1.0f, -1.0f };
-        Math::Vec3_Normalize(&vThrow, &vThrow);
+        // Ultimate Shredder's boss Nage sends a horizontal local -Z throw.
+        // Enemy THROWN_FRONT observers multiply this input by 20, so -0.75
+        // reproduces the boss's -15 launch speed without an artificial upward
+        // arc. Touchdown then enters FLYAWAY_BOUND_FRONT and applies damage.
+        RwV3d vThrow = { 0.0f, 0.0f, -0.75f };
         RotateVectorByDirection(&vThrow, &vThrow);
         target.AttackParameter().m_vVelocity = vThrow;
         RwV3d vAttackDirection = vThrow;
@@ -1269,7 +1272,6 @@ void CLeonardo::ReleaseBossNageTarget(bool bThrow)
         RwV3d vRelease = Math::VECTOR3_ZERO;
         CGameObjectManager::SendMessage(pEnemy, CHARACTERTYPES::MESSAGEID_MISSTHROW, &vRelease);
     };
-    pEnemy->StartAI();
 };
 
 

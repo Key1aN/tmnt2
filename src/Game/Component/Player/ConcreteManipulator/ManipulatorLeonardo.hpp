@@ -16,6 +16,11 @@ public:
 
 private:
     bool IsUltimateShredder(void) const;
+    void RememberGuardDirection(void);
     bool RunBossMoveChord(void);
     bool StartBossMove(int32 status);
+
+private:
+    bool m_bGuardDirection;
+    float m_fGuardDirection;
 };

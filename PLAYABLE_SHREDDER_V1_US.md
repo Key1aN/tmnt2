@@ -1,13 +1,13 @@
-# TMNT2 Playable Ultimate Shredder v2.6.0 (US)
+# TMNT2 Playable Ultimate Shredder v2.7.0 (US)
 
 Mega Shredder, also known as Ultimate Shredder, is an additional Leonardo-column
 character on the cumulative T2 Core. It uses the final boss `enemy090`, not the
 limited regular-Shredder character.
 
-v2.6.0 restores the complete C Lightning Blobs sequence to Triangle, makes Heavy
-immediately perform E Thunder, disables charged Heavy, extends Charge Rush steering
-to B1/B2, removes Shredder cooldowns, and restricts smart-targeted Nage to enemies
-with the retail thrown reaction needed for damage, flat landing, and recovery.
+v2.7.0 keeps the v2.6.0 move set and fixes the two video-confirmed control/state
+failures: Charge Rush now preserves the direction held during guard before smart
+targeting, and Nage now drives eligible enemies through their retail catch, lift,
+horizontal throw, touchdown damage, flat landing, and get-up sequence.
 
 ## Selection
 
@@ -19,7 +19,8 @@ Leonardo.
 
 - **A, A:** native `A` into `AA`, including the three-way Tengu Sword blast.
 - **Guard + A:** native boss `B1`-`B4` charge attack. The guard-time stick chooses
-  its initial direction and smart targeting assists toward a nearby enemy. The
+  its initial direction even if guard suppresses movement on the exact attack
+  trigger frame, and smart targeting assists toward an enemy in that direction. The
   stick can steer freely and responsively during `B1` and moving `B2`; `B3` and
   `B4` stay direction-locked.
 - **Triangle:** native boss `C`: two volleys of four slow homing blobs followed
@@ -30,10 +31,10 @@ Leonardo.
   is active at 0.4333 seconds, carries the victim from hand bone 4
   with the original +0.3 offset, chains at 0.5667 seconds, and releases at the
   authored 0.5-second Nage2 event. Nage smart-faces the best eligible target
-  during Nage1. Enemies without the retail `THROWN_FRONT` state cannot be grabbed.
-  Eligible victims receive the retail normalized arc, 20 damage on touchdown,
-  the flat bound/fall reaction, then recovery. Nage has no cooldown, and misses
-  never enter Nage2.
+  during Nage1. Enemies without the retail `CAUGHT`, `LIFTED`, and `THROWN_FRONT`
+  states cannot be grabbed. Eligible victims receive the boss's horizontal launch,
+  20 damage on touchdown, the flat bound/fall reaction, then get up through their
+  retail recovery. Nage has no cooldown, and misses never enter Nage2.
 - **Heavy attack:** native `E` Thunder attack, immediately.
 - **Charged heavy:** disabled for Shredder for now.
 - **Jump, then Basic Attack in the air:** native `F2` air phase and `F3` landing.

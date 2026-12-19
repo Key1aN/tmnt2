@@ -64,8 +64,8 @@ try {
         schemaVersion = 1
         id = 'Debug_Tools_F4'
         displayName = 'Debug Tools - Enemy Health Bars'
-        version = '1.2.35'
-        description = 'Updated cumulative F4 Debug Tools core. Enemy world gauges show one clear health bar instead of posture and combo-break bars. Includes the cumulative core required by Playable Ultimate Shredder v2.6.0, whose feature stays off unless its separate package is enabled.'
+        version = '1.2.36'
+        description = 'Updated cumulative F4 Debug Tools core. Enemy world gauges show one clear health bar instead of posture and combo-break bars. Includes the cumulative core required by Playable Ultimate Shredder v2.7.0, whose feature stays off unless its separate package is enabled.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = 'cadae3cea3ad60a1f61acf4984f47adb15efccc880fe82c254b332196caa04b2' }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },

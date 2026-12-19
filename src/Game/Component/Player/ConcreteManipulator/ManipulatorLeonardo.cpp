@@ -9,6 +9,8 @@
 
 CLeonardoManipulator::CLeonardoManipulator(CPlayerCharacter* pPlayerChr, int32 nControllerNo)
 : CManipulator("leo_mp", pPlayerChr, nControllerNo)
+, m_bGuardDirection(false)
+, m_fGuardDirection(0.0f)
 {
     ;
 };
@@ -64,6 +66,7 @@ bool CLeonardoManipulator::RunAerialCommon(void)
 
 void CLeonardoManipulator::RunGuardReady(void)
 {
+    RememberGuardDirection();
     if (!RunBossMoveChord())
         CManipulator::RunGuardReady();
 };
@@ -71,6 +74,7 @@ void CLeonardoManipulator::RunGuardReady(void)
 
 void CLeonardoManipulator::RunGuard(void)
 {
+    RememberGuardDirection();
     if (!RunBossMoveChord())
         CManipulator::RunGuard();
 };
@@ -83,13 +87,37 @@ bool CLeonardoManipulator::IsUltimateShredder(void) const
 };
 
 
+void CLeonardoManipulator::RememberGuardDirection(void)
+{
+    if (IsUltimateShredder() &&
+        (m_input.m_guard == GUARD_ON) &&
+        (m_input.m_move != MOVE_IDLE))
+    {
+        m_bGuardDirection = true;
+        m_fGuardDirection = m_input.m_fDirection;
+    };
+};
+
+
 bool CLeonardoManipulator::StartBossMove(int32 status)
 {
-    if (m_input.m_move != MOVE_IDLE)
+    bool bDirection = (m_input.m_move != MOVE_IDLE);
+    float fDirection = m_input.m_fDirection;
+    if ((status == PlayableUltimateShredder::STATUS_BOSS_CHARGE) &&
+        m_bGuardDirection)
     {
-        m_pPlayerChr->SetDirection(m_input.m_fDirection);
+        // Guard can suppress movement on the exact button-trigger frame. Use
+        // the last live stick direction captured while guard was held so B1
+        // starts where the player aimed instead of reusing Shredder's facing.
+        bDirection = true;
+        fDirection = m_fGuardDirection;
+    };
+
+    if (bDirection)
+    {
+        m_pPlayerChr->SetDirection(fDirection);
         if (status == PlayableUltimateShredder::STATUS_BOSS_CHARGE)
-            static_cast<CLeonardo*>(m_pPlayerChr)->SetChargeRushDirection(m_input.m_fDirection);
+            static_cast<CLeonardo*>(m_pPlayerChr)->SetChargeRushDirection(fDirection);
     };
 
     PLAYERTYPES::STATUS requested = static_cast<PLAYERTYPES::STATUS>(status);
@@ -113,8 +141,16 @@ bool CLeonardoManipulator::StartBossMove(int32 status)
 // Guard + Jump remains the universal guard break and F is airborne Basic.
 bool CLeonardoManipulator::RunBossMoveChord(void)
 {
-    if (!IsUltimateShredder() || (m_input.m_guard != GUARD_ON))
+    if (!IsUltimateShredder())
         return false;
+
+    if (m_input.m_guard != GUARD_ON)
+    {
+        m_bGuardDirection = false;
+        return false;
+    };
+
+    RememberGuardDirection();
 
     // Test lift first because Guard + heavy also reports ATTACK_B.
     if (m_input.m_lift == LIFT_ON)
