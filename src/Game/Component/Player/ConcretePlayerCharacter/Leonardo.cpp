@@ -592,6 +592,10 @@ namespace PlayableUltimateShredder
         m_vVelocity = Math::VECTOR3_ZERO;
         Character().ResetVelocity();
         Character().ResetAcceleration();
+        // Guard deliberately fixes character direction. Clear that lock before
+        // applying the captured analog angle; otherwise SetDirection silently
+        // rejects the turn and B1/B2 keep Shredder's pre-guard facing.
+        Character().ClearCharacterFlag(CHARACTERTYPES::FLAG_FIXED_DIRECTION);
         Character().ChangeMotion("B1", true);
         Character().SetCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL);
         Character().SetMotionSpeed(1.12f);

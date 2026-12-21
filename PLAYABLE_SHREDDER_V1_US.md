@@ -1,11 +1,11 @@
-# TMNT2 Playable Ultimate Shredder v2.9.0 (US)
+# TMNT2 Playable Ultimate Shredder v2.9.1 (US)
 
 Mega Shredder, also known as Ultimate Shredder, is an additional Leonardo-column
 character on the cumulative T2 Core. It uses the final boss `enemy090`, not the
 limited regular-Shredder character.
 
-v2.9.0 removes playable Nage, makes a direction held throughout Guard
-authoritative for Charge Rush, and replaces every custom C Lightning Blob
+v2.9.1 removes playable Nage, makes a direction held throughout Guard
+authoritative for Charge Rush by clearing Guard's fixed-direction lock, and replaces every custom C Lightning Blob
 adjustment with enemy090's retail projectile and electric-effect behavior.
 
 ## Selection
