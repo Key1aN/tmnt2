@@ -22,6 +22,18 @@ CLeonardoManipulator::~CLeonardoManipulator(void)
 };
 
 
+void CLeonardoManipulator::OnInputAnalyzed(void)
+{
+    if (!IsUltimateShredder())
+        return;
+
+    if (m_input.m_guard == GUARD_ON)
+        RememberGuardDirection();
+    else
+        m_bGuardDirection = false;
+};
+
+
 void CLeonardoManipulator::BranchForStatus(PLAYERTYPES::STATUS status)
 {
     if (IsUltimateShredder() &&
@@ -113,6 +125,9 @@ bool CLeonardoManipulator::StartBossMove(int32 status)
         fDirection = m_fGuardDirection;
     };
 
+    if ((status == PlayableUltimateShredder::STATUS_BOSS_CHARGE) && !bDirection)
+        static_cast<CLeonardo*>(m_pPlayerChr)->ClearChargeRushDirection();
+
     if (bDirection)
     {
         m_pPlayerChr->SetDirection(fDirection);
@@ -125,18 +140,12 @@ bool CLeonardoManipulator::StartBossMove(int32 status)
 #if defined(TARGET_PC)
     CPCCrashReporter::Breadcrumb("PLAYABLE_ULTIMATE_SHREDDER guard_move status=%d result=%d", status, static_cast<int32>(result));
 #endif /* defined(TARGET_PC) */
-    if ((requested == PLAYERTYPES::STATUS_LIFT) &&
-        (result == PLAYERTYPES::STATUS_LIFT_CHALLENGE))
-    {
-        return true;
-    };
-
     return (result == requested);
 };
 
 
 // Ultimate Shredder boss controls:
-// Guard + basic = B charge rush and Guard + heavy = the native Nage path.
+// Guard + basic = B charge rush. Guard + heavy is intentionally unassigned.
 // Guard + Triangle remains unassigned; unguarded Triangle is C Lightning Blobs.
 // Guard + Jump remains the universal guard break and F is airborne Basic.
 bool CLeonardoManipulator::RunBossMoveChord(void)
@@ -152,9 +161,10 @@ bool CLeonardoManipulator::RunBossMoveChord(void)
 
     RememberGuardDirection();
 
-    // Test lift first because Guard + heavy also reports ATTACK_B.
+    // Nage is intentionally unavailable. Consume Guard + heavy before its
+    // overlapping ATTACK_B input can start E Thunder or the retail lift path.
     if (m_input.m_lift == LIFT_ON)
-        return StartBossMove(PLAYERTYPES::STATUS_LIFT);
+        return true;
 
     if (m_input.m_attack == ATTACK_A)
         return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_CHARGE);

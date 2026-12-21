@@ -80,8 +80,8 @@ try {
         schemaVersion = 1
         id = 'Playable_Shredder'
         displayName = 'Playable Ultimate Shredder (Mega Shredder)'
-        version = '2.8.0'
-        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. Triangle performs the complete C Lightning Blobs sequence with distance-weighted smart targeting, excludes the 30-degree rear cone, distributes volleys across multiple enemies, and gives the large finishers longer range. Guard+Triangle remains unassigned. Heavy immediately performs E Thunder and Shredder charge-heavy is disabled. Charge Rush remembers the held guard-stick direction before smart targeting, steers during B1/B2, and locks B3/B4. Nage has no cooldown, uses the retail CAUGHT/LIFTED/THROWN_FRONT chain, reproduces the boss horizontal launch, applies touchdown damage, and forces the flat bound/get-up reaction. All Shredder-specific cooldowns are removed.'
+        version = '2.9.0'
+        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. Triangle now mirrors enemy090 retail C Lightning Blobs: the original body/hand effect sequence, two four-ball volleys with the boss target-slot assignment and exact speed/lifetime/damage, then two straight large finishers with exact retail scale/speed/damage. Guard+Triangle and Guard+heavy are unassigned; playable Nage is removed. Heavy immediately performs E Thunder and Shredder charge-heavy is disabled. Charge Rush uses the latest valid direction held throughout Guard without smart targeting overwriting it, steers during B1/B2, and locks B3/B4. All Shredder-specific cooldowns are removed.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = $knownDatHash }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },

@@ -3,7 +3,6 @@
 #include "Game/Component/Player/PlayerCharacter.hpp"
 #include "Game/Component/Player/PlayerStatus.hpp"
 #include "Game/Component/Player/ConcretePlayerStatus/PlayerStatusAttack.hpp"
-#include "Game/Component/Player/ConcretePlayerStatus/PlayerStatusThrow.hpp"
 #include "Game/Component/Enemy/ConcreteAIModerator/BaseAI6034.hpp"
 
 class CEnemy;
@@ -50,7 +49,6 @@ namespace PlayableUltimateShredder
         STATUS_BOSS_CHARGE = PLAYERTYPES::NORMALMAX,
         STATUS_BOSS_ELECTRIC,
         STATUS_BOSS_JUMP,
-        STATUS_BOSS_THROW,
         STATUS_BOSS_MAX,
     };
 
@@ -92,29 +90,6 @@ namespace PlayableUltimateShredder
         bool m_bShot;
     };
 
-    class CShredderLiftChallenge : public PlayerStatus::CLiftChallenge
-    {
-    public:
-        virtual void OnAttach(void) override;
-        virtual void OnDetach(void) override;
-        virtual void OnRun(void) override;
-
-    private:
-        bool m_bBossCaught;
-    };
-
-    class CBossThrowImpact : public CStatus
-    {
-    public:
-        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
-        virtual void OnAttach(void) override;
-        virtual void OnDetach(void) override;
-        virtual void OnRun(void) override;
-
-    private:
-        bool m_bImpact;
-    };
-
     class CChargeRush : public PlayerStatus::CAttackCommon
     {
     public:
@@ -139,7 +114,12 @@ namespace PlayableUltimateShredder
 
     private:
         int32 m_shotStep;
-        uint32 m_ahElectric[3];
+        int32 m_bodyEffectStep;
+        Utils6034::CBodyElecEffectManager m_bodyElectric;
+        Utils6034::CTraceEffect m_aHandElectric[2];
+        Utils6034::CBoneTracer m_aHandTracer[2];
+        Utils6034::CFixTimer m_bodyEffectTimer;
+        Utils6034::CFixTimer m_handEffectTimer;
     };
 
     class CFJumpAttack : public CStatus
@@ -179,17 +159,13 @@ public:
     virtual void MessageProc(int32 nMessageID, void* pParam) override;
 
     bool IsShredderVariant(void) const { return m_bShredderVariant; };
-    bool BeginBossNage(CEnemy* pEnemy);
-    CEnemy* GetBossNageTarget(void) const;
-    bool MoveBossNageTargetToHand(void);
-    void ReleaseBossNageTarget(bool bThrow);
     void SetChargeRushDirection(float fDirection);
+    void ClearChargeRushDirection(void);
     bool GetChargeRushDirection(float* pDirection) const;
 
 private:
     bool m_bShredderVariant;
     bool m_bSwordTraceActive;
-    uint32 m_hBossNageTarget;
     bool m_bChargeRushDirection;
     float m_fChargeRushDirection;
     PlayableUltimateShredder::CPlayerSwordTracer m_swordBoneTracer;

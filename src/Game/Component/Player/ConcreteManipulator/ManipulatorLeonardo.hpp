@@ -8,6 +8,7 @@ class CLeonardoManipulator : public CManipulator
 public:
     CLeonardoManipulator(CPlayerCharacter* pPlayerChr, int32 nControllerNo);
     virtual ~CLeonardoManipulator(void);
+    virtual void OnInputAnalyzed(void) override;
     virtual void BranchForStatus(PLAYERTYPES::STATUS status) override;
     virtual void RunGrounding(void) override;
     virtual bool RunAerialCommon(void) override;

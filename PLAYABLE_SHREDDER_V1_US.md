@@ -1,13 +1,12 @@
-# TMNT2 Playable Ultimate Shredder v2.8.0 (US)
+# TMNT2 Playable Ultimate Shredder v2.9.0 (US)
 
 Mega Shredder, also known as Ultimate Shredder, is an additional Leonardo-column
 character on the cumulative T2 Core. It uses the final boss `enemy090`, not the
 limited regular-Shredder character.
 
-v2.8.0 keeps the v2.7.0 Charge Rush and Nage fixes and improves C Lightning
-Blobs: nearby targets are preferred, enemies in the 30-degree cone directly
-behind Shredder are excluded, volleys spread across multiple valid enemies, and
-the large finishing projectiles travel farther and can acquire distant targets.
+v2.9.0 removes playable Nage, makes a direction held throughout Guard
+authoritative for Charge Rush, and replaces every custom C Lightning Blob
+adjustment with enemy090's retail projectile and electric-effect behavior.
 
 ## Selection
 
@@ -19,26 +18,19 @@ Leonardo.
 
 - **A, A:** native `A` into `AA`, including the three-way Tengu Sword blast.
 - **Guard + A:** native boss `B1`-`B4` charge attack. The guard-time stick chooses
-  its initial direction even if guard suppresses movement on the exact attack
-  trigger frame, and smart targeting assists toward an enemy in that direction. The
-  stick can steer freely and responsively during `B1` and moving `B2`; `B3` and
-  `B4` stay direction-locked.
+  its initial direction even if it returned to neutral on the exact attack
+  trigger frame. That captured direction has priority and cannot be overwritten
+  by automatic targeting. The stick can steer during `B1` and moving `B2`;
+  `B3` and `B4` stay direction-locked.
 - **Triangle:** native boss `C`: two volleys of four slow homing blobs followed
-  by two fast homing finishing projectiles. Targets are ranked primarily by
-  distance with a smaller facing cost. The rear 30-degree cone is excluded, and
-  projectile assignments rotate through the ranked list so crowds are covered
-  instead of every blob choosing one enemy. Slow blobs acquire living enemies
-  within 40 metres; the larger finishers acquire within 60 metres and have a
-  six-second lifetime for longer travel.
+  by two fast straight finishing projectiles. The slow balls use the boss's
+  nearest-target list and four spatial target slots, including its original
+  odd-target duplication rule. Their exact boss values are speed `4.0`, lifetime
+  `3.5`, damage `5`, scale `1.0`, and knock status. The straight finishers use
+  scale `4.0`, speed `23.0`, and damage `12`, with no custom lifetime or homing.
+  The body and hand lightning effects use the boss's original timing sequence.
 - **Guard + Triangle:** unassigned.
-- **Guard + heavy attack:** enemy090's retail `Nage1`/`Nage2` sequence. The catch
-  is active at 0.4333 seconds, carries the victim from hand bone 4
-  with the original +0.3 offset, chains at 0.5667 seconds, and releases at the
-  authored 0.5-second Nage2 event. Nage smart-faces the best eligible target
-  during Nage1. Enemies without the retail `CAUGHT`, `LIFTED`, and `THROWN_FRONT`
-  states cannot be grabbed. Eligible victims receive the boss's horizontal launch,
-  20 damage on touchdown, the flat bound/fall reaction, then get up through their
-  retail recovery. Nage has no cooldown, and misses never enter Nage2.
+- **Guard + heavy attack:** unassigned. Playable Nage is removed completely.
 - **Heavy attack:** native `E` Thunder attack, immediately.
 - **Charged heavy:** disabled for Shredder for now.
 - **Jump, then Basic Attack in the air:** native `F2` air phase and `F3` landing.
@@ -60,8 +52,8 @@ away from Shredder cannot leave a frozen sword effect in the stage.
 
 ## Boss move audit
 
-The playable mapping uses `A`/`AA`, `B1`-`B4`, `C`, `E`, `F2`/`F3`, and
-`Nage1`/`Nage2`. `F1` is omitted because
+The playable mapping uses `A`/`AA`, `B1`-`B4`, `C`, `E`, and `F2`/`F3`.
+`Nage1`/`Nage2` are intentionally unused. `F1` is omitted because
 F now starts only after a normal jump. The retail low-health AI can repeat the same
 `B1`-`B4` charge three times; this is a behavior loop, not a hidden animation or
 separate attack. The remaining motions are movement and support states (`Dash`,

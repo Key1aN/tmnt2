@@ -97,6 +97,7 @@ public:
     CManipulator(const char* pszName, CPlayerCharacter* pPlayerChr, int32 nControllerNo);
     virtual ~CManipulator(void);
     virtual void Run(void) override;
+    virtual void OnInputAnalyzed(void);
     virtual void BranchForStatus(PLAYERTYPES::STATUS status);
     virtual void RunIdle(void);
     virtual void RunWalk(void);

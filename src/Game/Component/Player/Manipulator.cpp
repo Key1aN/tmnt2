@@ -115,6 +115,7 @@ void CManipulator::Run(void)
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
     AnalyzeInputDevice();
     SetConfusionInput();
+    OnInputAnalyzed();
     SetSpecificAbilityFlag();
 #if defined(TMNT2_DEBUG_TOOLS)
     // Custom Combo Architect: who drives this slot (pad, not AI / demo) and
@@ -126,6 +127,12 @@ void CManipulator::Run(void)
         return;
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
     BranchForStatus(m_pPlayerChr->GetStatus());
+};
+
+
+void CManipulator::OnInputAnalyzed(void)
+{
+    ;
 };
 
 
