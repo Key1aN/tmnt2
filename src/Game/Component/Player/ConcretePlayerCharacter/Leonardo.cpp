@@ -435,7 +435,16 @@ namespace PlayableUltimateShredder
     };
 
 
-    static CTracer* MakeElectricTarget(CPlayerCharacter* pPlayer, int32 targetOffset)
+    struct ELECTRICTARGET
+    {
+        CEnemy* m_pEnemy;
+        float   m_fScore;
+    };
+
+
+    static CTracer* MakeElectricTarget(CPlayerCharacter* pPlayer,
+                                       int32 targetOffset,
+                                       float fMaximumDistance)
     {
         const int32 enemyMax = CGameProperty::GetEnemyMax();
         if (enemyMax <= 0)
@@ -444,11 +453,11 @@ namespace PlayableUltimateShredder
         RwV3d vOrigin = Math::VECTOR3_ZERO;
         pPlayer->GetBodyPosition(&vOrigin);
         const float fReference = pPlayer->GetDirection();
-        float fBestScore = 1000000.0f;
-        CEnemy* pBest = nullptr;
-        for (int32 step = 0; step < enemyMax; ++step)
+        const float fRearLimit = MATH_DEG2RAD(150.0f);
+        ELECTRICTARGET aTarget[GAMETYPES::ENEMY_MAX];
+        int32 targetCount = 0;
+        for (int32 index = 0; (index < enemyMax) && (index < GAMETYPES::ENEMY_MAX); ++index)
         {
-            const int32 index = (targetOffset + step) % enemyMax;
             CEnemy* pEnemy = CGameProperty::GetEnemy(index);
             if (!pEnemy || (pEnemy->GetHP() <= 0) || !pEnemy->Character().IsRunning())
                 continue;
@@ -458,27 +467,41 @@ namespace PlayableUltimateShredder
             const float dx = vTarget.x - vOrigin.x;
             const float dz = vTarget.z - vOrigin.z;
             const float fSq = (dx * dx) + (dz * dz);
-            if ((fSq < 0.01f) || (fSq > (40.0f * 40.0f)))
+            if ((fSq < 0.01f) || (fSq > (fMaximumDistance * fMaximumDistance)))
                 continue;
 
             const float fDirection = Math::ATan2(dx, dz);
             const float fDiff = std::fabs(Math::RadianCorrection(fDirection - fReference));
-            const float fScore = fSq + (fDiff * 32.0f);
-            if (fScore < fBestScore)
+            // Only reject the 30-degree cone directly behind Shredder. Within
+            // the usable arc, actual distance dominates a smaller facing cost.
+            if (fDiff > fRearLimit)
+                continue;
+
+            ELECTRICTARGET target = { pEnemy, std::sqrt(fSq) + (fDiff * 1.5f) };
+            int32 insertAt = targetCount;
+            while ((insertAt > 0) && (aTarget[insertAt - 1].m_fScore > target.m_fScore))
             {
-                fBestScore = fScore;
-                pBest = pEnemy;
+                aTarget[insertAt] = aTarget[insertAt - 1];
+                --insertAt;
             };
+            aTarget[insertAt] = target;
+            ++targetCount;
         };
 
-        return (pBest ? static_cast<CTracer*>(new CElectricBodyTracer(pBest)) : nullptr);
+        if (targetCount <= 0)
+            return nullptr;
+
+        // Cycling through the ranked list prevents an entire volley from
+        // dogpiling one target while still giving nearer enemies first claim.
+        CEnemy* pTarget = aTarget[targetOffset % targetCount].m_pEnemy;
+        return static_cast<CTracer*>(new CElectricBodyTracer(pTarget));
     };
 
 
     // The retail C attack emits four slow homing-looking blobs from both hands
     // on each of its first two timing marks. Preserve that visible spread while
     // keeping the playable instances player-owned for correct damage routing.
-    static void FireBossElectricVolley(CPlayerCharacter* pPlayer)
+    static void FireBossElectricVolley(CPlayerCharacter* pPlayer, int32 targetBase)
     {
         const RwV3d vForwardLocal = { 0.0f, 0.0f, 1.0f };
         RwV3d vForward = Math::VECTOR3_ZERO;
@@ -500,12 +523,14 @@ namespace PlayableUltimateShredder
             // A slightly larger collision sphere plus a longer lifetime makes
             // the small retail blobs reach and damage the enemy they visibly
             // track instead of expiring or slipping past its feet.
-            FireElectricBallAt(pPlayer, vPosition, vDirection, MakeElectricTarget(pPlayer, i), 6.0f, 6.0f, 7, 1.35f);
+            FireElectricBallAt(pPlayer, vPosition, vDirection,
+                               MakeElectricTarget(pPlayer, targetBase + i, 40.0f),
+                               6.0f, 6.0f, 7, 1.35f);
         };
     };
 
 
-    static void FireBossElectricFinish(CPlayerCharacter* pPlayer)
+    static void FireBossElectricFinish(CPlayerCharacter* pPlayer, int32 targetBase)
     {
         const RwV3d vForwardLocal = { 0.0f, 0.0f, 1.0f };
         RwV3d vForward = Math::VECTOR3_ZERO;
@@ -514,7 +539,11 @@ namespace PlayableUltimateShredder
         for (int32 i = 0; i < COUNT_OF(aBone); ++i)
         {
             RwV3d vPosition = *pPlayer->GetModel()->GetBonePositionFromID(aBone[i]);
-            FireElectricBallAt(pPlayer, vPosition, vForward, MakeElectricTarget(pPlayer, i), 23.0f, 3.5f, 12, 4.0f);
+            // The large finishers can acquire farther enemies and remain alive
+            // long enough to cross large arenas instead of vanishing early.
+            FireElectricBallAt(pPlayer, vPosition, vForward,
+                               MakeElectricTarget(pPlayer, targetBase + i, 60.0f),
+                               23.0f, 6.0f, 12, 4.0f);
         };
     };
 
@@ -896,9 +925,9 @@ namespace PlayableUltimateShredder
         if (Character().TestCharacterFlag(CHARACTERTYPES::FLAG_OCCURED_TIMING))
         {
             if (m_shotStep < 2)
-                FireBossElectricVolley(m_pPlayerChr);
+                FireBossElectricVolley(m_pPlayerChr, m_shotStep * 4);
             else if (m_shotStep == 2)
-                FireBossElectricFinish(m_pPlayerChr);
+                FireBossElectricFinish(m_pPlayerChr, m_shotStep * 4);
             ++m_shotStep;
         };
 

@@ -1,13 +1,13 @@
-# TMNT2 Playable Ultimate Shredder v2.7.0 (US)
+# TMNT2 Playable Ultimate Shredder v2.8.0 (US)
 
 Mega Shredder, also known as Ultimate Shredder, is an additional Leonardo-column
 character on the cumulative T2 Core. It uses the final boss `enemy090`, not the
 limited regular-Shredder character.
 
-v2.7.0 keeps the v2.6.0 move set and fixes the two video-confirmed control/state
-failures: Charge Rush now preserves the direction held during guard before smart
-targeting, and Nage now drives eligible enemies through their retail catch, lift,
-horizontal throw, touchdown damage, flat landing, and get-up sequence.
+v2.8.0 keeps the v2.7.0 Charge Rush and Nage fixes and improves C Lightning
+Blobs: nearby targets are preferred, enemies in the 30-degree cone directly
+behind Shredder are excluded, volleys spread across multiple valid enemies, and
+the large finishing projectiles travel farther and can acquire distant targets.
 
 ## Selection
 
@@ -24,8 +24,12 @@ Leonardo.
   stick can steer freely and responsively during `B1` and moving `B2`; `B3` and
   `B4` stay direction-locked.
 - **Triangle:** native boss `C`: two volleys of four slow homing blobs followed
-  by two fast homing finishing projectiles. Target selection scores direction
-  and distance and tracks living enemies up to 40 metres away.
+  by two fast homing finishing projectiles. Targets are ranked primarily by
+  distance with a smaller facing cost. The rear 30-degree cone is excluded, and
+  projectile assignments rotate through the ranked list so crowds are covered
+  instead of every blob choosing one enemy. Slow blobs acquire living enemies
+  within 40 metres; the larger finishers acquire within 60 metres and have a
+  six-second lifetime for longer travel.
 - **Guard + Triangle:** unassigned.
 - **Guard + heavy attack:** enemy090's retail `Nage1`/`Nage2` sequence. The catch
   is active at 0.4333 seconds, carries the victim from hand bone 4
