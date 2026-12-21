@@ -12,6 +12,7 @@
 
 class CEnemyCharacter;
 class CCharacterCompositor;
+class CCharacter;
 class CPlayerStateWatcher;
 
 
@@ -245,12 +246,12 @@ namespace Utils6034
         virtual const RwV3d& GetPosition(void) const override;
         virtual const RwV3d& GetDirection(void) const override;
         virtual void OnUpdate(void) override;
-        void Initialize(const CCharacterCompositor* pChrCompositor, int32 iBoneID);
+        void Initialize(const CCharacter* pCharacter, int32 iBoneID);
         void SetDirection(const RwV3d* pvecDirection);
         void SetOffset(const RwV3d* pvecOffset);
 
     protected:
-        const CCharacterCompositor* m_pChrCompositor;
+        const CCharacter* m_pChrCompositor;
         int32 m_iBoneID;
         RwV3d m_vecOffset;
         RwV3d m_vecDirection;
@@ -364,7 +365,7 @@ namespace Utils6034
         void SwitchAllEffectOn(bool bOn);
         void SetUpdateStepTime(float fStepTime);
         void SetDispType(bool bToOn, bool bFootToHead);
-        void SetCharacter(const CCharacterCompositor* pChrCompositor);
+        void SetCharacter(const CCharacter* pCharacter);
         void SetEffect(int32 iEffectIndex);
 
     protected:

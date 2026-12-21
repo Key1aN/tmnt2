@@ -36,6 +36,8 @@ jobs:
             "src/Game/Component/CombatOverhaul/CombatOverhaul.cpp",
             "src/Game/Component/CombatOverhaul/CombatOverhaul.hpp",
             "src/Game/Component/Effect/Magic.cpp",
+            "src/Game/Component/Enemy/ConcreteAIModerator/BaseAI6034.cpp",
+            "src/Game/Component/Enemy/ConcreteAIModerator/BaseAI6034.hpp",
             "src/Game/Component/GameMain/GameTypes.hpp",
             "src/Game/Component/GameMain/LoadInfo/EnbuLoadInfo.cpp",
             "src/Game/Component/GameMain/LoadInfo/PlayerLoadInfo.cpp",

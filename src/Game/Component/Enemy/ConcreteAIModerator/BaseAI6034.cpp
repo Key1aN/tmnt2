@@ -863,11 +863,11 @@ namespace Utils6034
     };
 
 
-    void CBoneTracer::Initialize(const CCharacterCompositor* pChrCompositor, int32 iBoneID)
+    void CBoneTracer::Initialize(const CCharacter* pCharacter, int32 iBoneID)
     {
         ASSERT(m_pChrCompositor == nullptr);
 
-        m_pChrCompositor = pChrCompositor;
+        m_pChrCompositor = pCharacter;
         m_iBoneID = iBoneID;
     };
 
@@ -1355,18 +1355,18 @@ namespace Utils6034
     };
 
 
-    void CBodyElecEffectManager::SetCharacter(const CCharacterCompositor* pChrCompositor)
+    void CBodyElecEffectManager::SetCharacter(const CCharacter* pCharacter)
     {
-        m_aBoneTracer[0].Initialize(pChrCompositor, 6);
-        m_aBoneTracer[1].Initialize(pChrCompositor, 5);
-        m_aBoneTracer[2].Initialize(pChrCompositor, 13);
-        m_aBoneTracer[3].Initialize(pChrCompositor, 14);
-        m_aBoneTracer[4].Initialize(pChrCompositor, 2);
-        m_aBoneTracer[5].Initialize(pChrCompositor, 9);
-        m_aBoneTracer[6].Initialize(pChrCompositor, 15);
-        m_aBoneTracer[7].Initialize(pChrCompositor, 18);
-        m_aBoneTracer[8].Initialize(pChrCompositor, 4);
-        m_aBoneTracer[9].Initialize(pChrCompositor, 3);
+        m_aBoneTracer[0].Initialize(pCharacter, 6);
+        m_aBoneTracer[1].Initialize(pCharacter, 5);
+        m_aBoneTracer[2].Initialize(pCharacter, 13);
+        m_aBoneTracer[3].Initialize(pCharacter, 14);
+        m_aBoneTracer[4].Initialize(pCharacter, 2);
+        m_aBoneTracer[5].Initialize(pCharacter, 9);
+        m_aBoneTracer[6].Initialize(pCharacter, 15);
+        m_aBoneTracer[7].Initialize(pCharacter, 18);
+        m_aBoneTracer[8].Initialize(pCharacter, 4);
+        m_aBoneTracer[9].Initialize(pCharacter, 3);
     };
 
 
