@@ -45,6 +45,7 @@ jobs:
             "src/Game/Component/Player/ConcreteManipulator/ManipulatorLeonardo.cpp",
             "src/Game/Component/Player/ConcreteManipulator/ManipulatorLeonardo.hpp",
             "src/Game/Component/Player/Manipulator.cpp",
+            "src/Game/Component/Player/Manipulator.hpp",
             "src/Game/Component/Player/PlayerCharacter.cpp",
             "src/Game/Component/Player/PlayerCharacter.hpp",
             "src/Game/System/Hit/HitAttackManager.cpp",
