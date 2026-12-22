@@ -123,7 +123,9 @@ namespace PlayableUltimateShredder
     static const char* MODEL_NAME = "mega_shredder";
     static const float ATTACK_POWER_SCALE = 0.7f;
     static const float COMBO_MOTION_SPEED = 1.18f;
-    static void FaceChargeTarget(CPlayerCharacter& chr, float fReferenceDirection)
+    static float FindChargeTargetDirection(CPlayerCharacter& chr,
+                                           float fReferenceDirection,
+                                           float fMaxCorrection)
     {
         RwV3d vMe = Math::VECTOR3_ZERO;
         chr.GetFootPosition(&vMe);
@@ -163,8 +165,21 @@ namespace PlayableUltimateShredder
             };
         };
 
-        if (bFound)
-            chr.SetDirection(fBestDirection);
+        if (!bFound)
+            return fReferenceDirection;
+
+        float fCorrection = fBestDirection - fReferenceDirection;
+        while (fCorrection > MATH_PI) fCorrection -= MATH_PI2;
+        while (fCorrection < -MATH_PI) fCorrection += MATH_PI2;
+        if (fCorrection > fMaxCorrection) fCorrection = fMaxCorrection;
+        if (fCorrection < -fMaxCorrection) fCorrection = -fMaxCorrection;
+        return (fReferenceDirection + fCorrection);
+    };
+
+
+    static void FaceChargeTarget(CPlayerCharacter& chr, float fReferenceDirection)
+    {
+        chr.SetDirection(FindChargeTargetDirection(chr, fReferenceDirection, MATH_PI));
     };
 
 
@@ -607,8 +622,10 @@ namespace PlayableUltimateShredder
         if (static_cast<CLeonardo&>(Character()).GetChargeRushDirection(&fGuardDirection))
             Character().SetDirection(fGuardDirection);
         else
+        {
             FaceChargeTarget(Character(), Character().GetDirection());
-        static_cast<CLeonardo&>(Character()).SetChargeRushDirection(Character().GetDirection());
+            static_cast<CLeonardo&>(Character()).SetChargeRushDirection(Character().GetDirection());
+        };
         PlayerStatus::CAttackCommon::OnAttach();
 
 #if defined(TARGET_PC)
@@ -1187,7 +1204,11 @@ void CLeonardo::OnMessageAttackResult(CHitCatchData* pCatch)
 void CLeonardo::SetChargeRushDirection(float fDirection)
 {
     m_bChargeRushDirection = true;
-    m_fChargeRushDirection = fDirection;
+    // Preserve the guard-stick direction while allowing only a subtle target
+    // correction. This assist is intentionally capped so it cannot recreate
+    // the old problem where targeting overrode the player's chosen direction.
+    m_fChargeRushDirection = PlayableUltimateShredder::FindChargeTargetDirection(
+        *this, fDirection, MATH_DEG2RAD(8.0f));
 };
 
 
@@ -1295,7 +1316,10 @@ void CLeonardo::ReleaseBossThrow(bool bThrow)
     RwV3d vThrow = Math::VECTOR3_ZERO;
     if (bThrow)
     {
-        const RwV3d vLocalThrow = { 0.0f, 0.0f, -15.0f };
+        // Ultimate Shredder sends -15 directly to a player. Enemy
+        // CThrownFrontStatusObserver multiplies incoming XZ velocity by 20,
+        // so -0.75 produces the same effective retail release speed of -15.
+        const RwV3d vLocalThrow = { 0.0f, 0.0f, -0.75f };
         RotateVectorByDirection(&vThrow, &vLocalThrow);
         CGameObjectManager::SendMessage(pTarget, CHARACTERTYPES::MESSAGEID_THROW, &vThrow);
     }

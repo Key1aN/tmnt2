@@ -80,8 +80,8 @@ try {
         schemaVersion = 1
         id = 'Playable_Shredder'
         displayName = 'Playable Ultimate Shredder (Mega Shredder)'
-        version = '2.10.0'
-        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. Triangle mirrors enemy090 retail C Lightning Blobs. Guard+heavy now performs enemy090 retail Nage: Nage1 must make a real throw hit, the caught enemy follows hand bone 4 with the boss offset, and Nage2 releases it with the boss timing and throw vector. Guard+Triangle is unassigned. Heavy immediately performs E Thunder and Shredder charge-heavy is disabled. Charge Rush uses the latest valid direction held throughout Guard, steers during B1/B2, and locks B3/B4. All Shredder-specific cooldowns are removed.'
+        version = '2.10.1'
+        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. Triangle mirrors enemy090 retail C Lightning Blobs. Guard+heavy performs enemy090 retail Nage; its enemy release velocity compensates for the native enemy thrown-state multiplier so the resulting toss speed matches the boss throwing a player. Guard+Triangle is unassigned. Heavy immediately performs E Thunder and Shredder charge-heavy is disabled. Charge Rush preserves the latest guard-stick direction with an eight-degree target-assist cap, steers during B1/B2, and locks B3/B4. All Shredder-specific cooldowns are removed.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = $knownDatHash }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },

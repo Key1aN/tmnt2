@@ -1,13 +1,14 @@
-# TMNT2 Playable Ultimate Shredder v2.10.0 (US)
+# TMNT2 Playable Ultimate Shredder v2.10.1 (US)
 
 Mega Shredder, also known as Ultimate Shredder, is an additional Leonardo-column
 character on the cumulative T2 Core. It uses the final boss `enemy090`, not the
 limited regular-Shredder character.
 
-v2.10.0 restores Ultimate Shredder's retail Nage sequence on Guard + Heavy,
-makes a direction held throughout Guard authoritative for Charge Rush by
-clearing Guard's fixed-direction lock, and keeps enemy090's retail projectile
-and electric-effect behavior for C Lightning Blobs.
+v2.10.1 compensates for the enemy thrown-state velocity multiplier so playable
+Nage tosses enemies at the same effective speed as the boss tosses a player.
+Charge Rush keeps the corrected guard-stick direction and adds only a small,
+eight-degree target-assist cap. Enemy090's retail C Lightning Blobs remain
+unchanged.
 
 ## Selection
 
@@ -20,9 +21,9 @@ Leonardo.
 - **A, A:** native `A` into `AA`, including the three-way Tengu Sword blast.
 - **Guard + A:** native boss `B1`-`B4` charge attack. The guard-time stick chooses
   its initial direction even if it returned to neutral on the exact attack
-  trigger frame. That captured direction has priority and cannot be overwritten
-  by automatic targeting. The stick can steer during `B1` and moving `B2`;
-  `B3` and `B4` stay direction-locked.
+  trigger frame. A nearby enemy can adjust that direction by at most eight
+  degrees, so assist cannot override the player's chosen side. The stick can
+  steer during `B1` and moving `B2`; `B3` and `B4` stay direction-locked.
 - **Triangle:** native boss `C`: two volleys of four slow homing blobs followed
   by two fast straight finishing projectiles. The slow balls use the boss's
   nearest-target list and four spatial target slots, including its original
@@ -34,8 +35,10 @@ Leonardo.
 - **Guard + heavy attack:** native boss `Nage1`/`Nage2`. `Nage1` must actually
   connect with a retail-throwable enemy; only then is the target caught and
   carried at hand bone 4 with offset `(0, 0.3, 0)`. At the original chain point
-  Shredder enters `Nage2`, then its timing event releases the enemy with the
-  boss's local throw vector `(0, 0, -15)`. A miss does not fake a grab or play
+  Shredder enters `Nage2`, then its timing event releases the enemy. Enemy throw
+  status multiplies horizontal velocity by 20, so the player adaptation sends
+  `(0, 0, -0.75)` to produce the boss's effective `(0, 0, -15)` toss speed.
+  A miss does not fake a grab or play
   the throw-away phase. There is no proximity search, substitute knockdown, or
   cooldown.
 - **Heavy attack:** native `E` Thunder attack, immediately.
