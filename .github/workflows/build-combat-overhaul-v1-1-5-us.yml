@@ -1,10 +1,10 @@
-name: Build TMNT2 Core Combat Overhaul v1.1.5 US
+name: Build TMNT2 Combat Overhaul Parry Opener Gate US
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - "claude/combat-overhaul-v1-1-5-us"
+      - "codex/combat-overhaul-parry-opener-gating-us"
 
 permissions:
   contents: write
@@ -39,6 +39,7 @@ jobs:
             "ENEMY_AI_VISUALIZER.md",
             "src/Game/Component/CombatLab/CombatLab.cpp",
             "src/Game/Component/CombatLab/CombatLab.hpp",
+            "src/Game/Component/CombatOverhaul/AttackWarningGate.hpp",
             "src/Game/Component/CombatOverhaul/CombatOverhaul.cpp",
             "src/Game/Component/CombatOverhaul/CombatOverhaul.hpp",
             "src/Game/Component/Effect/Magic.cpp",
@@ -83,6 +84,7 @@ jobs:
             "src/System/PC/PCPhysicalController.cpp",
             "src/System/PC/PCSystem.cpp",
             "tools/AIVisualizer/ai_replay.html",
+            "tools/CombatOverhaul/tests/AttackWarningGateTests.cpp",
             "tools/CombatLabLauncher/CombatLabLauncher.cpp",
             "vendor/fonts/inter/InterMedium_compressed.inl",
             "vendor/fonts/inter/LICENSE.txt",
@@ -328,7 +330,7 @@ jobs:
           git checkout -q -b drop
           git add -A
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Build outputs for $env:GITHUB_SHA (run $env:GITHUB_RUN_NUMBER)"
-          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" drop:refs/heads/build-drops/combat-overhaul-v1-1-5-us
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" drop:refs/heads/build-drops/combat-overhaul-parry-opener-us
 
       - name: Upload TMNT2 Core Combat Overhaul v1.1.5 US artifact
         uses: actions/upload-artifact@v4
