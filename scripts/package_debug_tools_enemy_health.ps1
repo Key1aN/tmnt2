@@ -63,9 +63,9 @@ try {
     $manifest = [ordered]@{
         schemaVersion = 1
         id = 'Debug_Tools_F4'
-        displayName = 'Debug Tools - Enemy Health Bars'
-        version = '1.2.41'
-        description = 'Updated cumulative F4 Debug Tools core. Enemy world gauges show one clear health bar instead of posture and combo-break bars. Includes the cumulative core required by Playable Ultimate Shredder v2.10.1, whose feature stays off unless its separate package is enabled.'
+        displayName = 'Debug Tools - Parry Readability Opener Gate'
+        version = '1.2.42'
+        description = 'Updated cumulative F4 Debug Tools core. Enemy attack warnings and startup slowdown now trigger once at the opener of each continuous combo, rather than again on follow-ups or multi-hit phases. Per-enemy cleanup re-arms after recovery, interruption, death, or despawn. Includes Enemy Health Bars and the cumulative core required by Playable Ultimate Shredder v2.10.1, whose feature stays off unless its separate package is enabled.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = 'cadae3cea3ad60a1f61acf4984f47adb15efccc880fe82c254b332196caa04b2' }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },
@@ -74,7 +74,7 @@ try {
         conflicts = @()
         core = [ordered]@{
             id = 'TMNT2_Composable_Core_v1_US'
-            priority = 175
+            priority = 176
             capabilities = @('intro-skip','msaa','brutal-difficulties','widescreen','ultimate-slashuur','debug-tools-f4','karai-boss-variant','combo-assist','enhanced-graphics','cool-lighting','custom-combo-architect','playable-shredder')
         }
         featureFlags = @('debug-tools-f4')

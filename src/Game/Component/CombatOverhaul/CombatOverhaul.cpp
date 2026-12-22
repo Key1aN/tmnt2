@@ -1,4 +1,5 @@
 #include "CombatOverhaul.hpp"
+#include "AttackWarningGate.hpp"
 
 #if defined(TMNT2_DEBUG_TOOLS)
 
@@ -129,6 +130,7 @@ namespace
         bool   m_bWindup;
         float  m_fWindupUntil;
         int32  m_iWindupStatus;
+        CombatOverhaulDetail::ATTACKWARNINGGATE m_warningGate;
     };
 
 
@@ -395,6 +397,25 @@ namespace
     };
 
 
+    static void ReleaseEnemyWindup(ENEMYSTATE& e, CCharacter* pChr = nullptr)
+    {
+        if (!e.m_bWindup)
+            return;
+
+        e.m_bWindup = false;
+
+        if (!pChr)
+        {
+            CGameObject* pObj = CGameObjectManager::GetObject(e.m_hChr);
+            if (pObj && (pObj->GetType() == GAMEOBJECTTYPE::CHARACTER))
+                pChr = static_cast<CCharacter*>(pObj);
+        };
+
+        if (pChr)
+            pChr->ClearMotionCtrlTime();
+    };
+
+
     // Enemies held in an attack wind-up get their motion speed back before
     // their state is dropped.
     static void ReleaseWindups(void)
@@ -405,11 +426,7 @@ namespace
             if (!e.m_hChr || !e.m_bWindup)
                 continue;
 
-            e.m_bWindup = false;
-
-            CGameObject* pObj = CGameObjectManager::GetObject(e.m_hChr);
-            if (pObj && (pObj->GetType() == GAMEOBJECTTYPE::CHARACTER))
-                static_cast<CCharacter*>(pObj)->ClearMotionCtrlTime();
+            ReleaseEnemyWindup(e);
         };
     };
 
@@ -880,6 +897,49 @@ namespace
     };
 
 
+    static void ClearIndicator(uint32 hOwner)
+    {
+        if (!hOwner)
+            return;
+
+        OVERHAUL& ov = Ov();
+        for (int32 i = 0; i < INDICATOR_MAX; ++i)
+        {
+            if (ov.m_aIndicator[i].m_hOwner == hOwner)
+                ov.m_aIndicator[i].m_hOwner = 0;
+        };
+    };
+
+
+    static void EndEnemyAttackSequence(CEnemyCharacter& rEnemyChr, ENEMYSTATE& e)
+    {
+        ReleaseEnemyWindup(e, &rEnemyChr.Compositor());
+        CombatOverhaulDetail::EndAttackSequence(e.m_warningGate);
+        ClearIndicator(rEnemyChr.GetOwner());
+    };
+
+
+    static bool IsBaseAttackSequenceStatus(ENEMYTYPES::STATUS status)
+    {
+        return (((status >= ENEMYTYPES::STATUS_ATTACK_A) &&
+                 (status <= ENEMYTYPES::STATUS_FIRE_CC)) ||
+                (status == ENEMYTYPES::STATUS_THROW) ||
+                (status == ENEMYTYPES::STATUS_JUMP_ATTACK));
+    };
+
+
+    static bool IsAttackSequenceStatus(ENEMYTYPES::STATUS status, bool bAttackOrder)
+    {
+        if (IsBaseAttackSequenceStatus(status))
+            return true;
+
+        // Bosses and unusual enemies use their SPECIAL range for both combat
+        // and movement.  The live AI attack order is what keeps an active
+        // sequence latched through a harmless setup/recovery sub-status.
+        return ((status >= ENEMYTYPES::STATUS_SPECIAL) && bAttackOrder);
+    };
+
+
     static void PushMarker(CCombatOverhaul::MARKER type, const RwV3d& rvPos, float fValue, float fValue2)
     {
         OVERHAUL& ov = Ov();
@@ -1016,6 +1076,8 @@ namespace
         if (feature == FEATURE_ATTACK_INDICATOR)
         {
             ReleaseWindups();
+            for (int32 i = 0; i < ENEMYSTATE_MAX; ++i)
+                CombatOverhaulDetail::EndAttackSequence(ov.m_aEnemy[i].m_warningGate);
             std::memset(ov.m_aIndicator, 0x00, sizeof(ov.m_aIndicator));
         };
     };
@@ -1485,7 +1547,10 @@ static_assert(TUNE_NUM <= 16, "OVERHAUL::m_afTune is too small");
 
         if (!CGameObjectManager::GetObject(e.m_hChr))
         {
-            e.m_hChr = 0;
+            // The character is already gone, so there is no motion controller
+            // left to restore.  Drop every per-enemy latch before this slot is
+            // reused by a spawned enemy.
+            std::memset(&e, 0x00, sizeof(e));
             continue;
         };
 
@@ -1504,6 +1569,7 @@ static_assert(TUNE_NUM <= 16, "OVERHAUL::m_afTune is too small");
         };
 
         if ((e.m_fPosture <= 0.0f) && (e.m_fBurst <= 0.0f) && !e.m_bBurstFire && !e.m_bWindup &&
+            !e.m_warningGate.m_bSequenceActive &&
             (fNow > e.m_fBurstCooldownUntil))
         {
             e.m_hChr = 0;
@@ -2184,12 +2250,34 @@ CCombatOverhaul::AdjustDefenceFlag(
     if (!IsOn(FEATURE_ATTACK_INDICATOR))
         return;
 
+    CCharacterCompositor& rCompositor = rEnemyChr.Compositor();
+    ENEMYSTATE* e = EnemyState(rCompositor.GetHandle(), false);
+
+    // A cancel or transition must never carry the opener's reduced motion
+    // speed into the next status, even when that next status is a follow-up.
+    if (e && e->m_bWindup && (static_cast<int32>(statusNow) != e->m_iWindupStatus))
+        ReleaseEnemyWindup(*e, &rCompositor);
+
     if (rEnemyChr.TestFlag(ENEMYTYPES::FLAG_DEATH_STATUS))
+    {
+        if (e)
+            EndEnemyAttackSequence(rEnemyChr, *e);
         return;
+    };
 
     bool bBoss = IsBoss(rEnemyChr.GetID());
     bool bAttackOrder = (rEnemyChr.IsAIModeratorExist() &&
                          (rEnemyChr.AIThinkOrder().GetOrder() == CAIThinkOrder::ORDER_ATTACK));
+
+    // Neutral, recovery, damage, stagger, knockdown and other non-attack
+    // statuses genuinely end the sequence.  SPECIAL setup/recovery statuses
+    // stay latched only while the same enemy still owns an AI attack order.
+    if (!IsAttackSequenceStatus(statusNow, bAttackOrder))
+    {
+        if (e)
+            EndEnemyAttackSequence(rEnemyChr, *e);
+        return;
+    };
 
     bool bShow = false;
     bool bHeavy = bBoss;
@@ -2201,7 +2289,7 @@ CCombatOverhaul::AdjustDefenceFlag(
         if (!bBoss && bAttackOrder)
         {
             // Grunts decide the whole string up front (A, AA or AAA).
-            int32 iType = (rEnemyChr.AIThinkOrder().OrderAttack().m_iAttackType & 0xFF);
+            int32 iType = AIOT::Get(rEnemyChr.AIThinkOrder().OrderAttack().m_iAttackType);
             if ((iType == AIOT::AttackAA) || (iType == AIOT::AttackAAA))
                 bHeavy = true;
         };
@@ -2209,9 +2297,7 @@ CCombatOverhaul::AdjustDefenceFlag(
 
     case ENEMYTYPES::STATUS_ATTACK_AA:
     case ENEMYTYPES::STATUS_ATTACK_AAA:
-        // Continuations of a string that was already announced.
-        bShow = ((statusPrev != ENEMYTYPES::STATUS_ATTACK_A) &&
-                 (statusPrev != ENEMYTYPES::STATUS_ATTACK_AA));
+        bShow = true;
         bHeavy = true;
         break;
 
@@ -2251,23 +2337,31 @@ CCombatOverhaul::AdjustDefenceFlag(
     if (!bShow)
         return;
 
+    e = EnemyState(rCompositor.GetHandle(), true);
+    if (!e)
+        return;
+
+    bool bHasActionKey = bAttackOrder;
+    int32 iActionKey = (bHasActionKey ?
+                        AIOT::Get(rEnemyChr.AIThinkOrder().OrderAttack().m_iAttackType) : 0);
+
+    // This is the opener gate: every eligible status can ask, but only the
+    // first one in this enemy's continuous AI attack order is admitted.
+    if (!CombatOverhaulDetail::TryOpenAttackSequence(e->m_warningGate, bHasActionKey, iActionKey))
+        return;
+
     AddIndicator(rEnemyChr.GetOwner(), bHeavy);
 
     // Hold the attack back for the warning time by nearly freezing its
     // motion (hit timing follows motion time). Enemies that drive their own
     // motion speed in this status are left alone.
     float fWarn = Tune(TUNE_WARN_TIME);
-    CCharacterCompositor& rCompositor = rEnemyChr.Compositor();
     if ((fWarn > 0.0f) && !rCompositor.TestCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL))
     {
-        ENEMYSTATE* e = EnemyState(rCompositor.GetHandle(), true);
-        if (e)
-        {
-            e->m_bWindup = true;
-            e->m_fWindupUntil = Now() + fWarn;
-            e->m_iWindupStatus = static_cast<int32>(statusNow);
-            rCompositor.SetMotionCtrlTime(WINDUP_MOTION_SPEED);
-        };
+        e->m_bWindup = true;
+        e->m_fWindupUntil = Now() + fWarn;
+        e->m_iWindupStatus = static_cast<int32>(statusNow);
+        rCompositor.SetMotionCtrlTime(WINDUP_MOTION_SPEED);
     };
 };
 
@@ -2284,9 +2378,17 @@ CCombatOverhaul::AdjustDefenceFlag(
     // time is up or the enemy left the announced status (hit, guard break...)
     if (e->m_bWindup &&
         ((Now() >= e->m_fWindupUntil) || (static_cast<int32>(rEnemyChr.GetStatus()) != e->m_iWindupStatus)))
+        ReleaseEnemyWindup(*e, &rEnemyChr.Compositor());
+
+    if (IsOn(FEATURE_ATTACK_INDICATOR) && e->m_warningGate.m_bSequenceActive)
     {
-        e->m_bWindup = false;
-        rEnemyChr.Compositor().ClearMotionCtrlTime();
+        bool bAttackOrder = (rEnemyChr.IsAIModeratorExist() &&
+                             (rEnemyChr.AIThinkOrder().GetOrder() == CAIThinkOrder::ORDER_ATTACK));
+        if (rEnemyChr.TestFlag(ENEMYTYPES::FLAG_DEATH_STATUS) ||
+            !IsAttackSequenceStatus(rEnemyChr.GetStatus(), bAttackOrder))
+        {
+            EndEnemyAttackSequence(rEnemyChr, *e);
+        };
     };
 
     if (!IsOn(FEATURE_COMBO_BREAK) || !e->m_bBurstFire)

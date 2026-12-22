@@ -1,10 +1,10 @@
-name: Build TMNT2 Core Playable Ultimate Shredder v2.10.1 US
+name: Build TMNT2 Current Core Parry Opener Gate US
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - "codex/playable-shredder-v2-9-0-us"
+      - "codex/combat-overhaul-parry-current-core-us"
 
 permissions:
   contents: write
@@ -33,6 +33,7 @@ jobs:
             "scripts/lpacview/build_playable_shredder_charselect_lpac.py",
             "scripts/lpacview/build_playable_shredder_lpac.py",
             "src/Game/Component/CustomComboArchitect/CustomComboArchitect.cpp",
+            "src/Game/Component/CombatOverhaul/AttackWarningGate.hpp",
             "src/Game/Component/CombatOverhaul/CombatOverhaul.cpp",
             "src/Game/Component/CombatOverhaul/CombatOverhaul.hpp",
             "src/Game/Component/Effect/Magic.cpp",
@@ -60,7 +61,8 @@ jobs:
             "src/System/PC/main.cpp",
             "tools/CustomComboArchitect/tests/stub/Game/Component/Player/PlayerCharacter.hpp",
             "tools/CustomComboArchitect/tests/stub/Game/Component/GameMain/GameTypes.hpp",
-            "tools/CustomComboArchitect/tests/stub/System/PC/PCModFeatures.hpp"
+            "tools/CustomComboArchitect/tests/stub/System/PC/PCModFeatures.hpp",
+            "tools/CombatOverhaul/tests/AttackWarningGateTests.cpp"
           )
           $changed = @(git diff --name-only d1d9e9e HEAD)
           $unexpected = @($changed | Where-Object { $_ -notin $expected })
@@ -229,7 +231,7 @@ jobs:
           git checkout -q -b drop
           git add -A
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Build outputs for $env:GITHUB_SHA (run $env:GITHUB_RUN_NUMBER)"
-          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" drop:refs/heads/build-drops/playable-shredder-v1-us
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" drop:refs/heads/build-drops/combat-overhaul-parry-current-core-us
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
