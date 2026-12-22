@@ -49,6 +49,7 @@ namespace PlayableUltimateShredder
         STATUS_BOSS_CHARGE = PLAYERTYPES::NORMALMAX,
         STATUS_BOSS_ELECTRIC,
         STATUS_BOSS_JUMP,
+        STATUS_BOSS_THROW,
         STATUS_BOSS_MAX,
     };
 
@@ -104,6 +105,20 @@ namespace PlayableUltimateShredder
         RwV3d m_vVelocity;
     };
 
+    class CBossThrow : public PlayerStatus::CAttackCommon
+    {
+    public:
+        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
+        virtual void OnAttach(void) override;
+        virtual void OnDetach(void) override;
+        virtual void OnRun(void) override;
+
+    private:
+        int32 m_step;
+        bool m_bSendCatch;
+        bool m_bThrowSuccess;
+    };
+
     class CElectricAttack : public PlayerStatus::CAttackCommon
     {
     public:
@@ -157,17 +172,27 @@ public:
     virtual ~CLeonardo(void);
     virtual void Run(void) override;
     virtual void MessageProc(int32 nMessageID, void* pParam) override;
+    virtual void OnMessageAttackResult(CHitCatchData* pCatch) override;
 
     bool IsShredderVariant(void) const { return m_bShredderVariant; };
     void SetChargeRushDirection(float fDirection);
     void ClearChargeRushDirection(void);
     bool GetChargeRushDirection(float* pDirection) const;
+    void SetBossThrowAttack(CHitCatchData* pCatch);
+    CCharacter* GetBossThrowTarget(void) const;
+    bool SendBossThrowCatch(void);
+    bool SendBossThrowLift(void);
+    void ReleaseBossThrow(bool bThrow);
+    void ClearBossThrow(void);
 
 private:
     bool m_bShredderVariant;
     bool m_bSwordTraceActive;
     bool m_bChargeRushDirection;
     float m_fChargeRushDirection;
+    uint32 m_hBossThrowTarget;
+    int32 m_iBossThrowDamage;
+    int32 m_iBossThrowResult;
     PlayableUltimateShredder::CPlayerSwordTracer m_swordBoneTracer;
     Utils6034::CTraceEffect m_swordTraceEffect;
 };

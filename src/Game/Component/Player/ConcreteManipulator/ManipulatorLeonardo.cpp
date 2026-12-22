@@ -145,7 +145,7 @@ bool CLeonardoManipulator::StartBossMove(int32 status)
 
 
 // Ultimate Shredder boss controls:
-// Guard + basic = B charge rush. Guard + heavy is intentionally unassigned.
+// Guard + basic = B charge rush. Guard + heavy = retail boss Nage.
 // Guard + Triangle remains unassigned; unguarded Triangle is C Lightning Blobs.
 // Guard + Jump remains the universal guard break and F is airborne Basic.
 bool CLeonardoManipulator::RunBossMoveChord(void)
@@ -161,10 +161,9 @@ bool CLeonardoManipulator::RunBossMoveChord(void)
 
     RememberGuardDirection();
 
-    // Nage is intentionally unavailable. Consume Guard + heavy before its
-    // overlapping ATTACK_B input can start E Thunder or the retail lift path.
+    // Test Nage first because Guard + heavy also reports ATTACK_B.
     if (m_input.m_lift == LIFT_ON)
-        return true;
+        return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_THROW);
 
     if (m_input.m_attack == ATTACK_A)
         return StartBossMove(PlayableUltimateShredder::STATUS_BOSS_CHARGE);

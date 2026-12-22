@@ -1,12 +1,13 @@
-# TMNT2 Playable Ultimate Shredder v2.9.1 (US)
+# TMNT2 Playable Ultimate Shredder v2.10.0 (US)
 
 Mega Shredder, also known as Ultimate Shredder, is an additional Leonardo-column
 character on the cumulative T2 Core. It uses the final boss `enemy090`, not the
 limited regular-Shredder character.
 
-v2.9.1 removes playable Nage, makes a direction held throughout Guard
-authoritative for Charge Rush by clearing Guard's fixed-direction lock, and replaces every custom C Lightning Blob
-adjustment with enemy090's retail projectile and electric-effect behavior.
+v2.10.0 restores Ultimate Shredder's retail Nage sequence on Guard + Heavy,
+makes a direction held throughout Guard authoritative for Charge Rush by
+clearing Guard's fixed-direction lock, and keeps enemy090's retail projectile
+and electric-effect behavior for C Lightning Blobs.
 
 ## Selection
 
@@ -30,7 +31,13 @@ Leonardo.
   scale `4.0`, speed `23.0`, and damage `12`, with no custom lifetime or homing.
   The body and hand lightning effects use the boss's original timing sequence.
 - **Guard + Triangle:** unassigned.
-- **Guard + heavy attack:** unassigned. Playable Nage is removed completely.
+- **Guard + heavy attack:** native boss `Nage1`/`Nage2`. `Nage1` must actually
+  connect with a retail-throwable enemy; only then is the target caught and
+  carried at hand bone 4 with offset `(0, 0.3, 0)`. At the original chain point
+  Shredder enters `Nage2`, then its timing event releases the enemy with the
+  boss's local throw vector `(0, 0, -15)`. A miss does not fake a grab or play
+  the throw-away phase. There is no proximity search, substitute knockdown, or
+  cooldown.
 - **Heavy attack:** native `E` Thunder attack, immediately.
 - **Charged heavy:** disabled for Shredder for now.
 - **Jump, then Basic Attack in the air:** native `F2` air phase and `F3` landing.
@@ -52,8 +59,8 @@ away from Shredder cannot leave a frozen sword effect in the stage.
 
 ## Boss move audit
 
-The playable mapping uses `A`/`AA`, `B1`-`B4`, `C`, `E`, and `F2`/`F3`.
-`Nage1`/`Nage2` are intentionally unused. `F1` is omitted because
+The playable mapping uses `A`/`AA`, `B1`-`B4`, `C`, `E`, `F2`/`F3`, and the
+retail `Nage1`/`Nage2` sequence. `F1` is omitted because
 F now starts only after a normal jump. The retail low-health AI can repeat the same
 `B1`-`B4` charge three times; this is a behavior loop, not a hidden animation or
 separate attack. The remaining motions are movement and support states (`Dash`,

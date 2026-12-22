@@ -19,6 +19,7 @@
 #include "Game/System/Map/WorldMap.hpp"
 #include "Game/System/Hit/HitAttackData.hpp"
 #include "Game/System/Hit/HitAttackManager.hpp"
+#include "Game/System/Hit/HitCatchData.hpp"
 #include "Game/System/GameObject/GameObjectManager.hpp"
 #include "Game/System/Sound/GameSound.hpp"
 
@@ -684,6 +685,102 @@ namespace PlayableUltimateShredder
     };
 
 
+    DEFINE_ENABLED_STATUS_FOR(CBossThrow, { PLAYERTYPES::STATUS_IDLE,
+                                            PLAYERTYPES::STATUS_WALK,
+                                            PLAYERTYPES::STATUS_RUN,
+                                            PLAYERTYPES::STATUS_GUARD_READY,
+                                            PLAYERTYPES::STATUS_GUARD });
+
+
+    void CBossThrow::OnAttach(void)
+    {
+        m_step = 0;
+        m_bSendCatch = false;
+        m_bThrowSuccess = false;
+        Character().ResetVelocity();
+        Character().ResetAcceleration();
+        Character().ChangeMotion("Nage1", true);
+        static_cast<CLeonardo&>(Character()).ClearBossThrow();
+        PlayerStatus::CAttackCommon::OnAttach();
+    };
+
+
+    void CBossThrow::OnDetach(void)
+    {
+        if (!m_bThrowSuccess && m_bSendCatch)
+            static_cast<CLeonardo&>(Character()).ReleaseBossThrow(false);
+        static_cast<CLeonardo&>(Character()).ClearBossThrow();
+    };
+
+
+    void CBossThrow::OnRun(void)
+    {
+        CLeonardo& shredder = static_cast<CLeonardo&>(Character());
+        switch (m_step)
+        {
+        case 0:
+            {
+                const float fConnect = Character().GetNextChainMotionConnectTime();
+                if (Character().GetMotionTime() < fConnect)
+                {
+                    if (shredder.GetBossThrowTarget())
+                    {
+                        if (!m_bSendCatch)
+                        {
+                            if (shredder.SendBossThrowCatch())
+                            {
+                                m_bSendCatch = true;
+                                CGameSound::PlayObjectSE(m_pPlayerChr, SDCODE_SE(4362));
+                                CGameSound::PlayObjectSE(m_pPlayerChr, SDCODE_SE(8464));
+                            };
+                        };
+                        if (m_bSendCatch)
+                            shredder.SendBossThrowLift();
+                    };
+                }
+                else if (m_bSendCatch)
+                {
+                    shredder.SendBossThrowLift();
+                    Character().ChangeMotion("Nage2", true);
+                    m_step = 2;
+                }
+                else
+                {
+                    m_step = 1;
+                };
+            }
+            break;
+
+        case 1:
+            if (Character().IsMotionEnd())
+                StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
+            break;
+
+        case 2:
+            if (Character().TestCharacterFlag(CHARACTERTYPES::FLAG_OCCURED_TIMING))
+            {
+                shredder.ReleaseBossThrow(true);
+                m_bThrowSuccess = true;
+                m_bSendCatch = false;
+                ++m_step;
+            }
+            else
+            {
+                shredder.SendBossThrowLift();
+            };
+            break;
+
+        default:
+            if (Character().IsMotionEnd())
+            {
+                Character().SetDirection(Character().GetDirection() - MATH_PI);
+                StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
+            };
+            break;
+        };
+    };
+
+
     DEFINE_ENABLED_STATUS_FOR(CElectricAttack, { PLAYERTYPES::STATUS_ATTACK_AA,
                                                  PLAYERTYPES::STATUS_IDLE,
                                                  PLAYERTYPES::STATUS_WALK,
@@ -945,6 +1042,9 @@ CLeonardo::CLeonardo(GAMETYPES::COSTUME costume)
 , m_bSwordTraceActive(false)
 , m_bChargeRushDirection(false)
 , m_fChargeRushDirection(0.0f)
+, m_hBossThrowTarget(0)
+, m_iBossThrowDamage(0)
+, m_iBossThrowResult(static_cast<int32>(CHitCatchData::RESULT_INVALID))
 , m_swordBoneTracer()
 , m_swordTraceEffect()
 {
@@ -996,6 +1096,9 @@ CLeonardo::CLeonardo(GAMETYPES::COSTUME costume)
         parameter.m_pStateMachine->RegistStatus(
             static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_ELECTRIC),
             new PlayableUltimateShredder::CElectricAttack);
+        parameter.m_pStateMachine->RegistStatus(
+            static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_THROW),
+            new PlayableUltimateShredder::CBossThrow);
     };
     parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_B,
         (bShredderVariant ? static_cast<CStatus*>(new PlayableUltimateShredder::CThunderAttack)
@@ -1069,6 +1172,18 @@ void CLeonardo::MessageProc(int32 nMessageID, void* pParam)
 };
 
 
+void CLeonardo::OnMessageAttackResult(CHitCatchData* pCatch)
+{
+    CPlayerCharacter::OnMessageAttackResult(pCatch);
+
+    if (m_bShredderVariant &&
+        (GetStatus() == static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_THROW)))
+    {
+        SetBossThrowAttack(pCatch);
+    };
+};
+
+
 void CLeonardo::SetChargeRushDirection(float fDirection)
 {
     m_bChargeRushDirection = true;
@@ -1088,4 +1203,114 @@ bool CLeonardo::GetChargeRushDirection(float* pDirection) const
         return false;
     *pDirection = m_fChargeRushDirection;
     return true;
+};
+
+
+void CLeonardo::SetBossThrowAttack(CHitCatchData* pCatch)
+{
+    if (!pCatch || m_hBossThrowTarget)
+        return;
+
+    const CHitCatchData::RESULT result = pCatch->GetResult();
+    if ((result != CHitCatchData::RESULT_THROWFRONT) &&
+        (result != CHitCatchData::RESULT_THROWBACK))
+        return;
+
+    CGameObject* pObject = pCatch->GetObject();
+    if (!pObject || (pObject->GetType() != GAMEOBJECTTYPE::CHARACTER))
+        return;
+
+    CCharacter* pTarget = static_cast<CCharacter*>(pObject);
+    if (pTarget->GetAttackCharacterType() != CCharacter::TYPE_ENEMY)
+        return;
+
+    m_hBossThrowTarget = pObject->GetHandle();
+    m_iBossThrowDamage = pCatch->GetAttack()->GetPower();
+    m_iBossThrowResult = static_cast<int32>(result);
+};
+
+
+CCharacter* CLeonardo::GetBossThrowTarget(void) const
+{
+    CGameObject* pObject = CGameObjectManager::GetObject(m_hBossThrowTarget);
+    if (!pObject || (pObject->GetType() != GAMEOBJECTTYPE::CHARACTER))
+        return nullptr;
+
+    CCharacter* pTarget = static_cast<CCharacter*>(pObject);
+    if (pTarget->GetAttackCharacterType() != CCharacter::TYPE_ENEMY)
+        return nullptr;
+    return pTarget;
+};
+
+
+bool CLeonardo::SendBossThrowCatch(void)
+{
+    CCharacter* pTarget = GetBossThrowTarget();
+    if (!pTarget)
+        return false;
+
+    CHitCatchData::RESULT result = static_cast<CHitCatchData::RESULT>(m_iBossThrowResult);
+    CGameObjectManager::SendMessage(pTarget, CHARACTERTYPES::MESSAGEID_CATCH, &result);
+    pTarget->RequestDamage(m_iBossThrowDamage);
+    return true;
+};
+
+
+bool CLeonardo::SendBossThrowLift(void)
+{
+    CCharacter* pTarget = GetBossThrowTarget();
+    if (!pTarget)
+        return false;
+
+    const float fMotionNow = GetMotionTime();
+    SetMotionTime(fMotionNow + CGameProperty::GetElapsedTime());
+    UpdateMatrices();
+
+    CCharacter::MSG_LIFT_INFO liftInfo = {};
+    const RwV3d vBoneOffset = { 0.0f, 0.3f, 0.0f };
+    GetBonePosition(&liftInfo.m_vPosition, 4, &vBoneOffset);
+    RwV3d vPosition = Math::VECTOR3_ZERO;
+    GetPosition(&vPosition);
+    Math::Vec3_Add(&liftInfo.m_vPosition, &liftInfo.m_vPosition, &vPosition);
+
+    SetMotionTime(fMotionNow);
+    UpdateMatrices();
+
+    liftInfo.m_fDirection = GetDirection();
+    liftInfo.m_iStatus = PLAYERTYPES::STATUS_LIFT;
+    CGameObjectManager::SendMessage(pTarget, CHARACTERTYPES::MESSAGEID_LIFT, &liftInfo);
+    return true;
+};
+
+
+void CLeonardo::ReleaseBossThrow(bool bThrow)
+{
+    CCharacter* pTarget = GetBossThrowTarget();
+    if (!pTarget)
+    {
+        ClearBossThrow();
+        return;
+    };
+
+    RwV3d vThrow = Math::VECTOR3_ZERO;
+    if (bThrow)
+    {
+        const RwV3d vLocalThrow = { 0.0f, 0.0f, -15.0f };
+        RotateVectorByDirection(&vThrow, &vLocalThrow);
+        CGameObjectManager::SendMessage(pTarget, CHARACTERTYPES::MESSAGEID_THROW, &vThrow);
+    }
+    else
+    {
+        CGameObjectManager::SendMessage(pTarget, CHARACTERTYPES::MESSAGEID_MISSTHROW, &vThrow);
+    };
+
+    ClearBossThrow();
+};
+
+
+void CLeonardo::ClearBossThrow(void)
+{
+    m_hBossThrowTarget = 0;
+    m_iBossThrowDamage = 0;
+    m_iBossThrowResult = static_cast<int32>(CHitCatchData::RESULT_INVALID);
 };
