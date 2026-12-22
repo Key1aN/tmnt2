@@ -67,6 +67,10 @@ public:
     int32 GetHitAttackBoneID(int32 no);
     const RwSphere* GetHitAttackSphere(int32 no);
     void GetHitAttackData(int32 no, CHitAttackData* pHitAttackData);
+#if defined(TMNT2_DEBUG_TOOLS)
+    float GetHitAttackStartTime(int32 no);
+    float GetHitAttackEndTime(int32 no);
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
     int32 GetNumLocus(void) const;
     void GetLocusParameter(int32 no, LOCUSPARAMETER* pParam);
     int32 GetNumDrawAtomicData(float fPrevTime, float fNowTime);

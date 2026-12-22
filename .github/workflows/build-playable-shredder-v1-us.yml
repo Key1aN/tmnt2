@@ -1,10 +1,10 @@
-name: Build TMNT2 Current Core Parry Opener Gate US
+name: Build TMNT2 Impact Relative Parry Readability US
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - "codex/combat-overhaul-parry-current-core-us"
+      - "codex/combat-overhaul-impact-relative-us"
 
 permissions:
   contents: write
@@ -34,6 +34,7 @@ jobs:
             "scripts/lpacview/build_playable_shredder_lpac.py",
             "src/Game/Component/CustomComboArchitect/CustomComboArchitect.cpp",
             "src/Game/Component/CombatOverhaul/AttackWarningGate.hpp",
+            "src/Game/Component/CombatOverhaul/ImpactTiming.hpp",
             "src/Game/Component/CombatOverhaul/CombatOverhaul.cpp",
             "src/Game/Component/CombatOverhaul/CombatOverhaul.hpp",
             "src/Game/Component/Effect/Magic.cpp",
@@ -45,6 +46,7 @@ jobs:
             "src/Game/Component/GameMain/LoadInfo/RidePlayerLoadInfo.cpp",
             "src/Game/Component/Player/ConcretePlayerCharacter/Leonardo.cpp",
             "src/Game/Component/Player/ConcretePlayerCharacter/Leonardo.hpp",
+            "src/Game/Component/Player/ConcretePlayerStatus/PlayerStatusGuard.cpp",
             "src/Game/Component/Player/ConcreteManipulator/ManipulatorLeonardo.cpp",
             "src/Game/Component/Player/ConcreteManipulator/ManipulatorLeonardo.hpp",
             "src/Game/Component/Player/Manipulator.cpp",
@@ -52,6 +54,10 @@ jobs:
             "src/Game/Component/Player/PlayerCharacter.cpp",
             "src/Game/Component/Player/PlayerCharacter.hpp",
             "src/Game/System/Hit/HitAttackManager.cpp",
+            "src/Game/System/MotionParameter/AttackParameter.cpp",
+            "src/Game/System/MotionParameter/AttackParameter.hpp",
+            "src/Game/System/MotionParameter/MotionParameterController.cpp",
+            "src/Game/System/MotionParameter/MotionParameterController.hpp",
             "src/Game/System/Texture/TextureManager.cpp",
             "src/Game/Sequence/Menu/CharacterSelectSequence.cpp",
             "src/Game/Sequence/Result/EnbuProc.cpp",
@@ -62,7 +68,8 @@ jobs:
             "tools/CustomComboArchitect/tests/stub/Game/Component/Player/PlayerCharacter.hpp",
             "tools/CustomComboArchitect/tests/stub/Game/Component/GameMain/GameTypes.hpp",
             "tools/CustomComboArchitect/tests/stub/System/PC/PCModFeatures.hpp",
-            "tools/CombatOverhaul/tests/AttackWarningGateTests.cpp"
+            "tools/CombatOverhaul/tests/AttackWarningGateTests.cpp",
+            "tools/CombatOverhaul/tests/ImpactTimingTests.cpp"
           )
           $changed = @(git diff --name-only d1d9e9e HEAD)
           $unexpected = @($changed | Where-Object { $_ -notin $expected })
@@ -172,6 +179,20 @@ jobs:
         shell: pwsh
         run: cmake --preset vs2022 -DOPT_EU_BUILD=OFF -DOPT_DEBUG_TOOLS=ON
 
+      - name: Verify combat timing state and frame-rate invariance
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory -Force -Path "build\combat-timing-tests" | Out-Null
+          cl /nologo /EHsc /std:c++17 /I src tools/CombatOverhaul/tests/AttackWarningGateTests.cpp /Fe:build/combat-timing-tests/AttackWarningGateTests.exe
+          if ($LASTEXITCODE -ne 0) { throw "Attack warning gate tests failed to compile" }
+          & build/combat-timing-tests/AttackWarningGateTests.exe
+          if ($LASTEXITCODE -ne 0) { throw "Attack warning gate tests failed" }
+          cl /nologo /EHsc /std:c++17 /I src tools/CombatOverhaul/tests/ImpactTimingTests.cpp /Fe:build/combat-timing-tests/ImpactTimingTests.exe
+          if ($LASTEXITCODE -ne 0) { throw "Impact timing tests failed to compile" }
+          & build/combat-timing-tests/ImpactTimingTests.exe
+          if ($LASTEXITCODE -ne 0) { throw "Impact timing tests failed" }
+
       - name: Build TMNT2 Core Playable Ultimate Shredder
         shell: pwsh
         run: |
@@ -231,7 +252,7 @@ jobs:
           git checkout -q -b drop
           git add -A
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Build outputs for $env:GITHUB_SHA (run $env:GITHUB_RUN_NUMBER)"
-          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" drop:refs/heads/build-drops/combat-overhaul-parry-current-core-us
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" drop:refs/heads/build-drops/combat-overhaul-impact-relative-us
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

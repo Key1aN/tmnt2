@@ -110,3 +110,17 @@ int32 CAttackParameter::GetBoneID(void) const
 {
     return m_nBoneID;
 };
+
+
+#if defined(TMNT2_DEBUG_TOOLS)
+float CAttackParameter::GetStartTime(void) const
+{
+    return m_fStart;
+};
+
+
+float CAttackParameter::GetEndTime(void) const
+{
+    return m_fEnd;
+};
+#endif /* defined(TMNT2_DEBUG_TOOLS) */

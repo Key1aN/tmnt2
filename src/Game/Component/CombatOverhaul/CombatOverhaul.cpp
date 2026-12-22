@@ -1,5 +1,6 @@
 #include "CombatOverhaul.hpp"
 #include "AttackWarningGate.hpp"
+#include "ImpactTiming.hpp"
 
 #if defined(TMNT2_DEBUG_TOOLS)
 
@@ -15,6 +16,7 @@
 #include "Game/System/GameObject/GameObjectManager.hpp"
 #include "Game/System/Hit/HitAttackData.hpp"
 #include "Game/System/Hit/HitAttackManager.hpp"
+#include "Game/System/MotionParameter/MotionParameterController.hpp"
 #include "Game/Component/Module/BarrierModule.hpp"
 #include "Game/System/Misc/Gamepad.hpp"
 
@@ -67,7 +69,7 @@ namespace
 
     // 5 attack indicator
     static const float INDICATOR_AFTER_TIME     = 0.6f;     // mark stays this long after the wind-up
-    static const float WINDUP_MOTION_SPEED      = 0.08f;    // enemy motion speed during the warning
+    static const float IMPACT_ARM_TIMEOUT       = 2.0f;     // setup-only/cancelled openers cannot stay armed forever
 
     // 8 rally
     static const float RALLY_DRAIN_TIME         = 0.8f;     // the regainable part empties this fast once the window ends
@@ -126,10 +128,20 @@ namespace
         float  m_fBurstCooldownUntil;
         bool   m_bBurstFire;
 
-        // 5 attack warning: the attack motion is held back while the mark shows
-        bool   m_bWindup;
-        float  m_fWindupUntil;
-        int32  m_iWindupStatus;
+        // 5 impact-relative warning for the current sequence opener
+        bool   m_bImpactEligible;
+        bool   m_bImpactTracked;
+        bool   m_bImpactApplied;
+        bool   m_bIndicatorShown;
+        bool   m_bImpactHeavy;
+        float  m_fImpactArmUntil;
+        float  m_fImpactTime;
+        float  m_fImpactLead;
+        float  m_fPlaybackMultiplier;
+        int32  m_iImpactStatus;
+        int32  m_iAttackID;
+        int32  m_iComboIndex;
+        char   m_szImpactMotion[16];
         CombatOverhaulDetail::ATTACKWARNINGGATE m_warningGate;
     };
 
@@ -155,7 +167,7 @@ namespace
     {
         bool  m_bEnabled;
         bool  m_abFeature[CCombatOverhaul::FEATURE_NUM];
-        float m_afTune[16];
+        float m_afTune[24];
         bool  m_bManualCamera;
         int32 m_iShieldColor;
         bool  m_bHud;
@@ -194,7 +206,7 @@ namespace
         ITEM_FEATURE_FIRST,
         ITEM_FEATURE_LAST = ITEM_FEATURE_FIRST + CCombatOverhaul::FEATURE_NUM - 1,
         ITEM_TUNE_FIRST,
-        ITEM_TUNE_LAST = ITEM_TUNE_FIRST + 12,
+        ITEM_TUNE_LAST = ITEM_TUNE_FIRST + 16,
         ITEM_SHIELD_COLOR,
         ITEM_HUD,
         ITEM_BADGE,
@@ -228,7 +240,7 @@ namespace
         { "READABILITY",
           "5. Attack indicator",
           "ENEMIES",
-          "Shows a mark over an enemy as it commits to an attack (cyan = normal, red = heavy, combo, throw, boss) and holds the attack back for the Attack warning time below, so the mark comes before the hit." },
+          "Shows a mark over an enemy near the opener's first authored hitbox (cyan = normal, red = heavy, combo, throw, boss). Only that enemy eases into anticipation and returns to retail speed before impact; combo follow-ups are not slowed." },
         { "REWARDS",
           "6. Parry gives a crystal",
           "PLAYERS - GUARD IMPACT",
@@ -295,6 +307,10 @@ namespace
         TUNE_CRYSTAL_TIME,
         TUNE_RALLY_TIME,
         TUNE_RALLY_REGAIN,
+        TUNE_IMPACT_SPEED,
+        TUNE_IMPACT_RELEASE,
+        TUNE_PARRY_WINDOW,
+        TUNE_PARRY_RECOVERY,
 
         TUNE_NUM,
     };
@@ -326,9 +342,9 @@ namespace
         { "Combo break: enemy hits",  "%.0f hits",
           "4b. Unblocked hits in a row an enemy takes before it blasts free (4 - 30, default 8).",
           4.0f, 30.0f, 1.0f, 8.0f },
-        { "Attack warning time",      "%.2f s",
-          "5. How long an enemy is held at the start of its attack while the mark shows, so the mark comes before the hit (0.00 - 0.80, default 0.30). 0 = mark only, no delay.",
-          0.0f, 0.80f, 0.05f, 0.30f },
+        { "Impact warning lead",      "%.2f s",
+          "5. Native animation time before the opener's first authored hitbox when slowdown begins (0.10 - 0.50, default 0.25). Short startups use the time available.",
+          0.10f, 0.50f, 0.01f, 0.25f },
         { "Block pushback time",      "%.2f s",
           "9. How long a blocked hit pushes you back before you can act (0.05 - 0.40, retail 0.40, default 0.20).",
           0.05f, 0.40f, 0.05f, 0.20f },
@@ -353,6 +369,18 @@ namespace
         { "Rally regain per hit",     "%.0f %%",
           "8. Health won back per hit, as a share of the damage that hit deals (25 - 300, default 100).",
           25.0f, 300.0f, 25.0f, 100.0f },
+        { "Impact minimum speed",     "%.2fx",
+          "5. Lowest per-enemy animation speed during anticipation (0.35 - 0.85, default 0.50). The player and other enemies remain at normal speed.",
+          0.35f, 0.85f, 0.05f, 0.50f },
+        { "Impact release",           "%.2f s",
+          "5. Final native animation time before hitbox activation that always plays at 1.00x (0.02 - 0.10, default 0.05).",
+          0.02f, 0.10f, 0.01f, 0.05f },
+        { "Parry active window",      "%.2f s",
+          "6. Time from Guard press during which an incoming hit resolves as a parry (0.15 - 0.20, default 0.18).",
+          0.15f, 0.20f, 0.01f, 0.18f },
+        { "Parry miss recovery",      "%.2f s",
+          "6. Vulnerable recovery after an unsuccessful parry window before normal guard becomes active (0.10 - 0.30, default 0.16).",
+          0.10f, 0.30f, 0.01f, 0.16f },
     };
 
 
@@ -397,12 +425,13 @@ namespace
     };
 
 
-    static void ReleaseEnemyWindup(ENEMYSTATE& e, CCharacter* pChr = nullptr)
+    static void ReleaseEnemyImpactSpeed(ENEMYSTATE& e, CCharacter* pChr = nullptr)
     {
-        if (!e.m_bWindup)
+        if (!e.m_bImpactApplied)
             return;
 
-        e.m_bWindup = false;
+        e.m_bImpactApplied = false;
+        e.m_fPlaybackMultiplier = 1.0f;
 
         if (!pChr)
         {
@@ -416,24 +445,24 @@ namespace
     };
 
 
-    // Enemies held in an attack wind-up get their motion speed back before
-    // their state is dropped.
-    static void ReleaseWindups(void)
+    // Any enemy whose animation speed is owned here gets retail speed back
+    // before runtime state is dropped.
+    static void ReleaseImpactSpeeds(void)
     {
         for (int32 i = 0; i < ENEMYSTATE_MAX; ++i)
         {
             ENEMYSTATE& e = s_ov.m_aEnemy[i];
-            if (!e.m_hChr || !e.m_bWindup)
+            if (!e.m_hChr || !e.m_bImpactApplied)
                 continue;
 
-            ReleaseEnemyWindup(e);
+            ReleaseEnemyImpactSpeed(e);
         };
     };
 
 
     static void ResetRuntime(void)
     {
-        ReleaseWindups();
+        ReleaseImpactSpeeds();
 
         for (int32 i = 0; i < PLAYER_MAX; ++i)
             ResetPlayerState(s_ov.m_aPlayer[i]);
@@ -913,7 +942,11 @@ namespace
 
     static void EndEnemyAttackSequence(CEnemyCharacter& rEnemyChr, ENEMYSTATE& e)
     {
-        ReleaseEnemyWindup(e, &rEnemyChr.Compositor());
+        ReleaseEnemyImpactSpeed(e, &rEnemyChr.Compositor());
+        e.m_bImpactEligible = false;
+        e.m_bImpactTracked = false;
+        e.m_bIndicatorShown = false;
+        e.m_fPlaybackMultiplier = 1.0f;
         CombatOverhaulDetail::EndAttackSequence(e.m_warningGate);
         ClearIndicator(rEnemyChr.GetOwner());
     };
@@ -1075,9 +1108,14 @@ namespace
 
         if (feature == FEATURE_ATTACK_INDICATOR)
         {
-            ReleaseWindups();
+            ReleaseImpactSpeeds();
             for (int32 i = 0; i < ENEMYSTATE_MAX; ++i)
+            {
                 CombatOverhaulDetail::EndAttackSequence(ov.m_aEnemy[i].m_warningGate);
+                ov.m_aEnemy[i].m_bImpactEligible = false;
+                ov.m_aEnemy[i].m_bImpactTracked = false;
+                ov.m_aEnemy[i].m_bIndicatorShown = false;
+            };
             std::memset(ov.m_aIndicator, 0x00, sizeof(ov.m_aIndicator));
         };
     };
@@ -1171,7 +1209,7 @@ namespace
 };
 
 
-static_assert(TUNE_NUM <= 16, "OVERHAUL::m_afTune is too small");
+static_assert(TUNE_NUM <= 24, "OVERHAUL::m_afTune is too small");
 
 
 /*static*/ bool CCombatOverhaul::IsNumericItem(int32 index)
@@ -1568,7 +1606,8 @@ static_assert(TUNE_NUM <= 16, "OVERHAUL::m_afTune is too small");
                 e.m_fBurst = 0.0f;
         };
 
-        if ((e.m_fPosture <= 0.0f) && (e.m_fBurst <= 0.0f) && !e.m_bBurstFire && !e.m_bWindup &&
+        if ((e.m_fPosture <= 0.0f) && (e.m_fBurst <= 0.0f) && !e.m_bBurstFire && !e.m_bImpactApplied &&
+            !e.m_bImpactEligible &&
             !e.m_warningGate.m_bSequenceActive &&
             (fNow > e.m_fBurstCooldownUntil))
         {
@@ -1888,9 +1927,24 @@ CCombatOverhaul::AdjustDefenceFlag(
     PLAYERTYPES::STATUS status = rPlayerChr.GetStatus();
     PLAYERSTATE* p = PlayerState(rPlayerChr);
 
-    // 6 the parry is part of the reward loop: available without the upgrade
+    // 6 Guard Ready is an immediate, explicit parry attempt.  This function is
+    // called from the real hit-resolution path before HP damage is calculated.
     if (IsOn(FEATURE_PARRY_CRYSTAL) && (status == PLAYERTYPES::STATUS_GUARD_READY))
-        defenceFlag |= CHARACTERTYPES::DEFENCERSTATUSFLAG_STATUS_SHIFT;
+    {
+        const float fElapsed = rPlayerChr.GetStatusDuration();
+        const float fWindow = Tune(TUNE_PARRY_WINDOW);
+        if (fElapsed <= fWindow)
+        {
+            defenceFlag |= CHARACTERTYPES::DEFENCERSTATUSFLAG_STATUS_SHIFT;
+        }
+        else if (fElapsed < (fWindow + Tune(TUNE_PARRY_RECOVERY)))
+        {
+            // A missed tap has commitment: it cannot quietly become a block.
+            defenceFlag &= ~(CHARACTERTYPES::DEFENCERSTATUSFLAG_GUARD |
+                             CHARACTERTYPES::DEFENCERSTATUSFLAG_GUARD_ALLRANGE |
+                             CHARACTERTYPES::DEFENCERSTATUSFLAG_GUARD_IMPACT);
+        };
+    };
 
     // 2 Michelangelo guards shots from every side
     if (IsOn(FEATURE_MIC_REFLECT_360) &&
@@ -2121,6 +2175,15 @@ CCombatOverhaul::AdjustDefenceFlag(
 };
 
 
+/*static*/ float CCombatOverhaul::GetParryReadyDuration(void)
+{
+    if (!IsOn(FEATURE_PARRY_CRYSTAL))
+        return 0.0f;
+
+    return Tune(TUNE_PARRY_WINDOW) + Tune(TUNE_PARRY_RECOVERY);
+};
+
+
 // ---------------------------------------------------------------------------
 //  every hit
 // ---------------------------------------------------------------------------
@@ -2253,10 +2316,15 @@ CCombatOverhaul::AdjustDefenceFlag(
     CCharacterCompositor& rCompositor = rEnemyChr.Compositor();
     ENEMYSTATE* e = EnemyState(rCompositor.GetHandle(), false);
 
-    // A cancel or transition must never carry the opener's reduced motion
-    // speed into the next status, even when that next status is a follow-up.
-    if (e && e->m_bWindup && (static_cast<int32>(statusNow) != e->m_iWindupStatus))
-        ReleaseEnemyWindup(*e, &rCompositor);
+    // Once an authored hit has been selected, a motion/status replacement is
+    // a cancellation. Never carry that playback scale into a follow-up.
+    if (e && e->m_bImpactTracked &&
+        (static_cast<int32>(statusNow) != e->m_iImpactStatus))
+    {
+        ReleaseEnemyImpactSpeed(*e, &rCompositor);
+        e->m_bImpactEligible = false;
+        e->m_bImpactTracked = false;
+    };
 
     if (rEnemyChr.TestFlag(ENEMYTYPES::FLAG_DEATH_STATUS))
     {
@@ -2320,13 +2388,11 @@ CCombatOverhaul::AdjustDefenceFlag(
         break;
 
     default:
-        // Boss / special moves live in the SPECIAL range.
-        // Special statuses are also rolls, retreats, clones, taunts and
-        // other moves that cannot hurt: only a special whose motion carries
-        // attack hit data is announced.
+        // Boss / special attacks can use a harmless setup motion before the
+        // damaging motion. Arm the active AI attack order now; OnEnemyRun
+        // waits for real authored hit data before showing or slowing anything.
         if ((statusNow >= ENEMYTYPES::STATUS_SPECIAL) && bAttackOrder &&
-            (statusPrev != statusNow) &&
-            (rEnemyChr.Compositor().GetMotionHitAttackNum() > 0))
+            (statusPrev != statusNow))
         {
             bShow = true;
             bHeavy = true;
@@ -2348,21 +2414,33 @@ CCombatOverhaul::AdjustDefenceFlag(
     // This is the opener gate: every eligible status can ask, but only the
     // first one in this enemy's continuous AI attack order is admitted.
     if (!CombatOverhaulDetail::TryOpenAttackSequence(e->m_warningGate, bHasActionKey, iActionKey))
-        return;
-
-    AddIndicator(rEnemyChr.GetOwner(), bHeavy);
-
-    // Hold the attack back for the warning time by nearly freezing its
-    // motion (hit timing follows motion time). Enemies that drive their own
-    // motion speed in this status are left alone.
-    float fWarn = Tune(TUNE_WARN_TIME);
-    if ((fWarn > 0.0f) && !rCompositor.TestCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL))
     {
-        e->m_bWindup = true;
-        e->m_fWindupUntil = Now() + fWarn;
-        e->m_iWindupStatus = static_cast<int32>(statusNow);
-        rCompositor.SetMotionCtrlTime(WINDUP_MOTION_SPEED);
+        if ((statusPrev != statusNow) &&
+            (statusNow < ENEMYTYPES::STATUS_SPECIAL))
+        {
+            if (statusNow == ENEMYTYPES::STATUS_ATTACK_AA)
+                e->m_iComboIndex = 1;
+            else if (statusNow == ENEMYTYPES::STATUS_ATTACK_AAA)
+                e->m_iComboIndex = 2;
+            else
+                ++e->m_iComboIndex;
+        };
+        return;
     };
+
+    e->m_bImpactEligible = true;
+    e->m_bImpactTracked = false;
+    e->m_bImpactApplied = false;
+    e->m_bIndicatorShown = false;
+    e->m_bImpactHeavy = bHeavy;
+    e->m_fImpactArmUntil = Now() + IMPACT_ARM_TIMEOUT;
+    e->m_fImpactTime = -1.0f;
+    e->m_fImpactLead = 0.0f;
+    e->m_fPlaybackMultiplier = 1.0f;
+    e->m_iImpactStatus = static_cast<int32>(statusNow);
+    e->m_iAttackID = (bHasActionKey ? iActionKey : static_cast<int32>(statusNow));
+    e->m_iComboIndex = 0;
+    e->m_szImpactMotion[0] = '\0';
 };
 
 
@@ -2374,11 +2452,101 @@ CCombatOverhaul::AdjustDefenceFlag(
     if (!e)
         return;
 
-    // 5 end of the attack warning: give the motion its speed back when the
-    // time is up or the enemy left the announced status (hit, guard break...)
-    if (e->m_bWindup &&
-        ((Now() >= e->m_fWindupUntil) || (static_cast<int32>(rEnemyChr.GetStatus()) != e->m_iWindupStatus)))
-        ReleaseEnemyWindup(*e, &rEnemyChr.Compositor());
+    CCharacterCompositor& rCompositor = rEnemyChr.Compositor();
+
+    // 5 impact-relative animation envelope. Authored attack parameter start
+    // time is the hitbox activation point; collision/damage can only occur
+    // after that point in CCharacter::UpdateCollisionParameterForAttack.
+    if (IsOn(FEATURE_ATTACK_INDICATOR) && e->m_bImpactEligible)
+    {
+        const float fMotionTime = rCompositor.GetMotionTime();
+        const char* pszMotion = rCompositor.GetMotionName();
+
+        if (!e->m_bImpactTracked)
+        {
+            if (Now() >= e->m_fImpactArmUntil)
+            {
+                e->m_bImpactEligible = false;
+            }
+            else
+            {
+                CMotionParameterController* pMotion = rCompositor.GetMotionParameterController();
+                if (pMotion && pMotion->GetCurrentMotionParameter())
+                {
+                    const int32 nAttack = pMotion->GetNumHitAttackData();
+                    float fFirstHit = 1.0e6f;
+                    for (int32 i = 0; i < nAttack; ++i)
+                    {
+                        const float fStart = pMotion->GetHitAttackStartTime(i);
+                        if (fStart < fFirstHit)
+                            fFirstHit = fStart;
+                    };
+
+                    if (fFirstHit < 1.0e5f)
+                    {
+                        const float fAvailable = fFirstHit - fMotionTime;
+                        const float fRelease = Tune(TUNE_IMPACT_RELEASE);
+                        if (fAvailable <= fRelease)
+                        {
+                            // The hook arrived too late for a useful warning.
+                            e->m_bImpactEligible = false;
+                        }
+                        else
+                        {
+                            e->m_bImpactTracked = true;
+                            e->m_fImpactTime = fFirstHit;
+                            e->m_fImpactLead = MinF(Tune(TUNE_WARN_TIME), fAvailable);
+                            e->m_iImpactStatus = static_cast<int32>(rEnemyChr.GetStatus());
+                            std::snprintf(e->m_szImpactMotion, sizeof(e->m_szImpactMotion), "%s",
+                                          (pszMotion ? pszMotion : ""));
+                        };
+                    };
+                };
+            };
+        }
+        else if (!pszMotion || std::strcmp(e->m_szImpactMotion, pszMotion))
+        {
+            // An animation replacement after acquiring a hit event is a cancel,
+            // not permission to slow a later combo member.
+            ReleaseEnemyImpactSpeed(*e, &rCompositor);
+            e->m_bImpactEligible = false;
+            e->m_bImpactTracked = false;
+        };
+
+        if (e->m_bImpactEligible && e->m_bImpactTracked)
+        {
+            const float fRemaining = e->m_fImpactTime - fMotionTime;
+            const float fRelease = Tune(TUNE_IMPACT_RELEASE);
+
+            if (fRemaining <= fRelease)
+            {
+                ReleaseEnemyImpactSpeed(*e, &rCompositor);
+                e->m_bImpactEligible = false;
+            }
+            else if (fRemaining <= e->m_fImpactLead)
+            {
+                if (!e->m_bIndicatorShown)
+                {
+                    AddIndicator(rEnemyChr.GetOwner(), e->m_bImpactHeavy);
+                    e->m_bIndicatorShown = true;
+                };
+
+                const float fMultiplier = CombatOverhaulDetail::ImpactPlaybackMultiplier(
+                    fRemaining,
+                    e->m_fImpactLead,
+                    fRelease,
+                    Tune(TUNE_IMPACT_SPEED));
+
+                if (e->m_bImpactApplied ||
+                    !rCompositor.TestCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL))
+                {
+                    e->m_bImpactApplied = true;
+                    e->m_fPlaybackMultiplier = fMultiplier;
+                    rCompositor.SetMotionCtrlTime(fMultiplier);
+                };
+            };
+        };
+    };
 
     if (IsOn(FEATURE_ATTACK_INDICATOR) && e->m_warningGate.m_bSequenceActive)
     {
@@ -2558,6 +2726,94 @@ CCombatOverhaul::AdjustDefenceFlag(
     rHud.m_iCrystal       = p.m_iCrystal;
     rHud.m_fCrystalTime   = ((p.m_iCrystal >= 0) ? (p.m_fCrystalUntil - fNow) : 0.0f);
     rHud.m_bLockOn        = p.m_bLockOn;
+
+    return true;
+};
+
+
+/*static*/ int32 CCombatOverhaul::GetAttackDebugNum(void)
+{
+    OVERHAUL& ov = Ov();
+    if (!ov.m_bEnabled || !ov.m_bHud || !IsOn(FEATURE_ATTACK_INDICATOR))
+        return 0;
+
+    int32 n = 0;
+    for (int32 i = 0; i < ENEMYSTATE_MAX; ++i)
+    {
+        if (ov.m_aEnemy[i].m_hChr && ov.m_aEnemy[i].m_warningGate.m_bSequenceActive)
+            ++n;
+    };
+    return n;
+};
+
+
+/*static*/ bool CCombatOverhaul::GetAttackDebug(int32 index, ATTACKDEBUG& rDebug)
+{
+    if (index < 0)
+        return false;
+
+    OVERHAUL& ov = Ov();
+    int32 n = 0;
+    for (int32 i = 0; i < ENEMYSTATE_MAX; ++i)
+    {
+        ENEMYSTATE& e = ov.m_aEnemy[i];
+        if (!e.m_hChr || !e.m_warningGate.m_bSequenceActive)
+            continue;
+        if (n++ != index)
+            continue;
+
+        CGameObject* pObj = CGameObjectManager::GetObject(e.m_hChr);
+        if (!pObj || (pObj->GetType() != GAMEOBJECTTYPE::CHARACTER))
+            return false;
+
+        CCharacter* pChr = static_cast<CCharacter*>(pObj);
+        std::memset(&rDebug, 0x00, sizeof(rDebug));
+        pChr->GetPosition(&rDebug.m_vPosition);
+        rDebug.m_vPosition.y += 2.0f;
+        rDebug.m_iAttackID = e.m_iAttackID;
+        rDebug.m_iComboIndex = e.m_iComboIndex;
+        rDebug.m_iStatus = e.m_iImpactStatus;
+        rDebug.m_fAnimationTime = pChr->GetMotionTime();
+        rDebug.m_fNextHitTime = (e.m_bImpactTracked ? e.m_fImpactTime : -1.0f);
+        rDebug.m_fTimeToHit = (e.m_bImpactTracked ?
+                               (e.m_fImpactTime - rDebug.m_fAnimationTime) : -1.0f);
+        rDebug.m_fPlaybackMultiplier = (e.m_bImpactApplied ? e.m_fPlaybackMultiplier : 1.0f);
+        rDebug.m_bSequenceActive = e.m_warningGate.m_bSequenceActive;
+        rDebug.m_bSlowdownEligible = e.m_bImpactEligible;
+        rDebug.m_bSlowdownActive = e.m_bImpactApplied;
+        std::snprintf(rDebug.m_szMotion, sizeof(rDebug.m_szMotion), "%s",
+                      (pChr->GetMotionName() ? pChr->GetMotionName() : ""));
+        return true;
+    };
+
+    return false;
+};
+
+
+/*static*/ bool CCombatOverhaul::GetParryDebug(int32 nPlayerNo, PARRYDEBUG& rDebug)
+{
+    if ((nPlayerNo < 0) || (nPlayerNo >= CGameProperty::GetPlayerNum()))
+        return false;
+
+    IGamePlayer* pGamePlayer = CGameProperty::Player(nPlayerNo);
+    CPlayerCharacter* pChr = (pGamePlayer ? pGamePlayer->GetCurrentCharacter() : nullptr);
+    if (!pChr)
+        return false;
+
+    rDebug.m_iPlayerNo = nPlayerNo;
+    rDebug.m_fElapsed = pChr->GetStatusDuration();
+    rDebug.m_fWindow = Tune(TUNE_PARRY_WINDOW);
+    rDebug.m_fRecovery = Tune(TUNE_PARRY_RECOVERY);
+    rDebug.m_bActive = false;
+    rDebug.m_bRecovering = false;
+
+    if (IsOn(FEATURE_PARRY_CRYSTAL) &&
+        (pChr->GetStatus() == PLAYERTYPES::STATUS_GUARD_READY))
+    {
+        rDebug.m_bActive = (rDebug.m_fElapsed <= rDebug.m_fWindow);
+        rDebug.m_bRecovering = (!rDebug.m_bActive &&
+                                (rDebug.m_fElapsed < (rDebug.m_fWindow + rDebug.m_fRecovery)));
+    };
 
     return true;
 };

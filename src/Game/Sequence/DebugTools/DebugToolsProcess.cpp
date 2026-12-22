@@ -5998,13 +5998,13 @@ private:
         // ---- player gauges (one block per player, above the retail gauges) ----
         struct HUDTEXT
         {
-            char m_szText[48];
+            char m_szText[160];
             float m_fX;
             float m_fY;
             RwRGBA m_color;
         };
 
-        HUDTEXT aText[16];
+        HUDTEXT aText[80];
         int32 nText = 0;
 
         const float barW = 110.0f * scale;
@@ -6097,6 +6097,58 @@ private:
             };
         };
 
+        // ---- live impact/parry timing diagnostics ----
+        // These values come from the same authored hit times and guard state
+        // used by the mechanics, so visual contact is never reported as impact.
+        const float debugH = 8.5f * scale;
+        int32 attackDebugNum = CCombatOverhaul::GetAttackDebugNum();
+        for (int32 i = 0; (i < attackDebugNum) && (nText < COUNT_OF(aText)); ++i)
+        {
+            CCombatOverhaul::ATTACKDEBUG dbg;
+            if (!CCombatOverhaul::GetAttackDebug(i, dbg))
+                continue;
+
+            float nx = 0.0f;
+            float ny = 0.0f;
+            if (!ProjectToNormalized(dbg.m_vPosition, nx, ny))
+                continue;
+
+            HUDTEXT& t = aText[nText++];
+            std::snprintf(t.m_szText, sizeof(t.m_szText),
+                          "ATK %d  COMBO %d  %s  anim %.3f  next hit %.3f  dt %.3f  x%.2f  eligible %s  slow %s",
+                          dbg.m_iAttackID, dbg.m_iComboIndex, dbg.m_szMotion,
+                          dbg.m_fAnimationTime, dbg.m_fNextHitTime, dbg.m_fTimeToHit,
+                          dbg.m_fPlaybackMultiplier,
+                          (dbg.m_bSlowdownEligible ? "YES" : "NO"),
+                          (dbg.m_bSlowdownActive ? "YES" : "NO"));
+            t.m_fX = (nx * sw) + (8.0f * scale);
+            t.m_fY = (ny * sh) - (22.0f * scale);
+            t.m_color = (dbg.m_bSlowdownActive ?
+                         RwRGBA{ 0xFF, 0xD0, 0x40, 0xFF } :
+                         RwRGBA{ 0x80, 0xE8, 0xFF, 0xFF });
+        };
+
+        float parryY = sh * 0.22f;
+        for (int32 no = 0; (no < GAMETYPES::PLAYERS_MAX) && (nText < COUNT_OF(aText)); ++no)
+        {
+            CCombatOverhaul::PARRYDEBUG dbg;
+            if (!CCombatOverhaul::GetParryDebug(no, dbg))
+                continue;
+
+            const char* pszState = (dbg.m_bActive ? "ACTIVE" :
+                                    (dbg.m_bRecovering ? "MISS RECOVERY" : "READY"));
+            HUDTEXT& t = aText[nText++];
+            std::snprintf(t.m_szText, sizeof(t.m_szText),
+                          "P%d PARRY %s  t %.3f  window %.3f  recovery %.3f",
+                          no + 1, pszState, dbg.m_fElapsed, dbg.m_fWindow, dbg.m_fRecovery);
+            t.m_fX = sw * 0.73f;
+            t.m_fY = parryY;
+            t.m_color = (dbg.m_bActive ? RwRGBA{ 0x70, 0xFF, 0x90, 0xFF } :
+                         (dbg.m_bRecovering ? RwRGBA{ 0xFF, 0x60, 0x48, 0xFF } :
+                          RwRGBA{ 0xC0, 0xC8, 0xD0, 0xD0 }));
+            parryY += debugH + (2.0f * scale);
+        };
+
         // ---- BEFORE / AFTER badge ----
         float badgeTime = CCombatOverhaul::GetBadgeTime();
         bool bBadge = (CCombatOverhaul::IsBadgeAlways() || (badgeTime < 2.5f));
@@ -6128,7 +6180,12 @@ private:
             CSystem2D::PushRenderState();
 
             for (int32 i = 0; i < nText; ++i)
-                DrawOverhaulText(aText[i].m_szText, aText[i].m_fX, aText[i].m_fY, textH, aText[i].m_color, false);
+            {
+                const bool bDebug = ((aText[i].m_szText[0] == 'A') ||
+                                     (aText[i].m_szText[0] == 'P' && aText[i].m_szText[1] >= '1' && aText[i].m_szText[1] <= '4'));
+                DrawOverhaulText(aText[i].m_szText, aText[i].m_fX, aText[i].m_fY,
+                                 (bDebug ? debugH : textH), aText[i].m_color, false);
+            };
 
             if (bBadge)
             {

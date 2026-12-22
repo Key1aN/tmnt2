@@ -63,9 +63,9 @@ try {
     $manifest = [ordered]@{
         schemaVersion = 1
         id = 'Debug_Tools_F4'
-        displayName = 'Debug Tools - Parry Readability Opener Gate'
-        version = '1.2.42'
-        description = 'Updated cumulative F4 Debug Tools core. Enemy attack warnings and startup slowdown now trigger once at the opener of each continuous combo, rather than again on follow-ups or multi-hit phases. Per-enemy cleanup re-arms after recovery, interruption, death, or despawn. Includes Enemy Health Bars and the cumulative core required by Playable Ultimate Shredder v2.10.1, whose feature stays off unless its separate package is enabled.'
+        displayName = 'Debug Tools - Impact Relative Parry Readability'
+        version = '1.2.43'
+        description = 'Updated cumulative F4 Debug Tools core. Each enemy combo opener uses its first authored hitbox time for a per-enemy 1.00x-to-0.50x anticipation envelope, returning to 1.00x for the final 50 ms and all active/recovery frames. Follow-ups remain independently parryable but are not slowed. Adds a 180 ms parry window, miss recovery, cancellation cleanup, and live attack/parry timing diagnostics. Includes Enemy Health Bars and the cumulative core required by Playable Ultimate Shredder v2.10.1, whose feature stays off unless its separate package is enabled.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = 'cadae3cea3ad60a1f61acf4984f47adb15efccc880fe82c254b332196caa04b2' }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },
