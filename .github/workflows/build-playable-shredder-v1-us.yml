@@ -180,18 +180,19 @@ jobs:
         run: cmake --preset vs2022 -DOPT_EU_BUILD=OFF -DOPT_DEBUG_TOOLS=ON
 
       - name: Verify combat timing state and frame-rate invariance
-        shell: pwsh
+        shell: cmd
         run: |
-          $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory -Force -Path "build\combat-timing-tests" | Out-Null
-          cl /nologo /EHsc /std:c++17 /I src tools/CombatOverhaul/tests/AttackWarningGateTests.cpp /Fe:build/combat-timing-tests/AttackWarningGateTests.exe
-          if ($LASTEXITCODE -ne 0) { throw "Attack warning gate tests failed to compile" }
-          & build/combat-timing-tests/AttackWarningGateTests.exe
-          if ($LASTEXITCODE -ne 0) { throw "Attack warning gate tests failed" }
-          cl /nologo /EHsc /std:c++17 /I src tools/CombatOverhaul/tests/ImpactTimingTests.cpp /Fe:build/combat-timing-tests/ImpactTimingTests.exe
-          if ($LASTEXITCODE -ne 0) { throw "Impact timing tests failed to compile" }
-          & build/combat-timing-tests/ImpactTimingTests.exe
-          if ($LASTEXITCODE -ne 0) { throw "Impact timing tests failed" }
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x86
+          if errorlevel 1 exit /b 1
+          if not exist build\combat-timing-tests mkdir build\combat-timing-tests
+          cl /nologo /EHsc /std:c++17 /I src tools\CombatOverhaul\tests\AttackWarningGateTests.cpp /Fe:build\combat-timing-tests\AttackWarningGateTests.exe
+          if errorlevel 1 exit /b 1
+          build\combat-timing-tests\AttackWarningGateTests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /I src tools\CombatOverhaul\tests\ImpactTimingTests.cpp /Fe:build\combat-timing-tests\ImpactTimingTests.exe
+          if errorlevel 1 exit /b 1
+          build\combat-timing-tests\ImpactTimingTests.exe
+          if errorlevel 1 exit /b 1
 
       - name: Build TMNT2 Core Playable Ultimate Shredder
         shell: pwsh
