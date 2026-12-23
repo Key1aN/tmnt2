@@ -2495,7 +2495,8 @@ CCombatOverhaul::AdjustDefenceFlag(
                         {
                             e->m_bImpactTracked = true;
                             e->m_fImpactTime = fFirstHit;
-                            e->m_fImpactLead = MinF(Tune(TUNE_WARN_TIME), fAvailable);
+                            e->m_fImpactLead = ((Tune(TUNE_WARN_TIME) < fAvailable) ?
+                                                Tune(TUNE_WARN_TIME) : fAvailable);
                             e->m_iImpactStatus = static_cast<int32>(rEnemyChr.GetStatus());
                             std::snprintf(e->m_szImpactMotion, sizeof(e->m_szImpactMotion), "%s",
                                           (pszMotion ? pszMotion : ""));
@@ -2592,7 +2593,6 @@ CCombatOverhaul::AdjustDefenceFlag(
     if (!rEnemyChr.SetStatus(ENEMYTYPES::STATUS_THINKING))
         rEnemyChr.SetStatus(ENEMYTYPES::STATUS_IDLE);
 
-    CCharacterCompositor& rCompositor = rEnemyChr.Compositor();
     RegisterBlast(rCompositor, ENM_BURST_RADIUS, 5, CHitAttackData::TARGET_PLAYER);
 
     RwV3d vBody = Math::VECTOR3_ZERO;
