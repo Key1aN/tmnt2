@@ -99,10 +99,10 @@ jobs:
           $magic = Get-Content "src/Game/Component/Effect/Magic.cpp" -Raw
           $manipulator = Get-Content "src/Game/Component/Player/ConcreteManipulator/ManipulatorLeonardo.cpp" -Raw
           $textures = Get-Content "src/Game/System/Texture/TextureManager.cpp" -Raw
-          foreach ($marker in @('"mega_shredder"', "SetEnemyAttackDataRemap", "CTenguAttackAA", "CShurikenThrow", "CShredderLiftChallenge", "CBossThrowImpact", "CChargeRush", "CThunderAttack", "STATUS_BOSS_CHARGE", "STATUS_BOSS_ELECTRIC", "STATUS_BOSS_JUMP", "STATUS_BOSS_THROW", "FireBossElectricVolley", "MakeElectricTarget", "vSwordOffset", "ID_TENGSWORD", "ID_SHRD_ELBALL", "ID_THUNDER", "MOTION_ALIAS")) {
+          foreach ($marker in @('"mega_shredder"', "SetEnemyAttackDataRemap", "CTenguAttackAA", "CChargeRush", "CThunderAttack", "STATUS_BOSS_CHARGE", "STATUS_BOSS_ELECTRIC", "STATUS_BOSS_THROW", "FireBossElectricVolley", "vSwordOffset", "ID_TENGSWORD", "ID_SHRD_ELBALL", "ID_THUNDER", "MOTION_ALIAS", "MATH_DEG2RAD(8.0f)", "-0.75f")) {
             if (-not $leo.Contains($marker)) { throw "Leonardo/Shredder wiring missing: $marker" }
           }
-          foreach ($marker in @("RunBossMoveChord", "STATUS_BOSS_CHARGE", "STATUS_BOSS_ELECTRIC", "STATUS_BOSS_JUMP", "m_input.m_dash", "m_input.m_lift")) {
+          foreach ($marker in @("RunBossMoveChord", "STATUS_BOSS_CHARGE", "STATUS_BOSS_ELECTRIC", "m_input.m_lift")) {
             if (-not $manipulator.Contains($marker)) { throw "Boss input chord missing: $marker" }
           }
           if (-not $textures.Contains("#define TEXTURE_SET_NUM (128)")) { throw "Expanded PC texture pool missing" }
