@@ -5,6 +5,7 @@
 #include "Game/Component/Enemy/Enemy.hpp"
 #include "Game/Component/Enemy/EnemyCharacter.hpp"
 #include "Game/Component/Enemy/EnemyTypes.hpp"
+#include "Game/Component/Enemy/CharacterCompositor.hpp"
 #include "Game/Component/GameData/GameData.hpp"
 #include "Game/Component/GameMain/GameLoader.hpp"
 #include "Game/Component/GameMain/GamePlayer.hpp"
@@ -164,7 +165,6 @@ void CRogueNexus::SpawnCurrentEncounter(void)
         if (pEnemy)
         {
             pEnemy->Start();
-            pEnemy->StartAI();
             m_ahSpawnedEnemy[m_nSpawnedEnemy++] = pEnemy->GetHandle();
         };
     };
@@ -209,7 +209,11 @@ void CRogueNexus::RecordEnemyDamage(CCharacter& rDefender, CHitAttackData& rAtta
         return;
     const int32 playerNo = static_cast<CPlayerCharacter*>(pAttackerChr)->GetPlayerNo();
     if ((playerNo >= 0) && (playerNo < COUNT_OF(m_anDamageDealt)))
-        m_anDamageDealt[playerNo] += damage;
+    {
+        CCharacterCompositor& rEnemy = static_cast<CCharacterCompositor&>(rDefender);
+        const int32 appliedDamage = Min(damage, rEnemy.EnemyChr().Feature().m_iHP);
+        m_anDamageDealt[playerNo] += appliedDamage;
+    };
 };
 
 int32 CRogueNexus::ScalePlayerAttackPower(int32 playerNo, int32 power)
