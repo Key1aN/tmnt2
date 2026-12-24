@@ -18,7 +18,9 @@ try {
         }
     }
 
-    $delta = Join-Path $temporaryDirectory 'payload\Playable_Shredder.t2delta'
+    $deltaOperation = @($manifest.operations | Where-Object { $_.type -eq 'apply-t2delta' })[0]
+    if (-not $deltaOperation) { throw 'Package has no executable delta operation' }
+    $delta = Join-Path $temporaryDirectory ($deltaOperation.payload -replace '/', '\')
     $appliedExe = Join-Path $temporaryDirectory 'applied.exe'
     $deltaStream = [IO.File]::OpenRead($delta)
     $reader = [IO.BinaryReader]::new($deltaStream)

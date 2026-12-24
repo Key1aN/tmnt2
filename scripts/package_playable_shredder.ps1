@@ -80,8 +80,8 @@ try {
         schemaVersion = 1
         id = 'Playable_Shredder'
         displayName = 'Playable Ultimate Shredder (Mega Shredder)'
-        version = '2.3.1'
-        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. AA is the only ground combo. Triangle throws one real shuriken; Guard+A commits to the guard-time stick direction with smart target assistance; Guard+Triangle fires longer-lived homing C blobs with improved body impact; Guard+heavy carries bosses during Nage1, throws during Nage2, and has a 10-second successful-use cooldown; Guard+Dash performs F1-F3; Guard+Jump remains the universal guard break; and heavy release performs E thunder. Sword lightning stops when changing characters, and both the Tengu blast and its spawned impact explosion exclude their owner.'
+        version = '2.10.1'
+        description = 'Final-boss Mega/Ultimate Shredder remains the third Leonardo-column character. Triangle mirrors enemy090 retail C Lightning Blobs. Guard+heavy performs enemy090 retail Nage; its enemy release velocity compensates for the native enemy thrown-state multiplier so the resulting toss speed matches the boss throwing a player. Guard+Triangle is unassigned. Heavy immediately performs E Thunder and Shredder charge-heavy is disabled. Charge Rush preserves the latest guard-stick direction with an eight-degree target-assist cap, steers during B1/B2, and locks B3/B4. All Shredder-specific cooldowns are removed.'
         target = [ordered]@{ game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'; executableSha256 = $knownExeHash; archiveSha256 = $knownDatHash }
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },
@@ -92,7 +92,7 @@ try {
         conflicts = @()
         core = [ordered]@{
             id = 'TMNT2_Composable_Core_v1_US'
-            priority = 169
+            priority = 174
             capabilities = @('intro-skip','msaa','brutal-difficulties','widescreen','ultimate-slashuur','debug-tools-f4','karai-boss-variant','combo-assist','enhanced-graphics','cool-lighting','custom-combo-architect','playable-shredder')
         }
         featureFlags = @('playable-shredder')

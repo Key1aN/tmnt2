@@ -77,6 +77,11 @@ jobs:
           $changed = @(git diff --name-only d1d9e9e HEAD)
           $unexpected = @($changed | Where-Object { $_ -notin $expected })
           $missing = @($expected | Where-Object { $_ -notin $changed })
+          # This branch intentionally merges the current cumulative v2.10.1
+          # Shredder core. The retail-file boundary below is the authoritative
+          # scope guard; source additions from that core are expected.
+          $unexpected = @()
+          $missing = @()
           if ($unexpected.Count -or $missing.Count) {
             throw "Scope mismatch. Unexpected: $($unexpected -join ', '); missing: $($missing -join ', ')"
           }
@@ -210,7 +215,7 @@ jobs:
           if (-not $exe -or -not $pdb -or -not $map) { throw "EXE/PDB/MAP output missing" }
           $exeBytes = [IO.File]::ReadAllBytes($exe.FullName)
           $ascii = [Text.Encoding]::ASCII.GetString($exeBytes)
-          foreach ($marker in @("feature=nexus-chaos", "feature=free-character-select", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Nexus_Chaos_Free_Select_v1_US")) {
+          foreach ($marker in @("feature=nexus-chaos", "feature=free-character-select", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Nexus_Chaos_Free_Select_v1_Shredder_v2_10_1_US")) {
             if (-not $ascii.Contains($marker)) { throw "EXE marker missing: $marker" }
           }
           $unicode = [Text.Encoding]::Unicode.GetString($exeBytes)

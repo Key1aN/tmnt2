@@ -36,7 +36,7 @@ _tWinMain(
 )
 {
     CPCCrashReporter::Install();
-    CPCCrashReporter::Breadcrumb("BUILD TMNT2_Core_Nexus_Chaos_Free_Select_v1_US");
+    CPCCrashReporter::Breadcrumb("BUILD TMNT2_Core_Nexus_Chaos_Free_Select_v1_Shredder_v2_10_1_US");
     CPCModFeatures::Initialize();
     CEnhancedGraphics::Initialize();
 

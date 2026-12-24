@@ -3,7 +3,6 @@
 #include "Game/Component/Player/PlayerCharacter.hpp"
 #include "Game/Component/Player/PlayerStatus.hpp"
 #include "Game/Component/Player/ConcretePlayerStatus/PlayerStatusAttack.hpp"
-#include "Game/Component/Player/ConcretePlayerStatus/PlayerStatusThrow.hpp"
 #include "Game/Component/Enemy/ConcreteAIModerator/BaseAI6034.hpp"
 
 class CEnemy;
@@ -92,41 +91,6 @@ namespace PlayableUltimateShredder
         bool m_bShot;
     };
 
-    class CShurikenThrow : public CStatus
-    {
-    public:
-        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
-        virtual void OnAttach(void) override;
-        virtual void OnDetach(void) override;
-        virtual void OnRun(void) override;
-
-    private:
-        bool m_bShot;
-    };
-
-    class CShredderLiftChallenge : public PlayerStatus::CLiftChallenge
-    {
-    public:
-        virtual void OnAttach(void) override;
-        virtual void OnDetach(void) override;
-        virtual void OnRun(void) override;
-
-    private:
-        bool m_bBossCaught;
-    };
-
-    class CBossThrowImpact : public CStatus
-    {
-    public:
-        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
-        virtual void OnAttach(void) override;
-        virtual void OnDetach(void) override;
-        virtual void OnRun(void) override;
-
-    private:
-        bool m_bImpact;
-    };
-
     class CChargeRush : public PlayerStatus::CAttackCommon
     {
     public:
@@ -141,6 +105,20 @@ namespace PlayableUltimateShredder
         RwV3d m_vVelocity;
     };
 
+    class CBossThrow : public PlayerStatus::CAttackCommon
+    {
+    public:
+        virtual bool IsEnableChangeStatus(PLAYERTYPES::STATUS status) override;
+        virtual void OnAttach(void) override;
+        virtual void OnDetach(void) override;
+        virtual void OnRun(void) override;
+
+    private:
+        int32 m_step;
+        bool m_bSendCatch;
+        bool m_bThrowSuccess;
+    };
+
     class CElectricAttack : public PlayerStatus::CAttackCommon
     {
     public:
@@ -151,7 +129,12 @@ namespace PlayableUltimateShredder
 
     private:
         int32 m_shotStep;
-        uint32 m_ahElectric[3];
+        int32 m_bodyEffectStep;
+        Utils6034::CBodyElecEffectManager m_bodyElectric;
+        Utils6034::CTraceEffect m_aHandElectric[2];
+        Utils6034::CBoneTracer m_aHandTracer[2];
+        Utils6034::CFixTimer m_bodyEffectTimer;
+        Utils6034::CFixTimer m_handEffectTimer;
     };
 
     class CFJumpAttack : public CStatus
@@ -189,21 +172,27 @@ public:
     virtual ~CLeonardo(void);
     virtual void Run(void) override;
     virtual void MessageProc(int32 nMessageID, void* pParam) override;
-    virtual void ShootingKnife(void) override;
+    virtual void OnMessageAttackResult(CHitCatchData* pCatch) override;
 
     bool IsShredderVariant(void) const { return m_bShredderVariant; };
-    bool IsNageReady(void) const { return m_fNageCooldown <= 0.0f; };
-    void StartNageCooldown(void);
-    bool BeginBossNage(CEnemy* pEnemy);
-    CEnemy* GetBossNageTarget(void) const;
-    bool MoveBossNageTargetToHand(void);
-    void ReleaseBossNageTarget(bool bThrow);
+    void SetChargeRushDirection(float fDirection);
+    void ClearChargeRushDirection(void);
+    bool GetChargeRushDirection(float* pDirection) const;
+    void SetBossThrowAttack(CHitCatchData* pCatch);
+    CCharacter* GetBossThrowTarget(void) const;
+    bool SendBossThrowCatch(void);
+    bool SendBossThrowLift(void);
+    void ReleaseBossThrow(bool bThrow);
+    void ClearBossThrow(void);
 
 private:
     bool m_bShredderVariant;
     bool m_bSwordTraceActive;
-    float m_fNageCooldown;
-    uint32 m_hBossNageTarget;
+    bool m_bChargeRushDirection;
+    float m_fChargeRushDirection;
+    uint32 m_hBossThrowTarget;
+    int32 m_iBossThrowDamage;
+    int32 m_iBossThrowResult;
     PlayableUltimateShredder::CPlayerSwordTracer m_swordBoneTracer;
     Utils6034::CTraceEffect m_swordTraceEffect;
 };

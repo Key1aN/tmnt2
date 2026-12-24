@@ -11,15 +11,15 @@
 #include "Game/Component/GameMain/GameProperty.hpp"
 #include "Game/Component/Player/PlayerTracer.hpp"
 #include "Game/Component/Enemy/Enemy.hpp"
-#include "Game/Component/Enemy/EnemyCharacter.hpp"
 #include "Game/Component/Enemy/CharacterCompositor.hpp"
-#include "Game/Component/Enemy/EnemyTracer.hpp"
+#include "Game/Component/Shot/ShotManager.hpp"
 #include "Game/System/Model/Model.hpp"
 #include "Game/System/Model/ModelManager.hpp"
 #include "Game/System/MotionParameter/MotionParameterManager.hpp"
 #include "Game/System/Map/WorldMap.hpp"
 #include "Game/System/Hit/HitAttackData.hpp"
 #include "Game/System/Hit/HitAttackManager.hpp"
+#include "Game/System/Hit/HitCatchData.hpp"
 #include "Game/System/GameObject/GameObjectManager.hpp"
 #include "Game/System/Sound/GameSound.hpp"
 
@@ -123,52 +123,9 @@ namespace PlayableUltimateShredder
     static const char* MODEL_NAME = "mega_shredder";
     static const float ATTACK_POWER_SCALE = 0.7f;
     static const float COMBO_MOTION_SPEED = 1.18f;
-    static const float NAGE_COOLDOWN = 10.0f;
-
-
-    static CEnemy* FindBossNageTarget(CPlayerCharacter& chr)
-    {
-        RwV3d vMe = Math::VECTOR3_ZERO;
-        chr.GetFootPosition(&vMe);
-        const float fRangeSq = 3.2f * 3.2f;
-        float fBestSq = fRangeSq;
-        CEnemy* pBest = nullptr;
-
-        for (int32 i = 0; i < CGameProperty::GetEnemyMax(); ++i)
-        {
-            CEnemy* pEnemy = CGameProperty::GetEnemy(i);
-            if (!pEnemy || (pEnemy->GetHP() <= 0) || !pEnemy->Character().IsRunning())
-                continue;
-
-            // The native path already handles enemies with the complete throw
-            // state group. This fallback exists only for bosses that disable it.
-            if (pEnemy->Character().StatusSubject().IsContained(ENEMYTYPES::STATUS_CAUGHT))
-                continue;
-
-            RwV3d vTarget = Math::VECTOR3_ZERO;
-            pEnemy->GetPosition(&vTarget);
-            const float dx = vTarget.x - vMe.x;
-            const float dz = vTarget.z - vMe.z;
-            const float fSq = (dx * dx) + (dz * dz);
-            if ((fSq >= fBestSq) || (fSq < 0.01f))
-                continue;
-
-            const float fDirection = Math::ATan2(dx, dz);
-            float fDiff = fDirection - chr.GetDirection();
-            while (fDiff > MATH_PI) fDiff -= MATH_PI2;
-            while (fDiff < -MATH_PI) fDiff += MATH_PI2;
-            if (std::fabs(fDiff) > MATH_DEG2RAD(75.0f))
-                continue;
-
-            fBestSq = fSq;
-            pBest = pEnemy;
-        };
-
-        return pBest;
-    };
-
-
-    static void FaceChargeTarget(CPlayerCharacter& chr, float fReferenceDirection)
+    static float FindChargeTargetDirection(CPlayerCharacter& chr,
+                                           float fReferenceDirection,
+                                           float fMaxCorrection)
     {
         RwV3d vMe = Math::VECTOR3_ZERO;
         chr.GetFootPosition(&vMe);
@@ -208,8 +165,21 @@ namespace PlayableUltimateShredder
             };
         };
 
-        if (bFound)
-            chr.SetDirection(fBestDirection);
+        if (!bFound)
+            return fReferenceDirection;
+
+        float fCorrection = fBestDirection - fReferenceDirection;
+        while (fCorrection > MATH_PI) fCorrection -= MATH_PI2;
+        while (fCorrection < -MATH_PI) fCorrection += MATH_PI2;
+        if (fCorrection > fMaxCorrection) fCorrection = fMaxCorrection;
+        if (fCorrection < -fMaxCorrection) fCorrection = -fMaxCorrection;
+        return (fReferenceDirection + fCorrection);
+    };
+
+
+    static void FaceChargeTarget(CPlayerCharacter& chr, float fReferenceDirection)
+    {
+        chr.SetDirection(FindChargeTargetDirection(chr, fReferenceDirection, MATH_PI));
     };
 
 
@@ -281,27 +251,8 @@ namespace PlayableUltimateShredder
         { "JDouble", "J2" }, { "JWall", "J2" },
         { "YWall1", "YFrontFuttobi2" }, { "YWall2", "YFrontFuttobi4" },
         { "Piyori", "Idle" }, { "BiriBiri", "YFront" },
-        { "Nage3", "Nage2" }, { "NageBack", "Nage2" },
-        { "NageIdle", "Idle" }, { "NageWalk", "Walk" },
         { "NagerarePose", "YFront" }, { "NagerareTag1", "YFront" },
         { "NagerareTag2", "YBack" },
-    };
-
-
-    class CPlayerBoneTracer final : public CTracer
-    {
-    public:
-        CPlayerBoneTracer(CPlayerCharacter* pPlayer, int32 boneId)
-        : m_pPlayer(pPlayer), m_boneId(boneId) {};
-        virtual float GetDirection(void) override { return m_pPlayer->GetDirection(); };
-        virtual void GetPosition(RwV3d* pPosition) override
-        {
-            *pPosition = *m_pPlayer->GetModel()->GetBonePositionFromID(m_boneId);
-        };
-
-    private:
-        CPlayerCharacter* m_pPlayer;
-        int32 m_boneId;
     };
 
 
@@ -325,55 +276,6 @@ namespace PlayableUltimateShredder
     };
 
 
-    static uint32 FireElectricBall(CPlayerCharacter* pPlayer, float fSide, int32 damage = 10)
-    {
-        RwV3d vPosition = Math::VECTOR3_ZERO;
-        pPlayer->GetBodyPosition(&vPosition);
-
-        RwV3d vOffset = { fSide, 0.2f, 0.65f };
-        RwV3d vWorldOffset = Math::VECTOR3_ZERO;
-        pPlayer->RotateVectorByDirection(&vWorldOffset, &vOffset);
-        Math::Vec3_Add(&vPosition, &vPosition, &vWorldOffset);
-
-        RwV3d vDirection = Math::VECTOR3_AXIS_Z;
-        pPlayer->RotateVectorByDirection(&vDirection, &vDirection);
-        vDirection.y = 0.0f;
-
-        uint32 hMagic = CMagicManager::Play(MAGICID::GetNameFromID(MAGICID::ID_SHRD_ELBALL),
-                                            &vPosition, &vDirection, pPlayer, true);
-        if (hMagic)
-        {
-            CMagicManager::SetScale(hMagic, 2.2f);
-            CMagicManager::SetSpeed(hMagic, 18.0f);
-            CMagicManager::SetDamage(hMagic, damage);
-        };
-        return hMagic;
-    };
-
-
-    static uint32 FireElectricBallAt(CPlayerCharacter* pPlayer,
-                                     const RwV3d& vPosition,
-                                     const RwV3d& vDirection,
-                                     CTracer* pTarget,
-                                     float fSpeed,
-                                     float fLive,
-                                     int32 damage,
-                                     float fScale = 1.0f)
-    {
-        uint32 hMagic = CMagicManager::Play(MAGICID::GetNameFromID(MAGICID::ID_SHRD_ELBALL),
-                                            &vPosition, &vDirection, pPlayer, pTarget, true);
-        if (hMagic)
-        {
-            CMagicManager::SetSpeed(hMagic, fSpeed);
-            CMagicManager::SetLive(hMagic, fLive);
-            CMagicManager::SetDamage(hMagic, damage);
-            CMagicManager::SetChangeStatus(hMagic, CHitAttackData::STATUS_KNOCK);
-            CMagicManager::SetScale(hMagic, fScale);
-        };
-        return hMagic;
-    };
-
-
     class CElectricBodyTracer final : public CTracer
     {
     public:
@@ -394,7 +296,14 @@ namespace PlayableUltimateShredder
             *pPosition = Math::VECTOR3_ZERO;
             CGameObject* pObject = CGameObjectManager::GetObject(m_hCharacter);
             if (pObject)
-                static_cast<CCharacterCompositor*>(pObject)->GetBodyPosition(pPosition);
+            {
+                CCharacterCompositor* pCharacter = static_cast<CCharacterCompositor*>(pObject);
+                RwV3d* pTargetBone = pCharacter->GetModel()->GetBonePositionFromID(10);
+                if (pTargetBone)
+                    *pPosition = *pTargetBone;
+                else
+                    pCharacter->GetBodyPosition(pPosition);
+            };
         };
 
     private:
@@ -402,64 +311,180 @@ namespace PlayableUltimateShredder
     };
 
 
-    static CTracer* MakeElectricTarget(int32 targetOffset)
+    struct RETAILELECTRICTARGET
     {
-        const int32 enemyMax = CGameProperty::GetEnemyMax();
-        if (enemyMax <= 0)
-            return nullptr;
-
-        for (int32 step = 0; step < enemyMax; ++step)
-        {
-            const int32 index = (targetOffset + step) % enemyMax;
-            CEnemy* pEnemy = CGameProperty::GetEnemy(index);
-            if (pEnemy && (pEnemy->GetHP() > 0) && pEnemy->Character().IsRunning())
-                return new CElectricBodyTracer(pEnemy);
-        };
-
-        return nullptr;
+        CEnemy* m_pEnemy;
+        float   m_fDistance;
     };
 
 
-    // The retail C attack emits four slow homing-looking blobs from both hands
-    // on each of its first two timing marks. Preserve that visible spread while
-    // keeping the playable instances player-owned for correct damage routing.
+    static int32 GetRetailElectricEnemies(CPlayerCharacter* pPlayer,
+                                          RETAILELECTRICTARGET* pNearest)
+    {
+        RwV3d vOrigin = Math::VECTOR3_ZERO;
+        pPlayer->GetPosition(&vOrigin);
+        int32 count = 0;
+        for (int32 i = 0; i < CGameProperty::GetEnemyMax(); ++i)
+        {
+            CEnemy* pEnemy = CGameProperty::GetEnemy(i);
+            if (!pEnemy || (pEnemy->GetHP() <= 0) || !pEnemy->Character().IsRunning())
+                continue;
+
+            RwV3d vPosition = Math::VECTOR3_ZERO;
+            pEnemy->GetPosition(&vPosition);
+            RwV3d vDistance = Math::VECTOR3_ZERO;
+            Math::Vec3_Sub(&vDistance, &vPosition, &vOrigin);
+            RETAILELECTRICTARGET target = { pEnemy, Math::Vec3_Length(&vDistance) };
+            int32 insertAt = count;
+            while ((insertAt > 0) &&
+                   (pNearest[insertAt - 1].m_fDistance > target.m_fDistance))
+            {
+                pNearest[insertAt] = pNearest[insertAt - 1];
+                --insertAt;
+            };
+            pNearest[insertAt] = target;
+            ++count;
+        };
+        return count;
+    };
+
+
+    static void AssignRetailElectricTarget(CEnemy** ppTarget,
+                                           const RwV3d* pEffectCheckPosition,
+                                           CEnemy* pEnemy)
+    {
+        float fNearestDistance = 10000.0f;
+        int32 nearestSlot = -1;
+        RwV3d vTargetPosition = Math::VECTOR3_ZERO;
+        pEnemy->GetPosition(&vTargetPosition);
+        for (int32 i = 0; i < GAMETYPES::PLAYERS_MAX; ++i)
+        {
+            if (ppTarget[i])
+                continue;
+
+            RwV3d vDistance = Math::VECTOR3_ZERO;
+            Math::Vec3_Sub(&vDistance, &vTargetPosition, &pEffectCheckPosition[i]);
+            const float fDistance = Math::Vec3_Length(&vDistance);
+            if (fDistance < fNearestDistance)
+            {
+                fNearestDistance = fDistance;
+                nearestSlot = i;
+            };
+        };
+
+        if (nearestSlot >= 0)
+            ppTarget[nearestSlot] = pEnemy;
+    };
+
+
+    static void BuildRetailElectricTargetList(CPlayerCharacter* pPlayer,
+                                              CEnemy** ppTarget)
+    {
+        RwV3d vFront = Math::VECTOR3_ZERO;
+        pPlayer->RotateVectorByDirection(&vFront, &Math::VECTOR3_AXIS_Z);
+        RwV3d vLeft = Math::VECTOR3_ZERO;
+        Math::Vec3_Cross(&vLeft, &Math::VECTOR3_AXIS_Y, &vFront);
+        RwV3d vRight = Math::VECTOR3_ZERO;
+        Math::Vec3_Negate(&vRight, &vLeft);
+
+        RwV3d aEffectCheckPosition[GAMETYPES::PLAYERS_MAX];
+        Math::Vec3_Add(&aEffectCheckPosition[0], &vFront, &vLeft);
+        Math::Vec3_Sub(&aEffectCheckPosition[1], &vLeft, &vFront);
+        Math::Vec3_Add(&aEffectCheckPosition[2], &vFront, &vRight);
+        Math::Vec3_Sub(&aEffectCheckPosition[3], &vRight, &vFront);
+        RwV3d vPlayerPosition = Math::VECTOR3_ZERO;
+        pPlayer->GetPosition(&vPlayerPosition);
+        for (int32 i = 0; i < GAMETYPES::PLAYERS_MAX; ++i)
+        {
+            ppTarget[i] = nullptr;
+            Math::Vec3_Add(&aEffectCheckPosition[i],
+                           &aEffectCheckPosition[i],
+                           &vPlayerPosition);
+        };
+
+        RETAILELECTRICTARGET aNearest[GAMETYPES::ENEMY_MAX];
+        int32 targetCount = GetRetailElectricEnemies(pPlayer, aNearest);
+        if (targetCount > GAMETYPES::PLAYERS_MAX)
+            targetCount = GAMETYPES::PLAYERS_MAX;
+        for (int32 i = 0; i < targetCount; ++i)
+            AssignRetailElectricTarget(ppTarget, aEffectCheckPosition, aNearest[i].m_pEnemy);
+
+        // The boss duplicates its last target only when the active target
+        // count is odd, producing the original 2/2/4/4 homing distribution.
+        if ((targetCount == 1) || (targetCount == 3))
+            AssignRetailElectricTarget(ppTarget,
+                                       aEffectCheckPosition,
+                                       aNearest[targetCount - 1].m_pEnemy);
+    };
+
+
+    static void PlayRetailElectricBall(CPlayerCharacter* pPlayer,
+                                       const RwV3d* pPosition,
+                                       const RwV3d* pDirection,
+                                       CEnemy* pTarget)
+    {
+        CTracer* pTracer = (pTarget ? static_cast<CTracer*>(new CElectricBodyTracer(pTarget)) : nullptr);
+        uint32 hMagic = CMagicManager::Play(MAGICID::GetNameFromID(MAGICID::ID_SHRD_ELBALL),
+                                            pPosition, pDirection, pPlayer, pTracer, true);
+        CMagicManager::SetSpeed(hMagic, 4.0f);
+        CMagicManager::SetLive(hMagic, 3.5f);
+        CMagicManager::SetDamage(hMagic, 5);
+        CMagicManager::SetChangeStatus(hMagic, CHitAttackData::STATUS_KNOCK);
+    };
+
+
     static void FireBossElectricVolley(CPlayerCharacter* pPlayer)
     {
-        const RwV3d vForwardLocal = { 0.0f, 0.0f, 1.0f };
-        RwV3d vForward = Math::VECTOR3_ZERO;
-        pPlayer->RotateVectorByDirection(&vForward, &vForwardLocal);
+        CEnemy* apTarget[GAMETYPES::PLAYERS_MAX];
+        BuildRetailElectricTargetList(pPlayer, apTarget);
 
-        RwV3d vLeft = Math::VECTOR3_ZERO;
-        Math::Vec3_Cross(&vLeft, &Math::VECTOR3_AXIS_Y, &vForward);
+        RwV3d vPlayerPosition = Math::VECTOR3_ZERO;
+        pPlayer->GetPosition(&vPlayerPosition);
+        RwV3d vHandDirection = Math::VECTOR3_ZERO;
+        pPlayer->GetBonePosition(&vHandDirection, 4, &Math::VECTOR3_ZERO);
+        RwV3d vHandPosition = Math::VECTOR3_ZERO;
+        Math::Vec3_Add(&vHandPosition, &vPlayerPosition, &vHandDirection);
+        vHandDirection.y = 0.0f;
 
-        const int32 aBone[] = { 4, 4, 3, 3 };
-        const float aSide[] = { 0.75f, -0.75f, 0.75f, -0.75f };
-        for (int32 i = 0; i < COUNT_OF(aBone); ++i)
-        {
-            RwV3d vPosition = *pPlayer->GetModel()->GetBonePositionFromID(aBone[i]);
-            RwV3d vSide = Math::VECTOR3_ZERO;
-            Math::Vec3_Scale(&vSide, &vLeft, aSide[i]);
-            RwV3d vDirection = Math::VECTOR3_ZERO;
-            Math::Vec3_Add(&vDirection, &vForward, &vSide);
-            Math::Vec3_Normalize(&vDirection, &vDirection);
-            // A slightly larger collision sphere plus a longer lifetime makes
-            // the small retail blobs reach and damage the enemy they visibly
-            // track instead of expiring or slipping past its feet.
-            FireElectricBallAt(pPlayer, vPosition, vDirection, MakeElectricTarget(i), 6.0f, 6.0f, 7, 1.35f);
-        };
+        RwV3d vMagicDirection = Math::VECTOR3_ZERO;
+        Math::Vec3_Cross(&vMagicDirection, &vHandDirection, &Math::VECTOR3_AXIS_Y);
+        Math::Vec3_Add(&vMagicDirection, &vMagicDirection, &vHandDirection);
+        PlayRetailElectricBall(pPlayer, &vHandPosition, &vMagicDirection, apTarget[0]);
+        Math::Vec3_Cross(&vMagicDirection, &Math::VECTOR3_AXIS_Y, &vHandDirection);
+        Math::Vec3_Add(&vMagicDirection, &vMagicDirection, &vHandDirection);
+        PlayRetailElectricBall(pPlayer, &vHandPosition, &vMagicDirection, apTarget[1]);
+
+        vHandDirection = Math::VECTOR3_ZERO;
+        pPlayer->GetBonePosition(&vHandDirection, 3, &Math::VECTOR3_ZERO);
+        Math::Vec3_Add(&vHandPosition, &vPlayerPosition, &vHandDirection);
+        vHandDirection.y = 0.0f;
+        Math::Vec3_Cross(&vMagicDirection, &Math::VECTOR3_AXIS_Y, &vHandDirection);
+        Math::Vec3_Add(&vMagicDirection, &vMagicDirection, &vHandDirection);
+        PlayRetailElectricBall(pPlayer, &vHandPosition, &vMagicDirection, apTarget[2]);
+        Math::Vec3_Cross(&vMagicDirection, &vHandDirection, &Math::VECTOR3_AXIS_Y);
+        Math::Vec3_Add(&vMagicDirection, &vMagicDirection, &vHandDirection);
+        PlayRetailElectricBall(pPlayer, &vHandPosition, &vMagicDirection, apTarget[3]);
     };
 
 
     static void FireBossElectricFinish(CPlayerCharacter* pPlayer)
     {
-        const RwV3d vForwardLocal = { 0.0f, 0.0f, 1.0f };
-        RwV3d vForward = Math::VECTOR3_ZERO;
-        pPlayer->RotateVectorByDirection(&vForward, &vForwardLocal);
+        RwV3d vDirection = Math::VECTOR3_ZERO;
+        pPlayer->RotateVectorByDirection(&vDirection, &Math::VECTOR3_AXIS_Z);
+        vDirection.y = 0.0f;
         const int32 aBone[] = { 4, 3 };
         for (int32 i = 0; i < COUNT_OF(aBone); ++i)
         {
-            RwV3d vPosition = *pPlayer->GetModel()->GetBonePositionFromID(aBone[i]);
-            FireElectricBallAt(pPlayer, vPosition, vForward, nullptr, 23.0f, 3.5f, 12, 4.0f);
+            RwV3d vPosition = Math::VECTOR3_ZERO;
+            pPlayer->GetBonePosition(&vPosition, aBone[i], &Math::VECTOR3_ZERO);
+            RwV3d vPlayerPosition = Math::VECTOR3_ZERO;
+            pPlayer->GetPosition(&vPlayerPosition);
+            Math::Vec3_Add(&vPosition, &vPosition, &vPlayerPosition);
+            uint32 hMagic = CMagicManager::Play(MAGICID::GetNameFromID(MAGICID::ID_SHRD_ELBALL),
+                                                &vPosition, &vDirection, pPlayer, true);
+            CMagicManager::SetScale(hMagic, 4.0f);
+            CMagicManager::SetSpeed(hMagic, 23.0f);
+            CMagicManager::SetDamage(hMagic, 12);
         };
     };
 
@@ -570,174 +595,6 @@ namespace PlayableUltimateShredder
     };
 
 
-    DEFINE_ENABLED_STATUS_FOR(CShurikenThrow, { PLAYERTYPES::STATUS_IDLE,
-                                                 PLAYERTYPES::STATUS_WALK,
-                                                 PLAYERTYPES::STATUS_RUN,
-                                                 PLAYERTYPES::STATUS_ATTACK_KNIFE });
-
-
-    void CShurikenThrow::OnAttach(void)
-    {
-        m_bShot = false;
-        Character().ResetAcceleration();
-        Character().ResetVelocity();
-        Character().ChangeMotion("C", true);
-        Character().SetPlayerFlag(PLAYERTYPES::FLAG_DISABLE_THROW_KNIFE);
-    };
-
-
-    void CShurikenThrow::OnDetach(void)
-    {
-        Character().ClearPlayerFlag(PLAYERTYPES::FLAG_DISABLE_THROW_KNIFE);
-    };
-
-
-    void CShurikenThrow::OnRun(void)
-    {
-        const float fRelease = Character().GetMotionEndTime() * 0.2f;
-        if (!m_bShot && (Character().GetMotionTime() >= fRelease))
-        {
-            CGameSound::PlayObjectSE(m_pPlayerChr, SDCODE_SE(0x1020));
-            Character().ShootingKnife();
-            Character().ClearPlayerFlag(PLAYERTYPES::FLAG_DISABLE_THROW_KNIFE);
-            m_bShot = true;
-        };
-
-        if (Character().IsMotionEnd())
-            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
-    };
-
-
-    void CShredderLiftChallenge::OnAttach(void)
-    {
-        m_bBossCaught = false;
-        PlayerStatus::CLiftChallenge::OnAttach();
-    };
-
-
-    void CShredderLiftChallenge::OnDetach(void)
-    {
-        if (m_bBossCaught &&
-            (StateMachine().CurrentStatus() != static_cast<PLAYERTYPES::STATUS>(STATUS_BOSS_THROW)))
-        {
-            static_cast<CLeonardo&>(Character()).ReleaseBossNageTarget(false);
-        };
-        PlayerStatus::CLiftChallenge::OnDetach();
-    };
-
-
-    void CShredderLiftChallenge::OnRun(void)
-    {
-        if (Character().LiftInfo().m_bLiftSuccess)
-        {
-            static_cast<CLeonardo&>(Character()).StartNageCooldown();
-            PlayerStatus::CLiftChallenge::OnRun();
-            return;
-        };
-
-        CLeonardo& shredder = static_cast<CLeonardo&>(Character());
-        const float fCatchTime = Character().GetMotionEndTime() * 0.28f;
-        if (!m_bBossCaught && (Character().GetMotionTime() >= fCatchTime))
-        {
-            CEnemy* pBoss = FindBossNageTarget(Character());
-            if (pBoss && shredder.BeginBossNage(pBoss))
-                m_bBossCaught = true;
-        };
-
-        // Bosses without retail CAUGHT/LIFTED states are carried explicitly
-        // during Nage1. Nage2 is entered only after this hand carry exists.
-        if (m_bBossCaught && !shredder.MoveBossNageTargetToHand())
-        {
-            m_bBossCaught = false;
-            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
-            return;
-        };
-
-        if (Character().IsMotionEnd())
-        {
-            if (m_bBossCaught)
-            {
-                // Transfer ownership of the held boss to Nage2. OnDetach must
-                // not release it during this intentional state transition.
-                m_bBossCaught = false;
-                StateMachine().ChangeStatus(static_cast<PLAYERTYPES::STATUS>(STATUS_BOSS_THROW));
-            }
-            else
-                StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
-        };
-    };
-
-
-    DEFINE_ENABLED_STATUS_FOR(CBossThrowImpact, { PLAYERTYPES::STATUS_LIFT_CHALLENGE });
-
-
-    void CBossThrowImpact::OnAttach(void)
-    {
-        m_bImpact = false;
-        Character().ResetAcceleration();
-        Character().ResetVelocity();
-        Character().ChangeMotion("Nage2", true);
-    };
-
-
-    void CBossThrowImpact::OnDetach(void)
-    {
-        static_cast<CLeonardo&>(Character()).ReleaseBossNageTarget(false);
-    };
-
-
-    void CBossThrowImpact::OnRun(void)
-    {
-        CLeonardo& shredder = static_cast<CLeonardo&>(Character());
-        CEnemy* pTarget = shredder.GetBossNageTarget();
-        if (!pTarget)
-        {
-            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
-            return;
-        };
-
-        if (!m_bImpact && !shredder.MoveBossNageTargetToHand())
-        {
-            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
-            return;
-        };
-
-        const float fImpactTime = Character().GetMotionEndTime() * 0.45f;
-        if (!m_bImpact &&
-            (Character().TestCharacterFlag(CHARACTERTYPES::FLAG_OCCURED_TIMING) ||
-             (Character().GetMotionTime() >= fImpactTime)))
-        {
-            RwV3d vPosition = Math::VECTOR3_ZERO;
-            Character().GetBodyPosition(&vPosition);
-            RwV3d vForward = { 0.0f, 0.0f, 1.5f };
-            Character().RotateVectorByDirection(&vForward, &vForward);
-            Math::Vec3_Add(&vPosition, &vPosition, &vForward);
-
-            RwSphere sphere = {};
-            sphere.center = vPosition;
-            sphere.radius = 2.2f;
-
-            CHitAttackData attack;
-            attack.SetObject(Character().GetHandle());
-            attack.SetObjectPos(&vPosition);
-            attack.SetShape(CHitAttackData::SHAPE_SPHERE);
-            attack.SetSphere(&sphere);
-            attack.SetPower(24);
-            attack.SetTarget(CHitAttackData::TARGET_ENEMY);
-            attack.SetAntiguard(CHitAttackData::ANTIGUARD_INVALID);
-            attack.SetMotion("Nage2");
-            attack.SetStatus(CHitAttackData::STATUS_FLYAWAY);
-            attack.SetFlyawayParameter(12.0f, 4.0f);
-            CHitAttackManager::RegistAttack(&attack);
-            shredder.ReleaseBossNageTarget(true);
-            m_bImpact = true;
-        };
-
-        if (Character().IsMotionEnd())
-            StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
-    };
-
-
     DEFINE_ENABLED_STATUS_FOR(CChargeRush, { PLAYERTYPES::STATUS_ATTACK_AA,
                                               PLAYERTYPES::STATUS_IDLE,
                                               PLAYERTYPES::STATUS_WALK,
@@ -753,12 +610,24 @@ namespace PlayableUltimateShredder
         m_vVelocity = Math::VECTOR3_ZERO;
         Character().ResetVelocity();
         Character().ResetAcceleration();
+        // Guard deliberately fixes character direction. Clear that lock before
+        // applying the captured analog angle; otherwise SetDirection silently
+        // rejects the turn and B1/B2 keep Shredder's pre-guard facing.
+        Character().ClearCharacterFlag(CHARACTERTYPES::FLAG_FIXED_DIRECTION);
         Character().ChangeMotion("B1", true);
         Character().SetCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL);
         Character().SetMotionSpeed(1.12f);
-        // StartBossMove has already applied the guard-time stick direction.
-        // Assist toward an enemy near that direction, then commit to it.
-        FaceChargeTarget(Character(), Character().GetDirection());
+        // A direction held at any time during Guard is authoritative. Smart
+        // targeting is only a fallback for a neutral-stick launch and may not
+        // overwrite the guard-stick direction.
+        float fGuardDirection = 0.0f;
+        if (static_cast<CLeonardo&>(Character()).GetChargeRushDirection(&fGuardDirection))
+            Character().SetDirection(fGuardDirection);
+        else
+        {
+            FaceChargeTarget(Character(), Character().GetDirection());
+            static_cast<CLeonardo&>(Character()).SetChargeRushDirection(Character().GetDirection());
+        };
         PlayerStatus::CAttackCommon::OnAttach();
 
 #if defined(TARGET_PC)
@@ -780,6 +649,11 @@ namespace PlayableUltimateShredder
         switch (m_step)
         {
         case 0:
+            {
+                float fDirection = 0.0f;
+                if (static_cast<CLeonardo&>(Character()).GetChargeRushDirection(&fDirection))
+                    Character().SetDirection(fDirection);
+            }
             if (Character().IsMotionEnd())
             {
                 Character().ChangeMotion("B2", true);
@@ -792,6 +666,15 @@ namespace PlayableUltimateShredder
 
         case 1:
             m_fMoveTimer += CGameProperty::GetElapsedTime();
+            {
+                float fDirection = 0.0f;
+                if (static_cast<CLeonardo&>(Character()).GetChargeRushDirection(&fDirection))
+                {
+                    Character().SetDirection(fDirection);
+                    RwV3d vLocal = { 0.0f, 0.0f, 15.0f };
+                    Character().RotateVectorByDirection(&m_vVelocity, &vLocal);
+                };
+            }
             if (m_fMoveTimer > 0.08f)
                 Character().SetVelocity(&m_vVelocity);
             if (Character().IsMotionEnd())
@@ -821,6 +704,102 @@ namespace PlayableUltimateShredder
     };
 
 
+    DEFINE_ENABLED_STATUS_FOR(CBossThrow, { PLAYERTYPES::STATUS_IDLE,
+                                            PLAYERTYPES::STATUS_WALK,
+                                            PLAYERTYPES::STATUS_RUN,
+                                            PLAYERTYPES::STATUS_GUARD_READY,
+                                            PLAYERTYPES::STATUS_GUARD });
+
+
+    void CBossThrow::OnAttach(void)
+    {
+        m_step = 0;
+        m_bSendCatch = false;
+        m_bThrowSuccess = false;
+        Character().ResetVelocity();
+        Character().ResetAcceleration();
+        Character().ChangeMotion("Nage1", true);
+        static_cast<CLeonardo&>(Character()).ClearBossThrow();
+        PlayerStatus::CAttackCommon::OnAttach();
+    };
+
+
+    void CBossThrow::OnDetach(void)
+    {
+        if (!m_bThrowSuccess && m_bSendCatch)
+            static_cast<CLeonardo&>(Character()).ReleaseBossThrow(false);
+        static_cast<CLeonardo&>(Character()).ClearBossThrow();
+    };
+
+
+    void CBossThrow::OnRun(void)
+    {
+        CLeonardo& shredder = static_cast<CLeonardo&>(Character());
+        switch (m_step)
+        {
+        case 0:
+            {
+                const float fConnect = Character().GetNextChainMotionConnectTime();
+                if (Character().GetMotionTime() < fConnect)
+                {
+                    if (shredder.GetBossThrowTarget())
+                    {
+                        if (!m_bSendCatch)
+                        {
+                            if (shredder.SendBossThrowCatch())
+                            {
+                                m_bSendCatch = true;
+                                CGameSound::PlayObjectSE(m_pPlayerChr, SDCODE_SE(4362));
+                                CGameSound::PlayObjectSE(m_pPlayerChr, SDCODE_SE(8464));
+                            };
+                        };
+                        if (m_bSendCatch)
+                            shredder.SendBossThrowLift();
+                    };
+                }
+                else if (m_bSendCatch)
+                {
+                    shredder.SendBossThrowLift();
+                    Character().ChangeMotion("Nage2", true);
+                    m_step = 2;
+                }
+                else
+                {
+                    m_step = 1;
+                };
+            }
+            break;
+
+        case 1:
+            if (Character().IsMotionEnd())
+                StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
+            break;
+
+        case 2:
+            if (Character().TestCharacterFlag(CHARACTERTYPES::FLAG_OCCURED_TIMING))
+            {
+                shredder.ReleaseBossThrow(true);
+                m_bThrowSuccess = true;
+                m_bSendCatch = false;
+                ++m_step;
+            }
+            else
+            {
+                shredder.SendBossThrowLift();
+            };
+            break;
+
+        default:
+            if (Character().IsMotionEnd())
+            {
+                Character().SetDirection(Character().GetDirection() - MATH_PI);
+                StateMachine().ChangeStatus(PLAYERTYPES::STATUS_IDLE);
+            };
+            break;
+        };
+    };
+
+
     DEFINE_ENABLED_STATUS_FOR(CElectricAttack, { PLAYERTYPES::STATUS_ATTACK_AA,
                                                  PLAYERTYPES::STATUS_IDLE,
                                                  PLAYERTYPES::STATUS_WALK,
@@ -832,21 +811,31 @@ namespace PlayableUltimateShredder
     void CElectricAttack::OnAttach(void)
     {
         m_shotStep = 0;
-        m_ahElectric[0] = CEffectManager::PlayTrace(EFFECTID::ID_SHRD_ELEC,
-                                                   new CPlayerTracer(m_pPlayerChr),
-                                                   &Math::VECTOR3_ZERO);
+        m_bodyEffectStep = 0;
         const int32 aHandBone[] = { 4, 3 };
         const RwV3d vHandOffset = { 0.0f, 0.3f, 0.0f };
         for (int32 i = 0; i < COUNT_OF(aHandBone); ++i)
         {
-            m_ahElectric[i + 1] = CEffectManager::PlayTrace(EFFECTID::ID_SHRD_ELEND,
-                new CPlayerBoneTracer(m_pPlayerChr, aHandBone[i]), &vHandOffset);
-            if (m_ahElectric[i + 1])
-                CEffectManager::SetScale(m_ahElectric[i + 1], 1.2f);
+            m_aHandTracer[i].Initialize(m_pPlayerChr, aHandBone[i]);
+            m_aHandTracer[i].SetOffset(&vHandOffset);
+            m_aHandElectric[i].Initialize(EFFECTID::ID_SHRD_ELEND, &m_aHandTracer[i]);
+            m_aHandElectric[i].SetScale(1.2f);
+            m_aHandElectric[i].SetResetTime(0.1f);
         };
+
+        m_bodyElectric.SetCharacter(m_pPlayerChr);
+        m_bodyElectric.SetUpdateStepTime(0.04f);
+        m_bodyElectric.SetDispType(true, true);
+        m_bodyElectric.StartUpdate();
+        m_bodyEffectTimer.SetAlarmTime(0.39f);
+        m_bodyEffectTimer.Start();
+        m_handEffectTimer.SetAlarmTime(0.8f);
+        m_handEffectTimer.Start();
+
         Character().ResetVelocity();
         Character().ResetAcceleration();
         Character().ChangeMotion("C", true);
+        CGameSound::PlayAttackSE(m_pPlayerChr);
         PlayerStatus::CAttackCommon::OnAttach();
 
 #if defined(TARGET_PC)
@@ -857,23 +846,59 @@ namespace PlayableUltimateShredder
 
     void CElectricAttack::OnDetach(void)
     {
-        for (int32 i = 0; i < COUNT_OF(m_ahElectric); ++i)
-        {
-            if (m_ahElectric[i])
-                CEffectManager::Finish(m_ahElectric[i]);
-            m_ahElectric[i] = 0;
-        };
+        for (int32 i = 0; i < COUNT_OF(m_aHandElectric); ++i)
+            m_aHandElectric[i].Stop();
+        m_bodyElectric.SwitchAllEffectOn(false);
     };
 
 
     void CElectricAttack::OnRun(void)
     {
+        m_handEffectTimer.Update();
+        if (m_handEffectTimer.IsAlarm())
+        {
+            for (int32 i = 0; i < COUNT_OF(m_aHandElectric); ++i)
+                m_aHandElectric[i].Start();
+            m_handEffectTimer.Pause();
+        };
+        for (int32 i = 0; i < COUNT_OF(m_aHandElectric); ++i)
+            m_aHandElectric[i].Update();
+
+        m_bodyEffectTimer.Update();
+        if (m_bodyEffectTimer.IsAlarm())
+        {
+            if (m_bodyEffectStep == 0)
+            {
+                m_bodyElectric.SetUpdateStepTime(0.248f);
+                m_bodyElectric.SetDispType(false, true);
+                m_bodyElectric.StartUpdate();
+                m_bodyEffectTimer.SetAlarmTime(1.748f);
+                ++m_bodyEffectStep;
+            }
+            else if (m_bodyEffectStep == 1)
+            {
+                m_bodyElectric.SetUpdateStepTime(0.04f);
+                m_bodyElectric.SetDispType(false, false);
+                m_bodyElectric.StartUpdate();
+                m_bodyEffectTimer.Pause();
+                ++m_bodyEffectStep;
+            };
+        };
+        m_bodyElectric.Update();
+
         if (Character().TestCharacterFlag(CHARACTERTYPES::FLAG_OCCURED_TIMING))
         {
             if (m_shotStep < 2)
                 FireBossElectricVolley(m_pPlayerChr);
             else if (m_shotStep == 2)
+            {
                 FireBossElectricFinish(m_pPlayerChr);
+                m_bodyElectric.SetUpdateStepTime(0.045f);
+                m_bodyElectric.SetDispType(true, false);
+                m_bodyElectric.StartUpdate();
+                for (int32 i = 0; i < COUNT_OF(m_aHandElectric); ++i)
+                    m_aHandElectric[i].Stop();
+            };
             ++m_shotStep;
         };
 
@@ -881,20 +906,18 @@ namespace PlayableUltimateShredder
     };
 
 
-    DEFINE_ENABLED_STATUS_FOR(CFJumpAttack, { PLAYERTYPES::STATUS_IDLE,
-                                              PLAYERTYPES::STATUS_WALK,
-                                              PLAYERTYPES::STATUS_RUN,
-                                              PLAYERTYPES::STATUS_GUARD_READY,
-                                              PLAYERTYPES::STATUS_GUARD });
+    DEFINE_ENABLED_STATUS_FOR(CFJumpAttack, { PLAYERTYPES::STATUS_JUMP,
+                                              PLAYERTYPES::STATUS_JUMP_2ND,
+                                              PLAYERTYPES::STATUS_AERIAL,
+                                              PLAYERTYPES::STATUS_AERIAL_MOVE });
 
 
     void CFJumpAttack::OnAttach(void)
     {
-        m_step = 0;
+        m_step = 1;
         m_bImpact = false;
-        Character().ResetVelocity();
-        Character().ResetAcceleration();
-        Character().ChangeMotion("F1", true);
+        Character().SetPlayerFlag(PLAYERTYPES::FLAG_AERIAL_STATUS);
+        Character().ChangeMotion("F2", true);
 #if defined(TARGET_PC)
         CPCCrashReporter::Breadcrumb("PLAYABLE_ULTIMATE_SHREDDER special=F_jump");
 #endif /* defined(TARGET_PC) */
@@ -950,7 +973,28 @@ namespace PlayableUltimateShredder
                 uint32 hMagic = CMagicManager::Play(MAGICID::GetNameFromID(MAGICID::ID_WINDPRESS),
                                                     &vPosition, nullptr, m_pPlayerChr, true);
                 if (hMagic)
+                {
                     CMagicManager::SetScale(hMagic, 3.0f);
+                    CMagicManager::SetDamage(hMagic, 20);
+                };
+
+                // The retail visual's collision is much smaller than its
+                // scaled shockwave. Register the authored-size impact too so
+                // enemies and destructible boxes inside the visible ring hit.
+                RwSphere hitSphere;
+                hitSphere.center = vPosition;
+                hitSphere.radius = 3.0f;
+                CHitAttackData hitAttack;
+                hitAttack.SetObject(Character().GetHandle());
+                hitAttack.SetObjectPos(&vPosition);
+                hitAttack.SetTarget(CHitAttackData::TARGET_ENEMY_GIMMICK);
+                hitAttack.SetAntiguard(CHitAttackData::ANTIGUARD_INVALID);
+                hitAttack.SetStatus(CHitAttackData::STATUS_FLYAWAY);
+                hitAttack.SetFlyawayParameter(7.0f, 6.0f);
+                hitAttack.SetPower(20);
+                hitAttack.SetShape(CHitAttackData::SHAPE_SPHERE);
+                hitAttack.SetSphere(&hitSphere);
+                CHitAttackManager::RegistAttack(&hitAttack);
                 m_bImpact = true;
             };
             if (Character().IsMotionEnd())
@@ -960,7 +1004,10 @@ namespace PlayableUltimateShredder
     };
 
 
-    DEFINE_ENABLED_STATUS_FOR(CThunderAttack, { PLAYERTYPES::STATUS_ATTACK_B_CHARGE });
+    DEFINE_ENABLED_STATUS_FOR(CThunderAttack, { PLAYERTYPES::STATUS_IDLE,
+                                                 PLAYERTYPES::STATUS_WALK,
+                                                 PLAYERTYPES::STATUS_RUN,
+                                                 PLAYERTYPES::STATUS_ATTACK_B_CHARGE });
 
 
     void CThunderAttack::OnAttach(void)
@@ -985,6 +1032,7 @@ namespace PlayableUltimateShredder
             CEffectManager::Finish(m_hElectric);
             m_hElectric = 0;
         };
+        Character().ClearCharge();
     };
 
 
@@ -1011,8 +1059,11 @@ CLeonardo::CLeonardo(GAMETYPES::COSTUME costume)
 : CPlayerCharacter("leonardo", PLAYERID::ID_LEO, costume)
 , m_bShredderVariant(false)
 , m_bSwordTraceActive(false)
-, m_fNageCooldown(0.0f)
-, m_hBossNageTarget(0)
+, m_bChargeRushDirection(false)
+, m_fChargeRushDirection(0.0f)
+, m_hBossThrowTarget(0)
+, m_iBossThrowDamage(0)
+, m_iBossThrowResult(static_cast<int32>(CHitCatchData::RESULT_INVALID))
 , m_swordBoneTracer()
 , m_swordTraceEffect()
 {
@@ -1050,14 +1101,14 @@ CLeonardo::CLeonardo(GAMETYPES::COSTUME costume)
 
     CStatus::RegistDefaultForStateMachine(*parameter.m_pStateMachine);
 
-    parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_JUMP,    new Leonardo::CAttackJump);
+    parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_JUMP,
+        (bShredderVariant ? static_cast<CStatus*>(new PlayableUltimateShredder::CFJumpAttack)
+                          : static_cast<CStatus*>(new Leonardo::CAttackJump)));
     parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_AABBC,   new Leonardo::CAttackAABBC);
     if (bShredderVariant)
     {
         parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_A,   new PlayableUltimateShredder::CFastAttackA);
         parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_AA,  new PlayableUltimateShredder::CTenguAttackAA);
-        parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_KNIFE, new PlayableUltimateShredder::CShurikenThrow);
-        parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_LIFT_CHALLENGE, new PlayableUltimateShredder::CShredderLiftChallenge);
         parameter.m_pStateMachine->RegistStatus(
             static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_CHARGE),
             new PlayableUltimateShredder::CChargeRush);
@@ -1065,11 +1116,8 @@ CLeonardo::CLeonardo(GAMETYPES::COSTUME costume)
             static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_ELECTRIC),
             new PlayableUltimateShredder::CElectricAttack);
         parameter.m_pStateMachine->RegistStatus(
-            static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_JUMP),
-            new PlayableUltimateShredder::CFJumpAttack);
-        parameter.m_pStateMachine->RegistStatus(
             static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_THROW),
-            new PlayableUltimateShredder::CBossThrowImpact);
+            new PlayableUltimateShredder::CBossThrow);
     };
     parameter.m_pStateMachine->RegistStatus(PLAYERTYPES::STATUS_ATTACK_B,
         (bShredderVariant ? static_cast<CStatus*>(new PlayableUltimateShredder::CThunderAttack)
@@ -1112,15 +1160,12 @@ CLeonardo::~CLeonardo(void)
 {
     if (m_bSwordTraceActive)
         m_swordTraceEffect.Stop();
-    ReleaseBossNageTarget(false);
 };
 
 
 void CLeonardo::Run(void)
 {
     CPlayerCharacter::Run();
-    if (m_fNageCooldown > 0.0f)
-        m_fNageCooldown = std::max(0.0f, m_fNageCooldown - CGameProperty::GetElapsedTime());
     if (m_bSwordTraceActive)
         m_swordTraceEffect.Update();
 };
@@ -1134,7 +1179,6 @@ void CLeonardo::MessageProc(int32 nMessageID, void* pParam)
         {
             m_swordTraceEffect.Stop();
             m_bSwordTraceActive = false;
-            ReleaseBossNageTarget(false);
         }
         else if ((nMessageID == GAMEOBJECTTYPES::MESSAGEID_AWAKE) && !m_bSwordTraceActive)
         {
@@ -1147,74 +1191,152 @@ void CLeonardo::MessageProc(int32 nMessageID, void* pParam)
 };
 
 
-void CLeonardo::StartNageCooldown(void)
+void CLeonardo::OnMessageAttackResult(CHitCatchData* pCatch)
 {
-    m_fNageCooldown = PlayableUltimateShredder::NAGE_COOLDOWN;
+    CPlayerCharacter::OnMessageAttackResult(pCatch);
+
+    if (m_bShredderVariant &&
+        (GetStatus() == static_cast<PLAYERTYPES::STATUS>(PlayableUltimateShredder::STATUS_BOSS_THROW)))
+    {
+        SetBossThrowAttack(pCatch);
+    };
 };
 
 
-bool CLeonardo::BeginBossNage(CEnemy* pEnemy)
+void CLeonardo::SetChargeRushDirection(float fDirection)
 {
-    if (!pEnemy || !IsNageReady())
-        return false;
+    m_bChargeRushDirection = true;
+    // Preserve the guard-stick direction while allowing only a subtle target
+    // correction. This assist is intentionally capped so it cannot recreate
+    // the old problem where targeting overrode the player's chosen direction.
+    m_fChargeRushDirection = PlayableUltimateShredder::FindChargeTargetDirection(
+        *this, fDirection, MATH_DEG2RAD(8.0f));
+};
 
-    m_hBossNageTarget = pEnemy->GetHandle();
-    pEnemy->StopAI();
-    pEnemy->Character().Compositor().SetCharacterFlag(CHARACTERTYPES::FLAG_CANCEL_GRAVITY);
-    StartNageCooldown();
+
+void CLeonardo::ClearChargeRushDirection(void)
+{
+    m_bChargeRushDirection = false;
+};
+
+
+bool CLeonardo::GetChargeRushDirection(float* pDirection) const
+{
+    if (!m_bChargeRushDirection || !pDirection)
+        return false;
+    *pDirection = m_fChargeRushDirection;
     return true;
 };
 
 
-bool CLeonardo::MoveBossNageTargetToHand(void)
+void CLeonardo::SetBossThrowAttack(CHitCatchData* pCatch)
 {
-    CEnemy* pEnemy = GetBossNageTarget();
-    if (!pEnemy || (pEnemy->GetHP() <= 0))
-        return false;
-
-    RwV3d* pHand = GetModel()->GetBonePositionFromID(4);
-    if (!pHand)
-        return false;
-
-    pEnemy->Character().SetDirection(GetDirection());
-    pEnemy->Character().SetPosition(pHand);
-    pEnemy->Character().Compositor().ResetVelocity();
-    return true;
-};
-
-
-CEnemy* CLeonardo::GetBossNageTarget(void) const
-{
-    CGameObject* pObject = CGameObjectManager::GetObject(m_hBossNageTarget);
-    if (!pObject || (pObject->GetType() != GAMEOBJECTTYPE::ENEMY))
-        return nullptr;
-    return static_cast<CEnemy*>(pObject);
-};
-
-
-void CLeonardo::ReleaseBossNageTarget(bool bThrow)
-{
-    CEnemy* pEnemy = GetBossNageTarget();
-    m_hBossNageTarget = 0;
-    if (!pEnemy)
+    if (!pCatch || m_hBossThrowTarget)
         return;
 
-    CCharacterCompositor& target = pEnemy->Character().Compositor();
-    target.ClearCharacterFlag(CHARACTERTYPES::FLAG_CANCEL_GRAVITY);
-    if (bThrow)
-    {
-        RwV3d vThrow = { 0.0f, 4.0f, 12.0f };
-        RotateVectorByDirection(&vThrow, &vThrow);
-        target.SetVelocity(&vThrow);
-        target.RequestDamage(24);
-    };
-    pEnemy->StartAI();
+    const CHitCatchData::RESULT result = pCatch->GetResult();
+    if ((result != CHitCatchData::RESULT_THROWFRONT) &&
+        (result != CHitCatchData::RESULT_THROWBACK))
+        return;
+
+    CGameObject* pObject = pCatch->GetObject();
+    if (!pObject || (pObject->GetType() != GAMEOBJECTTYPE::CHARACTER))
+        return;
+
+    CCharacter* pTarget = static_cast<CCharacter*>(pObject);
+    if (pTarget->GetAttackCharacterType() != CCharacter::TYPE_ENEMY)
+        return;
+
+    m_hBossThrowTarget = pObject->GetHandle();
+    m_iBossThrowDamage = pCatch->GetAttack()->GetPower();
+    m_iBossThrowResult = static_cast<int32>(result);
 };
 
 
-void CLeonardo::ShootingKnife(void)
+CCharacter* CLeonardo::GetBossThrowTarget(void) const
 {
-    // Triangle remains the normal shuriken. Boss C is Guard + Triangle and is
-    // intercepted by CLeonardoManipulator before this status starts.
-    CPlayerCharacter::ShootingKnife();
+    CGameObject* pObject = CGameObjectManager::GetObject(m_hBossThrowTarget);
+    if (!pObject || (pObject->GetType() != GAMEOBJECTTYPE::CHARACTER))
+        return nullptr;
+
+    CCharacter* pTarget = static_cast<CCharacter*>(pObject);
+    if (pTarget->GetAttackCharacterType() != CCharacter::TYPE_ENEMY)
+        return nullptr;
+    return pTarget;
+};
+
+
+bool CLeonardo::SendBossThrowCatch(void)
+{
+    CCharacter* pTarget = GetBossThrowTarget();
+    if (!pTarget)
+        return false;
+
+    CHitCatchData::RESULT result = static_cast<CHitCatchData::RESULT>(m_iBossThrowResult);
+    CGameObjectManager::SendMessage(pTarget, CHARACTERTYPES::MESSAGEID_CATCH, &result);
+    pTarget->RequestDamage(m_iBossThrowDamage);
+    return true;
+};
+
+
+bool CLeonardo::SendBossThrowLift(void)
+{
+    CCharacter* pTarget = GetBossThrowTarget();
+    if (!pTarget)
+        return false;
+
+    const float fMotionNow = GetMotionTime();
+    SetMotionTime(fMotionNow + CGameProperty::GetElapsedTime());
+    UpdateMatrices();
+
+    CCharacter::MSG_LIFT_INFO liftInfo = {};
+    const RwV3d vBoneOffset = { 0.0f, 0.3f, 0.0f };
+    GetBonePosition(&liftInfo.m_vPosition, 4, &vBoneOffset);
+    RwV3d vPosition = Math::VECTOR3_ZERO;
+    GetPosition(&vPosition);
+    Math::Vec3_Add(&liftInfo.m_vPosition, &liftInfo.m_vPosition, &vPosition);
+
+    SetMotionTime(fMotionNow);
+    UpdateMatrices();
+
+    liftInfo.m_fDirection = GetDirection();
+    liftInfo.m_iStatus = PLAYERTYPES::STATUS_LIFT;
+    CGameObjectManager::SendMessage(pTarget, CHARACTERTYPES::MESSAGEID_LIFT, &liftInfo);
+    return true;
+};
+
+
+void CLeonardo::ReleaseBossThrow(bool bThrow)
+{
+    CCharacter* pTarget = GetBossThrowTarget();
+    if (!pTarget)
+    {
+        ClearBossThrow();
+        return;
+    };
+
+    RwV3d vThrow = Math::VECTOR3_ZERO;
+    if (bThrow)
+    {
+        // Ultimate Shredder sends -15 directly to a player. Enemy
+        // CThrownFrontStatusObserver multiplies incoming XZ velocity by 20,
+        // so -0.75 produces the same effective retail release speed of -15.
+        const RwV3d vLocalThrow = { 0.0f, 0.0f, -0.75f };
+        RotateVectorByDirection(&vThrow, &vLocalThrow);
+        CGameObjectManager::SendMessage(pTarget, CHARACTERTYPES::MESSAGEID_THROW, &vThrow);
+    }
+    else
+    {
+        CGameObjectManager::SendMessage(pTarget, CHARACTERTYPES::MESSAGEID_MISSTHROW, &vThrow);
+    };
+
+    ClearBossThrow();
+};
+
+
+void CLeonardo::ClearBossThrow(void)
+{
+    m_hBossThrowTarget = 0;
+    m_iBossThrowDamage = 0;
+    m_iBossThrowResult = static_cast<int32>(CHitCatchData::RESULT_INVALID);
 };
