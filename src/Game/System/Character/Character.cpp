@@ -1329,6 +1329,12 @@ void CCharacter::SetMotionSpeed(float fMotionSpeed)
 };
 
 
+float CCharacter::GetMotionSpeed(void) const
+{
+    return m_fMotionSpeed;
+};
+
+
 void CCharacter::SetGimmickInfo(COLLISION_GIMMICK_INFO* pCollGimmickInfo, MAPTYPES::HITTYPE hittype)
 {    
     ASSERT(pCollGimmickInfo);

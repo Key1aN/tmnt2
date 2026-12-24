@@ -132,12 +132,14 @@ namespace
         bool   m_bImpactEligible;
         bool   m_bImpactTracked;
         bool   m_bImpactApplied;
+        bool   m_bImpactHadSpeedControl;
         bool   m_bIndicatorShown;
         bool   m_bImpactHeavy;
         float  m_fImpactArmUntil;
         float  m_fImpactTime;
         float  m_fImpactLead;
         float  m_fPlaybackMultiplier;
+        float  m_fImpactNativeSpeed;
         int32  m_iImpactStatus;
         int32  m_iAttackID;
         int32  m_iComboIndex;
@@ -441,7 +443,20 @@ namespace
         };
 
         if (pChr)
-            pChr->ClearMotionCtrlTime();
+        {
+            if (e.m_bImpactHadSpeedControl)
+            {
+                pChr->SetMotionSpeed(e.m_fImpactNativeSpeed);
+                pChr->SetCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL);
+            }
+            else
+            {
+                pChr->ClearMotionCtrlTime();
+            };
+        };
+
+        e.m_bImpactHadSpeedControl = false;
+        e.m_fImpactNativeSpeed = 1.0f;
     };
 
 
@@ -2431,12 +2446,14 @@ CCombatOverhaul::AdjustDefenceFlag(
     e->m_bImpactEligible = true;
     e->m_bImpactTracked = false;
     e->m_bImpactApplied = false;
+    e->m_bImpactHadSpeedControl = false;
     e->m_bIndicatorShown = false;
     e->m_bImpactHeavy = bHeavy;
     e->m_fImpactArmUntil = Now() + IMPACT_ARM_TIMEOUT;
     e->m_fImpactTime = -1.0f;
     e->m_fImpactLead = 0.0f;
     e->m_fPlaybackMultiplier = 1.0f;
+    e->m_fImpactNativeSpeed = 1.0f;
     e->m_iImpactStatus = static_cast<int32>(statusNow);
     e->m_iAttackID = (bHasActionKey ? iActionKey : static_cast<int32>(statusNow));
     e->m_iComboIndex = 0;
@@ -2538,13 +2555,18 @@ CCombatOverhaul::AdjustDefenceFlag(
                     fRelease,
                     Tune(TUNE_IMPACT_SPEED));
 
-                if (e->m_bImpactApplied ||
-                    !rCompositor.TestCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL))
+                if (!e->m_bImpactApplied)
                 {
+                    e->m_bImpactHadSpeedControl =
+                        rCompositor.TestCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL);
+                    e->m_fImpactNativeSpeed = rCompositor.GetMotionSpeed();
                     e->m_bImpactApplied = true;
-                    e->m_fPlaybackMultiplier = fMultiplier;
-                    rCompositor.SetMotionCtrlTime(fMultiplier);
                 };
+
+                e->m_fPlaybackMultiplier = fMultiplier;
+                rCompositor.SetMotionCtrlTime(CombatOverhaulDetail::ImpactPlaybackSpeed(
+                    e->m_fImpactNativeSpeed,
+                    fMultiplier));
             };
         };
     };

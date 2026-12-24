@@ -53,6 +53,13 @@ int main(void)
     assert(Near(ImpactPlaybackMultiplier(0.08f, 0.10f, 0.05f, 0.50f), 0.50f));
     assert(Near(ImpactPlaybackMultiplier(0.05f, 0.10f, 0.05f, 0.50f), 1.0f));
 
+    // Ordinary/elite enemies that already own animation-speed control still
+    // receive the same relative envelope, then return to their authored rate.
+    assert(Near(ImpactPlaybackSpeed(1.00f, 0.50f), 0.50f));
+    assert(Near(ImpactPlaybackSpeed(1.50f, 0.50f), 0.75f));
+    assert(Near(ImpactPlaybackSpeed(0.80f, 0.50f), 0.40f));
+    assert(Near(ImpactPlaybackSpeed(1.50f, 1.00f), 1.50f));
+
     // The envelope is a native-motion-time function at all render rates.
     CheckFrameRate(1.0f / 30.0f);
     CheckFrameRate(1.0f / 60.0f);

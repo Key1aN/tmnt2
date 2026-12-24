@@ -179,6 +179,7 @@ public:
     bool IsEnableBodyHitSelfToOther(void) const;
     void UpdateTransformForModel(void);
     void UpdateMatrices(void);
+    float GetMotionSpeed(void) const;
     void SetMotionSpeed(float fMotionSpeed);    
     void SetGimmickInfo(COLLISION_GIMMICK_INFO* pCollGimmickInfo, MAPTYPES::HITTYPE hittype);
     void GetPosition(RwV3d* pvPosition) const;

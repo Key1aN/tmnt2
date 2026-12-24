@@ -54,6 +54,8 @@ jobs:
             "src/Game/Component/Player/PlayerCharacter.cpp",
             "src/Game/Component/Player/PlayerCharacter.hpp",
             "src/Game/System/Hit/HitAttackManager.cpp",
+            "src/Game/System/Character/Character.cpp",
+            "src/Game/System/Character/Character.hpp",
             "src/Game/System/MotionParameter/AttackParameter.cpp",
             "src/Game/System/MotionParameter/AttackParameter.hpp",
             "src/Game/System/MotionParameter/MotionParameterController.cpp",
