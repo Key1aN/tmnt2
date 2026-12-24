@@ -2,8 +2,6 @@ param(
     [Parameter(Mandatory = $true)] [string] $OriginalExe,
     [Parameter(Mandatory = $true)] [string] $CoreExe,
     [Parameter(Mandatory = $true)] [string] $OriginalDat,
-    [Parameter(Mandatory = $true)] [string] $LeonardoLpac,
-    [Parameter(Mandatory = $true)] [string] $CharacterSelectLpac,
     [Parameter(Mandatory = $true)] [string] $NexusOutput,
     [Parameter(Mandatory = $true)] [string] $FreeSelectOutput
 )
@@ -74,8 +72,6 @@ $knownExeHash = 'b827478461e1687f9404679211fc2d2d47bd7222aeb81a8554bd793575a8956
 $knownDatHash = 'cadae3cea3ad60a1f61acf4984f47adb15efccc880fe82c254b332196caa04b2'
 Assert-File $OriginalExe 4796416 $knownExeHash
 Assert-File $OriginalDat 502067200 $knownDatHash
-Assert-File $LeonardoLpac 1398400 '6601f9d2ed889c30b43e74154cdef88048c73e5e76247c61d6c892c70ab6555f'
-Assert-File $CharacterSelectLpac 5419008 '3458a9d2b4d128a01597fb0d00bbcf551fb8ad9b7aca0e09f3cc2e1aabb76861'
 
 $script:temporaryDirectory = Join-Path ([IO.Path]::GetTempPath()) ('Nexus-Chaos-FreeSelect-' + [guid]::NewGuid().ToString('N'))
 [IO.Directory]::CreateDirectory($script:temporaryDirectory) | Out-Null
@@ -84,12 +80,25 @@ try {
     New-DataOnlyDelta $OriginalExe $CoreExe $delta
     $coreItem = Get-Item -LiteralPath $CoreExe
     $deltaItem = Get-Item -LiteralPath $delta
-    $leoItem = Get-Item -LiteralPath $LeonardoLpac
-    $selectItem = Get-Item -LiteralPath $CharacterSelectLpac
     $core = [ordered]@{
-        id = 'TMNT2_Composable_Core_Nexus_Chaos_Free_Select_v1_US'
+        id = 'TMNT2_Composable_Core_v1_US'
         priority = 180
-        capabilities = @('playable-shredder','nexus-chaos','free-character-select')
+        capabilities = @(
+            'intro-skip',
+            'msaa',
+            'brutal-difficulties',
+            'widescreen',
+            'ultimate-slashuur',
+            'debug-tools-f4',
+            'karai-boss-variant',
+            'combo-assist',
+            'enhanced-graphics',
+            'cool-lighting',
+            'custom-combo-architect',
+            'playable-shredder',
+            'nexus-chaos',
+            'free-character-select'
+        )
     }
     $target = [ordered]@{
         game = 'TMNT2_Battle_Nexus_PC'; region = 'US/NA'; architecture = 'x86'
@@ -103,7 +112,7 @@ try {
     }
 
     $nexusManifest = [ordered]@{
-        schemaVersion = 1; id = 'Nexus_Chaos'; displayName = 'Nexus Chaos'; version = '1.0.0'
+        schemaVersion = 1; id = 'Nexus_Chaos'; displayName = 'Nexus Chaos'; version = '1.0.1'
         description = 'Adds a separate ten-round randomized Battle Nexus run. Eight of the first nine rounds contain two or more random bosses; the finale is selected from eight authored boss groups. Tracks player damage for rounds 1-5 and applies a visible 20% attack balance penalty when the leader is at least 20% ahead.'
         target = $target
         resources = @([ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' }, [ordered]@{ id = 'feature:nexus-chaos'; mode = 'exclusive' })
@@ -113,25 +122,16 @@ try {
     Write-T2Mod $NexusOutput $nexusManifest @{ 'core.t2delta' = $delta }
 
     $freeManifest = [ordered]@{
-        schemaVersion = 1; id = 'Free_Coop_Character_Select'; displayName = 'Free Co-op Character Select'; version = '1.0.0'
-        description = 'Lets every local player independently select any unlocked or secret playable character while preventing duplicate character identities. Includes the playable Ultimate Shredder selection and its required assets.'
+        schemaVersion = 1; id = 'Free_Coop_Character_Select'; displayName = 'Free Co-op Character Select'; version = '1.0.1'
+        description = 'Lets every local player independently select any unlocked or secret playable character while preventing duplicate character identities. Uses the assets supplied by Playable Ultimate Shredder v2.10.1 or newer.'
         target = $target
         resources = @(
             [ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' },
-            [ordered]@{ id = 'afs:TMNT.DAT:134'; mode = 'exclusive' },
-            [ordered]@{ id = 'afs:TMNT.DAT:5'; mode = 'exclusive' },
             [ordered]@{ id = 'feature:free-character-select'; mode = 'exclusive' })
-        dependencies = @(); conflicts = @(); core = $core; featureFlags = @('free-character-select')
-        operations = @(
-            $exeOperation,
-            [ordered]@{ type = 'replace-afs-entry'; target = 'TMNT.DAT'; payload = 'payload/leonardo_exa_shredder.lpac'; payloadSha256 = (Get-Sha256 $LeonardoLpac); payloadSize = $leoItem.Length; entryId = 134; logicalPath = 'player/leonardo/leonardo_exa.lpac'; expectedInputSha256 = 'bded9124d5f38a2fae808c726a775535536873c5202563a58a8afb631f159add'; expectedInputSize = 646528; expectedOutputSha256 = (Get-Sha256 $LeonardoLpac); expectedOutputSize = $leoItem.Length },
-            [ordered]@{ type = 'replace-afs-entry'; target = 'TMNT.DAT'; payload = 'payload/charselect_shredder.lpac'; payloadSha256 = (Get-Sha256 $CharacterSelectLpac); payloadSize = $selectItem.Length; entryId = 5; logicalPath = 'menu/characterselect/charselect.lpac'; expectedInputSha256 = '4a23ea27916e636b7f4914512f5f041f14944b3908a6c98ad985023a586509fd'; expectedInputSize = 2785792; expectedOutputSha256 = (Get-Sha256 $CharacterSelectLpac); expectedOutputSize = $selectItem.Length })
+        dependencies = @([ordered]@{ id = 'Playable_Shredder'; versionRange = '>=2.10.1' }); conflicts = @(); core = $core; featureFlags = @('free-character-select')
+        operations = @($exeOperation)
     }
-    Write-T2Mod $FreeSelectOutput $freeManifest @{
-        'core.t2delta' = $delta
-        'leonardo_exa_shredder.lpac' = $LeonardoLpac
-        'charselect_shredder.lpac' = $CharacterSelectLpac
-    }
+    Write-T2Mod $FreeSelectOutput $freeManifest @{ 'core.t2delta' = $delta }
 } finally {
     if (Test-Path -LiteralPath $script:temporaryDirectory) { Remove-Item -LiteralPath $script:temporaryDirectory -Recurse -Force }
 }
