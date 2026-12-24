@@ -219,7 +219,7 @@ jobs:
             if (-not $ascii.Contains($marker)) { throw "EXE marker missing: $marker" }
           }
           $unicode = [Text.Encoding]::Unicode.GetString($exeBytes)
-          foreach ($marker in @("FIFTH BATTLE: ROGUE NEXUS", "HIGH STAKES: NO HEAL, RICH LOOT", "TEAM BALANCE: PLAYER %d ATTACK -20%%")) {
+          foreach ($marker in @("FIFTH BATTLE: NEXUS CHAOS", "HIGH STAKES: NO HEAL, RICH LOOT", "TEAM BALANCE: PLAYER %d ATTACK -20%%")) {
             if (-not $unicode.Contains($marker)) { throw "EXE Unicode marker missing: $marker" }
           }
           $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact-nexus-rogue-v1-us"

@@ -430,14 +430,21 @@ void CNexusMenuSequence::OnDraw(void) const
 {
     CAnim2DSequence::OnDraw();
 
+#if defined(TARGET_PC)
+    if (CPCModFeatures::IsNexusChaosEnabled())
+    {
+#endif /* defined(TARGET_PC) */
     CSystem2D::PushRenderState();
     CGameFont::SetHeightScaled(1.75f);
     CGameFont::SetRGBA(80, 235, 255, 255);
-    CGameFont::Show(UTEXT("FIFTH BATTLE: ROGUE NEXUS"), -270.0f, 190.0f);
+    CGameFont::Show(UTEXT("FIFTH BATTLE: NEXUS CHAOS"), -270.0f, 190.0f);
     CGameFont::SetHeightScaled(1.35f);
     CGameFont::SetRGBA(255, 255, 255, 255);
     CGameFont::Show(UTEXT("SELECT: randomized 10-round run"), -270.0f, 214.0f);
     CSystem2D::PopRenderState();
+#if defined(TARGET_PC)
+    };
+#endif /* defined(TARGET_PC) */
 
 #ifdef TMNT2_BUILD_EU
     CSystem2D::PushRenderState();
