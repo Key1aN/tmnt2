@@ -17,6 +17,8 @@ public:
     static bool IsEnhancedGraphicsEnabled(void);
     static bool IsCoolLightingEnabled(void);
     static bool IsCustomComboEnabled(void);
+    static bool IsNexusChaosEnabled(void);
+    static bool IsFreeCharacterSelectEnabled(void);
 
 private:
     enum FLAG
@@ -32,6 +34,8 @@ private:
         FLAG_COOL_LIGHTING       = (1 << 8),
         FLAG_CUSTOM_COMBO        = (1 << 9),
         FLAG_PLAYABLE_SHREDDER   = (1 << 10),
+        FLAG_NEXUS_CHAOS         = (1 << 11),
+        FLAG_FREE_CHARACTER_SELECT = (1 << 12),
     };
 
     static unsigned int m_flags;

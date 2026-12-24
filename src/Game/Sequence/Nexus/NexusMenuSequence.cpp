@@ -15,6 +15,9 @@
 #include "System/Common/Controller.hpp"
 #include "System/Common/System2D.hpp"
 #include "System/Common/TextData.hpp"
+#if defined(TARGET_PC)
+#include "System/PC/PCModFeatures.hpp"
+#endif /* defined(TARGET_PC) */
 
 
 static const char* s_apszTournamentFlagTexName[] =
@@ -679,7 +682,11 @@ void CNexusMenuSequence::MessageProc(void)
     m_nexusmenu = NEXUSMENU_NONE;
 
     int32 controller = CGameData::Attribute().GetVirtualPad();
-    if (CController::GetDigitalTrigger(controller, CController::DIGITAL_SELECT))
+    if (CController::GetDigitalTrigger(controller, CController::DIGITAL_SELECT)
+#if defined(TARGET_PC)
+        && CPCModFeatures::IsNexusChaosEnabled()
+#endif /* defined(TARGET_PC) */
+       )
     {
         CMenuSound::PlaySE(CMenuSound::SOUND_ID_OK);
         m_nexusmenu = NEXUSMENU_ROGUE_NEXUS;

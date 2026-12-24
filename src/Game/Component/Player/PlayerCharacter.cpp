@@ -1,4 +1,5 @@
 #include "PlayerCharacter.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 #include "PlayerStateMachine.hpp"
 #include "PlayerTracer.hpp"
 #include "Player.hpp"
@@ -511,6 +512,7 @@ void CPlayerCharacter::CalcAttackPower(CHitAttackData& rAttack)
 
     float fAttackEnhance = CGameData::Record().Secret().GetAttackEnhanceValue();
     iPower = static_cast<int32>(fAttackEnhance * static_cast<float>(iPower));
+    iPower = CRogueNexus::ScalePlayerAttackPower(m_nPlayerNo, iPower);
     
     rAttack.SetPower(iPower);
 };

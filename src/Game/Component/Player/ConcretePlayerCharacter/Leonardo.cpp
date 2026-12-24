@@ -308,7 +308,9 @@ namespace PlayableUltimateShredder
     static bool IsRequested(GAMETYPES::COSTUME costume)
     {
 #if defined(TARGET_PC)
-        if ((costume != GAMETYPES::COSTUME_SHREDDER) || !CPCModFeatures::IsPlayableShredderEnabled())
+        if ((costume != GAMETYPES::COSTUME_SHREDDER) ||
+            (!CPCModFeatures::IsPlayableShredderEnabled() &&
+             !CPCModFeatures::IsFreeCharacterSelectEnabled()))
             return false;
 
         bool bModel = CModelManager::IsModelLoaded(MODEL_NAME);

@@ -23,6 +23,7 @@
 #include "Game/System/Hit/Intersection.hpp"
 #include "Game/System/Misc/ScreenFade.hpp"
 #include "Game/System/Misc/DebugShape.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 
 
 CSimpleEventCheckGimmick::CSimpleEventCheckGimmick(const char* pszName, void* pParam)
@@ -213,7 +214,10 @@ bool CEnemyCheckGimmick::CheckEvent(void)
 
     CCounterGimmickQuery queryDefeatNum(GIMMICKTYPES::QUERY_GEN_DEAD_ENEMY_NUM);
 	pWatchTarget->Query(&queryDefeatNum);
-    if (queryDefeatNum.m_nCounter < nTargetNum)
+	if (queryDefeatNum.m_nCounter < nTargetNum)
+        return false;
+
+    if (!CRogueNexus::CanClearCurrentRound())
         return false;
 
     m_bCheckCompleteFlag = true;

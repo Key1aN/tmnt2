@@ -26,6 +26,7 @@
 #include "Game/System/Hit/HitCatchData.hpp"
 #include "Game/System/Map/WorldMap.hpp"
 #include "Game/System/Lighting/CoolLighting.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 #include "System/Common/RenderState.hpp"
 
 #if defined(TMNT2_DEBUG_TOOLS)
@@ -633,6 +634,8 @@ void CCharacter::OnMessageCatchAttack(CHitAttackData* pAttack)
     CHARACTERTYPES::ATTACKRESULTTYPE attackresult = OnDamage(calculator);
     
     int32 iDamage = static_cast<int32>(calculator.CalcDamage(attackresult));
+
+    CRogueNexus::RecordEnemyDamage(*this, *pAttack, iDamage);
 
 #if defined(TMNT2_DEBUG_TOOLS)
     // Combat Lab instrumentation: observes the retail result/damage and, only

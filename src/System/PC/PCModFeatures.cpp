@@ -90,6 +90,10 @@ namespace
             m_flags |= FLAG_CUSTOM_COMBO;
         else if (std::strcmp(line, "feature=playable-shredder") == 0)
             m_flags |= FLAG_PLAYABLE_SHREDDER;
+        else if (std::strcmp(line, "feature=nexus-chaos") == 0)
+            m_flags |= FLAG_NEXUS_CHAOS;
+        else if (std::strcmp(line, "feature=free-character-select") == 0)
+            m_flags |= FLAG_FREE_CHARACTER_SELECT;
     }
     std::fclose(stream);
 
@@ -166,4 +170,16 @@ namespace
 /*static*/ bool CPCModFeatures::IsPlayableShredderEnabled(void)
 {
     return ((m_flags & FLAG_PLAYABLE_SHREDDER) != 0);
+};
+
+
+/*static*/ bool CPCModFeatures::IsNexusChaosEnabled(void)
+{
+    return ((m_flags & FLAG_NEXUS_CHAOS) != 0);
+};
+
+
+/*static*/ bool CPCModFeatures::IsFreeCharacterSelectEnabled(void)
+{
+    return ((m_flags & FLAG_FREE_CHARACTER_SELECT) != 0);
 };

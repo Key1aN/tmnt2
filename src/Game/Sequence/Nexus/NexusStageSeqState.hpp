@@ -24,6 +24,7 @@ public:
     virtual void OnAttach(CStageBaseSequence* pSeq, const void* pParam) override;
     virtual void OnDetach(CStageBaseSequence* pSeq) override;
     virtual bool OnMove(CStageBaseSequence* pSeq) override;
+    virtual void OnDraw(const CStageBaseSequence* pSeq) const override;
     void RecoverHP(void);
     void AwakePlayers(void);
     void SleepPlayers(void);

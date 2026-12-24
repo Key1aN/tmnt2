@@ -9,6 +9,7 @@
 #include "Game/Component/GameMain/StageInfo.hpp"
 #include "Game/Component/GameMain/GameLoader.hpp"
 #include "Game/Component/Gimmick/GimmickManager.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 #include "Game/System/DataLoader/DataLoader.hpp"
 #include "Game/System/Sound/GameSound.hpp"
 #include "Game/System/Map/MapCamera.hpp"
@@ -123,6 +124,7 @@ void CLoadStageSeqState::LoadData(void)
 
     LoadPlayers();
     LoadStage();
+    CRogueNexus::LoadCurrentEncounter();
 };
 
 

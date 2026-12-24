@@ -111,6 +111,7 @@ public:
     int32 GetRealCursor(int32 iPlayerNo) const;
     int32 GetVisualCursor(int32 iPlayerNo) const;
     bool IsShredderSelected(int32 iPlayerNo) const;
+    bool IsCurrentSelectionTaken(int32 iPlayerNo) const;
     bool IsAlternativeEnabled(int32 iCursor, int32 iAlternative) const;
     void CycleAlternative(int32 iPlayerNo, int32 iDirection);
     int32 GetTotalCharNum(void) const;
@@ -165,6 +166,10 @@ CPlayerSelectWorkPool::CPlayerSelectWorkPool(void)
     {
         m_aCharacterInfo[i].m_bLocked = false;
         m_aCharacterInfo[i].m_bEnable = PLAYERID::IsEnabled(PLAYERID::VALUE(i));
+#if defined(TARGET_PC)
+        if (CPCModFeatures::IsFreeCharacterSelectEnabled())
+            m_aCharacterInfo[i].m_bEnable = true;
+#endif /* defined(TARGET_PC) */
         m_aCharacterInfo[i].m_iLockPlayer = -1;
 
         m_nChrMax = Clamp(++m_nChrMax, 0, 4);
@@ -937,7 +942,13 @@ bool CPlayerSelectWorkPool::PushStackCharacter(int32 iPlayerNo)
     PLAYERINFO* pPlayerInfo = &m_aPlayerInfo[iPlayerNo];
     int32 iCursor = pPlayerInfo->m_iCursor;
 
-    if (m_aCharacterInfo[iCursor].m_bLocked)
+#if defined(TARGET_PC)
+    const bool freeSelect = CPCModFeatures::IsFreeCharacterSelectEnabled();
+#else /* defined(TARGET_PC) */
+    const bool freeSelect = false;
+#endif /* defined(TARGET_PC) */
+
+    if (freeSelect ? IsCurrentSelectionTaken(iPlayerNo) : m_aCharacterInfo[iCursor].m_bLocked)
         return false;
 
     if (pPlayerInfo->m_iCharacterNum >= pPlayerInfo->m_iCharacterMax)
@@ -952,8 +963,11 @@ bool CPlayerSelectWorkPool::PushStackCharacter(int32 iPlayerNo)
         };
     };
 
-    m_aCharacterInfo[iCursor].m_iLockPlayer = iPlayerNo;
-    m_aCharacterInfo[iCursor].m_bLocked = true;
+    if (!freeSelect)
+    {
+        m_aCharacterInfo[iCursor].m_iLockPlayer = iPlayerNo;
+        m_aCharacterInfo[iCursor].m_bLocked = true;
+    };
 
     const int32 iCostumeCursor = GetRealCursor(iPlayerNo);
     if (IsShredderSelected(iPlayerNo))
@@ -992,7 +1006,11 @@ bool CPlayerSelectWorkPool::PopStackCharacter(int32 iPlayerNo)
         if (iChrIndex >= 4)
             iChrIndex -= 4;
 
-        if(iChrIndex >= 0)
+        bool freeSelect = false;
+#if defined(TARGET_PC)
+        freeSelect = CPCModFeatures::IsFreeCharacterSelectEnabled();
+#endif /* defined(TARGET_PC) */
+        if ((iChrIndex >= 0) && !freeSelect)
         {
             m_aCharacterInfo[iChrIndex].m_bLocked = false;
             m_aCharacterInfo[iChrIndex].m_iLockPlayer = -1;
@@ -1134,11 +1152,36 @@ bool CPlayerSelectWorkPool::IsShredderSelected(int32 iPlayerNo) const
 #if defined(TARGET_PC)
     return ((m_aPlayerInfo[iPlayerNo].m_iCursor == 0) &&
             (m_aPlayerInfo[iPlayerNo].m_iAlternative == 2) &&
-            CPCModFeatures::IsPlayableShredderEnabled());
+            (CPCModFeatures::IsPlayableShredderEnabled() ||
+             CPCModFeatures::IsFreeCharacterSelectEnabled()));
 #else /* defined(TARGET_PC) */
     (void)iPlayerNo;
     return false;
 #endif /* defined(TARGET_PC) */
+};
+
+
+bool CPlayerSelectWorkPool::IsCurrentSelectionTaken(int32 iPlayerNo) const
+{
+    const bool selectingShredder = IsShredderSelected(iPlayerNo);
+    const PLAYERID::VALUE selectedId = (selectingShredder ? PLAYERID::ID_LEO :
+                                        GetCharacterID(GetRealCursor(iPlayerNo)));
+
+    for (int32 i = 0; i < COUNT_OF(m_aPlayerInfo); ++i)
+    {
+        const PLAYERINFO& info = m_aPlayerInfo[i];
+        for (int32 j = 0; j < info.m_iCharacterNum; ++j)
+        {
+            if (info.m_aStackPlayerID[j] != selectedId)
+                continue;
+
+            const bool existingShredder = (info.m_aStackCostume[j] == GAMETYPES::COSTUME_SHREDDER);
+            if (selectingShredder == existingShredder)
+                return true;
+        };
+    };
+
+    return false;
 };
 
 
@@ -1148,11 +1191,17 @@ bool CPlayerSelectWorkPool::IsAlternativeEnabled(int32 iCursor, int32 iAlternati
         return true;
 
     if (iAlternative == 1)
+#if defined(TARGET_PC)
+        return (CPCModFeatures::IsFreeCharacterSelectEnabled() ||
+                m_aCharacterInfo[iCursor + 4].m_bEnable);
+#else /* defined(TARGET_PC) */
         return m_aCharacterInfo[iCursor + 4].m_bEnable;
+#endif /* defined(TARGET_PC) */
 
 #if defined(TARGET_PC)
     return ((iCursor == 0) && (iAlternative == 2) &&
-            CPCModFeatures::IsPlayableShredderEnabled());
+            (CPCModFeatures::IsPlayableShredderEnabled() ||
+             CPCModFeatures::IsFreeCharacterSelectEnabled()));
 #else /* defined(TARGET_PC) */
     return false;
 #endif /* defined(TARGET_PC) */

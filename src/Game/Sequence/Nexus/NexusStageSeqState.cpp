@@ -15,6 +15,7 @@
 #include "Game/Component/Gauge/GaugeInformation.hpp"
 #include "Game/Component/Gauge/GaugeResult.hpp"
 #include "Game/System/GameObject/GameObjectManager.hpp"
+#include "Game/System/2d/GameFont.hpp"
 #include "Game/System/Map/WorldMap.hpp"
 #include "Game/System/Map/MapCamera.hpp"
 #include "Game/System/Misc/ScreenFade.hpp"
@@ -35,6 +36,8 @@ void CPlayNexusStageSeqState::OnAttach(CStageBaseSequence* pSeq, const void* pPa
 
     stage.AddStageObjects();
     stage.AddPlayers();
+
+    CRogueNexus::EvaluateDamageBalance();
 
     RecoverHP();
     SleepPlayers();
@@ -67,6 +70,7 @@ bool CPlayNexusStageSeqState::OnMove(CStageBaseSequence* pSeq)
     CGameStage& stage = pSeq->Stage();
 
     m_fTime += CGameProperty::GetElapsedTime();
+    CRogueNexus::TickBalancePrompt(CGameProperty::GetElapsedTime());
 
     switch (m_step)
     {
@@ -210,6 +214,19 @@ bool CPlayNexusStageSeqState::OnMove(CStageBaseSequence* pSeq)
 };
 
 
+void CPlayNexusStageSeqState::OnDraw(const CStageBaseSequence* pSeq) const
+{
+    (void)pSeq;
+    if (!CRogueNexus::HasBalancePrompt())
+        return;
+
+    const wchar* pText = CRogueNexus::GetBalancePrompt();
+    CGameFont::SetHeightScaled(2.0f);
+    CGameFont::SetRGBA(255, 210, 64, 255);
+    CGameFont::Show(pText, -(CGameFont::GetStringWidth(pText) * 0.5f), -165.0f);
+};
+
+
 void CPlayNexusStageSeqState::RecoverHP(void)
 {
     float recoveryRatio = (CRogueNexus::IsActive() ?
@@ -256,6 +273,8 @@ void CPlayNexusStageSeqState::SleepPlayers(void)
 
 void CPlayNexusStageSeqState::StartEnemyGenerator(void)
 {
+    const int32 round = CGameData::PlayParam().GetStageIndex();
+    const bool customEncounter = CRogueNexus::HasCustomEncounter(round);
     CGameObject* pGameObject = CGameObjectManager::GetNext(GAMEOBJECTTYPE::GIMMICK);
     while (pGameObject)
     {
@@ -263,10 +282,15 @@ void CPlayNexusStageSeqState::StartEnemyGenerator(void)
         CGimmick* pGimmick = static_cast<CGimmick*>(pGameObject);
         
         if (pGimmick->GetID() == GIMMICKID::ID_G_SET)
-            CGimmickManager::PostEvent(pGimmick->GetName(), "nexus_stage", GIMMICKTYPES::EVENTTYPE_ACTIVATE);
+            CGimmickManager::PostEvent(pGimmick->GetName(), "nexus_stage",
+                                       customEncounter ? GIMMICKTYPES::EVENTTYPE_ENEMYKILL :
+                                                         GIMMICKTYPES::EVENTTYPE_ACTIVATE);
 
         pGameObject = CGameObjectManager::GetNext(GAMEOBJECTTYPE::GIMMICK, pGameObject);
     };
+
+    if (customEncounter)
+        CRogueNexus::SpawnCurrentEncounter();
 };
 
 

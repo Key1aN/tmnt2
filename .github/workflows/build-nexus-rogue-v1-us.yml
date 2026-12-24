@@ -1,10 +1,10 @@
-name: Build TMNT2 Core Nexus Rogue v1.0.0 US
+name: Build TMNT2 Nexus Chaos and Free Select v1 US
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - "codex/nexus-rogue-v1-us"
+      - "codex/nexus-chaos-free-select-v1-us"
 
 permissions:
   contents: write
@@ -61,6 +61,10 @@ jobs:
             "src/Game/Sequence/Nexus/NexusMenuSequence.cpp",
             "src/Game/Sequence/Nexus/NexusMenuSequence.hpp",
             "src/Game/Sequence/Nexus/NexusStageSeqState.cpp",
+            "src/Game/Sequence/Nexus/NexusStageSeqState.hpp",
+            "src/Game/Sequence/Stage/StageSeqState.cpp",
+            "src/Game/System/Character/Character.cpp",
+            "src/Game/Component/Gimmick/ConcreteGimmick/EventCheckGimmick.cpp",
             "src/Game/Component/GameData/GameData.cpp",
             "src/Game/Component/GameData/GamePlayParam.cpp",
             "src/Game/Component/GameData/GamePlayResult.cpp",
@@ -206,11 +210,11 @@ jobs:
           if (-not $exe -or -not $pdb -or -not $map) { throw "EXE/PDB/MAP output missing" }
           $exeBytes = [IO.File]::ReadAllBytes($exe.FullName)
           $ascii = [Text.Encoding]::ASCII.GetString($exeBytes)
-          foreach ($marker in @("feature=playable-shredder", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Nexus_Rogue_v1_0_0_Shredder_v2_3_1_US")) {
+          foreach ($marker in @("feature=nexus-chaos", "feature=free-character-select", "PLAYABLE_ULTIMATE_SHREDDER requested", "mega_shredder", "BUILD TMNT2_Core_Nexus_Chaos_Free_Select_v1_US")) {
             if (-not $ascii.Contains($marker)) { throw "EXE marker missing: $marker" }
           }
           $unicode = [Text.Encoding]::Unicode.GetString($exeBytes)
-          foreach ($marker in @("FIFTH BATTLE: ROGUE NEXUS", "HIGH STAKES: NO HEAL, RICH LOOT")) {
+          foreach ($marker in @("FIFTH BATTLE: ROGUE NEXUS", "HIGH STAKES: NO HEAL, RICH LOOT", "TEAM BALANCE: PLAYER %d ATTACK -20%%")) {
             if (-not $unicode.Contains($marker)) { throw "EXE Unicode marker missing: $marker" }
           }
           $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact-nexus-rogue-v1-us"
@@ -239,7 +243,7 @@ jobs:
           git checkout -q -b drop
           git add -A
           git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Build outputs for $env:GITHUB_SHA (run $env:GITHUB_RUN_NUMBER)"
-          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" drop:refs/heads/build-drops/nexus-rogue-v1-us
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" drop:refs/heads/build-drops/nexus-chaos-free-select-v1-us
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
