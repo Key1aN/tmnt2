@@ -112,8 +112,8 @@ try {
     }
 
     $nexusManifest = [ordered]@{
-        schemaVersion = 1; id = 'Nexus_Chaos'; displayName = 'Nexus Chaos'; version = '1.0.1'
-        description = 'Adds a separate ten-round randomized Battle Nexus run. Eight of the first nine rounds contain two or more random bosses; the finale is selected from eight authored boss groups. Tracks player damage for rounds 1-5 and applies a visible 20% attack balance penalty when the leader is at least 20% ahead.'
+        schemaVersion = 1; id = 'Nexus_Chaos'; displayName = 'Nexus Chaos'; version = '1.0.2'
+        description = 'Adds a separate ten-round randomized Battle Nexus run. Eight of the first nine rounds contain two or more random bosses; the finale is selected from eight authored boss groups. Uses retail compiled enemy resources for mixed encounters, tracks player damage for rounds 1-5, and applies a visible 20% attack balance penalty when the leader is at least 20% ahead.'
         target = $target
         resources = @([ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' }, [ordered]@{ id = 'feature:nexus-chaos'; mode = 'exclusive' })
         dependencies = @(); conflicts = @(); core = $core; featureFlags = @('nexus-chaos')
@@ -122,7 +122,7 @@ try {
     Write-T2Mod $NexusOutput $nexusManifest @{ 'core.t2delta' = $delta }
 
     $freeManifest = [ordered]@{
-        schemaVersion = 1; id = 'Free_Coop_Character_Select'; displayName = 'Free Co-op Character Select'; version = '1.0.1'
+        schemaVersion = 1; id = 'Free_Coop_Character_Select'; displayName = 'Free Co-op Character Select'; version = '1.0.2'
         description = 'Lets every local player independently select any unlocked or secret playable character while preventing duplicate character identities. Uses the assets supplied by Playable Ultimate Shredder v2.10.1 or newer.'
         target = $target
         resources = @(
