@@ -4,6 +4,7 @@
 #include "Game/Component/GameMain/ExtendedDifficulty.hpp"
 #include "Game/Component/GameMain/GameProperty.hpp"
 #include "Game/Component/GameMain/GameTypes.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 
 
 static const char* ENEMYPARAM_FILEHEADER = "EPB_Ver1.0     ";
@@ -121,7 +122,12 @@ static void CompensationParameter(ENEMYPARAMCONTAINER* pEnemyParam)
 
 /*static*/ void CEnemyParameter::Read(const void* Buffer, uint32 BufferSize)
 {
-    CEnemyParameter::Initialize();
+    // A normal stage owns one EPB and retains the original replacement
+    // behavior.  Rogue Nexus can preload several compiled retail stages for a
+    // mixed encounter, so merge their per-enemy records after GameStage has
+    // cleared the table for this round.
+    if (!CRogueNexus::IsActive())
+        CEnemyParameter::Initialize();
 
     const char* ptr = static_cast<const char*>(Buffer);
     
@@ -131,6 +137,11 @@ static void CompensationParameter(ENEMYPARAMCONTAINER* pEnemyParam)
     ptr += (std::strlen(ENEMYPARAM_FILEHEADER) + 1);
 
     int32 ParamNo = 0;
+    if (CRogueNexus::IsActive())
+    {
+        while ((ParamNo < COUNT_OF(s_aEnemyParam)) && s_aEnemyParam[ParamNo].m_bExist)
+            ++ParamNo;
+    };
     uint32 ReadPos = 0;
     ENEMYPARAMCONTAINER tempContainer;
     while (ReadPos < BufferSize)
@@ -146,12 +157,33 @@ static void CompensationParameter(ENEMYPARAMCONTAINER* pEnemyParam)
             ASSERT(tempContainer.m_eID >= ENEMYID::ID_START);
             ASSERT(tempContainer.m_eID <  ENEMYID::ID_MAX);
 
-            s_aEnemyParam[ParamNo].m_bExist = true;
-            std::memcpy(&s_aEnemyParam[ParamNo].m_container, &tempContainer, sizeof(tempContainer));
+            int32 existing = -1;
+            if (CRogueNexus::IsActive())
+            {
+                for (int32 i = 0; i < ParamNo; ++i)
+                {
+                    if (s_aEnemyParam[i].m_bExist &&
+                        (s_aEnemyParam[i].m_container.m_eID == tempContainer.m_eID) &&
+                        (s_aEnemyParam[i].m_container.m_iPattern == tempContainer.m_iPattern))
+                    {
+                        existing = i;
+                        break;
+                    };
+                };
+            };
 
-			CompensationParameter(&s_aEnemyParam[ParamNo].m_container);
+            const int32 writeIndex = (existing >= 0 ? existing : ParamNo);
+            ASSERT(writeIndex < COUNT_OF(s_aEnemyParam));
+            if (writeIndex >= COUNT_OF(s_aEnemyParam))
+                break;
 
-            ++ParamNo;
+            s_aEnemyParam[writeIndex].m_bExist = true;
+            std::memcpy(&s_aEnemyParam[writeIndex].m_container, &tempContainer, sizeof(tempContainer));
+
+			CompensationParameter(&s_aEnemyParam[writeIndex].m_container);
+
+            if (existing < 0)
+                ++ParamNo;
         };
 
         ReadPos += sizeof(ENEMYPARAMCONTAINER);

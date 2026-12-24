@@ -121,9 +121,72 @@ void CRogueNexus::LoadCurrentEncounter(void)
 {
     if (!m_bActive)
         return;
+
+    // Retail builds do not contain the loose Common/Enemy/*.list and
+    // Common/Effect/List/individual/*.list files used by LoadEnemy().  Nexus
+    // stages already contain the compiled models, motions, effects and enemy
+    // parameters, so preload the appropriate retail stage archives instead.
+    static const struct
+    {
+        ENEMYID::VALUE m_idEnemy;
+        STAGEID::VALUE m_idStage;
+    } s_aEnemyResourceStage[] =
+    {
+        { ENEMYID::ID_BERGOX,                STAGEID::ID_ST60X_B05 },
+        { ENEMYID::ID_SPIDER_MONSTER,        STAGEID::ID_ST60X_B05 },
+        { ENEMYID::ID_REDURION,              STAGEID::ID_ST60X_B09 },
+        { ENEMYID::ID_KING_NAIL,             STAGEID::ID_ST60X_D01 },
+        { ENEMYID::ID_GREENPUS,              STAGEID::ID_ST60X_B09 },
+        { ENEMYID::ID_RAZORFIST,             STAGEID::ID_ST60X_D01 },
+        { ENEMYID::ID_MAD_MUNCHER,           STAGEID::ID_ST60X_B05 },
+        { ENEMYID::ID_RYNOKK,                STAGEID::ID_ST60X_B09 },
+        { ENEMYID::ID_TRAXIMUS,              STAGEID::ID_ST60X_D03 },
+        { ENEMYID::ID_LEATHER_HEAD,          STAGEID::ID_ST60X_B10 },
+        { ENEMYID::ID_ELITE_FOOT_A,          STAGEID::ID_ST60X_C07 },
+        { ENEMYID::ID_ELITE_FOOT_B,          STAGEID::ID_ST60X_C07 },
+        { ENEMYID::ID_ELITE_FOOT_C,          STAGEID::ID_ST60X_C04 },
+        { ENEMYID::ID_ELITE_FOOT_D,          STAGEID::ID_ST60X_C02 },
+        { ENEMYID::ID_ULTIMATE_NINJA,        STAGEID::ID_ST60X_D05 },
+        { ENEMYID::ID_HUN_B,                 STAGEID::ID_ST60X_C06 },
+        { ENEMYID::ID_KARAI,                 STAGEID::ID_ST60X_C09 },
+        { ENEMYID::ID_MIYAMOTO_USAGI,        STAGEID::ID_ST60X_D09 },
+        { ENEMYID::ID_SLASSHUR,              STAGEID::ID_ST60X_D08 },
+        { ENEMYID::ID_FEUDAL_JAPAN_SHREDDER, STAGEID::ID_ST38NB },
+        { ENEMYID::ID_ULTIMATE_SHREDDER,     STAGEID::ID_ST60X_C10 },
+        { ENEMYID::ID_DORAKO,                STAGEID::ID_ST60X_D10 },
+        { ENEMYID::ID_SPLINTER,              STAGEID::ID_ST60X_D07 },
+    };
+
     const int32 round = CGameData::PlayParam().GetStageIndex();
+    STAGEID::VALUE aLoadedStage[ENCOUNTER_ENEMY_MAX] = {};
+    int32 loadedStageCount = 0;
     for (int32 i = 0; i < GetEncounterEnemyCount(round); ++i)
-        CGameLoader::LoadEnemy(GetEncounterEnemy(round, i));
+    {
+        const ENEMYID::VALUE idEnemy = GetEncounterEnemy(round, i);
+        STAGEID::VALUE idResourceStage = STAGEID::ID_NONE;
+        for (int32 j = 0; j < COUNT_OF(s_aEnemyResourceStage); ++j)
+        {
+            if (s_aEnemyResourceStage[j].m_idEnemy == idEnemy)
+            {
+                idResourceStage = s_aEnemyResourceStage[j].m_idStage;
+                break;
+            };
+        };
+
+        ASSERT(idResourceStage != STAGEID::ID_NONE);
+        if ((idResourceStage == STAGEID::ID_NONE) || (idResourceStage == GetStage(round)))
+            continue;
+
+        bool alreadyLoaded = false;
+        for (int32 j = 0; j < loadedStageCount; ++j)
+            alreadyLoaded |= (aLoadedStage[j] == idResourceStage);
+
+        if (!alreadyLoaded)
+        {
+            CGameLoader::LoadStage(idResourceStage);
+            aLoadedStage[loadedStageCount++] = idResourceStage;
+        };
+    };
 };
 
 void CRogueNexus::SpawnCurrentEncounter(void)

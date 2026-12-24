@@ -123,8 +123,10 @@ void CLoadStageSeqState::LoadData(void)
 #endif /* TMNT2_BUILD_EU */
 
     LoadPlayers();
-    LoadStage();
     CRogueNexus::LoadCurrentEncounter();
+    // Encounter resource archives are registered first.  Load the selected
+    // arena last so its map, camera and gimmick data remain authoritative.
+    LoadStage();
 };
 
 
