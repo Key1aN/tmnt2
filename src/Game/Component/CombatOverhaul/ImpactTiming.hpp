@@ -57,6 +57,7 @@ namespace CombatOverhaulDetail
     // with FLAG_MOTION_SPEED_CTRL remain eligible without losing their rhythm.
     inline float ImpactPlaybackSpeed(float nativeSpeed, float multiplier)
     {
-        return nativeSpeed * multiplier;
+        const float effectiveNative = (nativeSpeed > 0.0f ? nativeSpeed : 1.0f);
+        return effectiveNative * multiplier;
     };
 };

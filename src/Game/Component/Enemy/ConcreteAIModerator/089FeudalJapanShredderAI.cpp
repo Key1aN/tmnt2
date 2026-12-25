@@ -1,6 +1,7 @@
 #include "089FeudalJapanShredderAI.hpp"
 
 #include "Game/Component/Enemy/EnemyUtils.hpp"
+#include "Game/Component/GameData/GameData.hpp"
 #include "Game/Component/GameMain/GameProperty.hpp"
 #include "Game/Component/Gimmick/ConcreteGimmick/FenceGimmickManager.hpp"
 #include "Game/Component/Player/PlayerCharacter.hpp"
@@ -15,6 +16,18 @@ static RwV3d s_vecDefenceCircleCenter = { 1.0f, 0.0f, -5.0f };
 static float s_f1stDefenceRadiusSQ = 110.25f;
 static float s_f2ndDefenceRadiusSQ = 196.0f;
 static float s_fAttackNearDistanceSQ = 2.25f;
+
+
+static bool IsFeudalCourtyardStage(void)
+{
+    return (CGameData::PlayParam().GetStage() == STAGEID::ID_ST38NB);
+};
+
+
+static const RwV3d& GetDefenceCenter(void)
+{
+    return (IsFeudalCourtyardStage() ? s_vecDefenceCircleCenter : Math::VECTOR3_ZERO);
+};
 
 
 template<class TState, class TRecords, size_t iRecordNum>
@@ -446,6 +459,9 @@ C089FeudalJapanShredderAI::CThinkingState::OnEndMove(void) /*override*/
 
 bool C089FeudalJapanShredderAI::CThinkingState::CheckFenceAttack(void)
 {
+    if (!IsFeudalCourtyardStage())
+        return false;
+
     int32 iLastAttackerPlayerNo = CFenceGimmickManager::GetLastAttacker();
     if (iLastAttackerPlayerNo == -1)
         return false;
@@ -530,7 +546,7 @@ C089FeudalJapanShredderAI::CAvoidState::OnRun(void) /*override*/
     switch (m_step++)
     {
     case 0:
-        CharacterController().DispatchDashPos(&s_vecDefenceCircleCenter);
+        CharacterController().DispatchDashPos(&GetDefenceCenter());
         break;
 
     case 1:
@@ -598,11 +614,11 @@ C089FeudalJapanShredderAI::CEscapeState::OnRun(void) /*override*/
     switch (m_step++)
     {
     case 0:
-        CharacterController().DispatchAttack(ORDERTYPE_ATTACK_CHARGE, &s_vecDefenceCircleCenter);
+        CharacterController().DispatchAttack(ORDERTYPE_ATTACK_CHARGE, &GetDefenceCenter());
         break;
 
     case 1:
-        CharacterController().DispatchDashPos(&s_vecDefenceCircleCenter);
+        CharacterController().DispatchDashPos(&GetDefenceCenter());
         break;
 
     case 2:
@@ -790,6 +806,9 @@ bool C089FeudalJapanShredderAI::IsOutsideDefenceRadius(void) const
 
 bool C089FeudalJapanShredderAI::IsOutsideDefenceRadius(const RwV3d* pvecPos) const
 {
+    if (!IsFeudalCourtyardStage())
+        return false;
+
     RwV3d vecToDefenceCircleCenterDist = Math::VECTOR3_ZERO;
     Math::Vec3_Sub(&vecToDefenceCircleCenterDist, &s_vecDefenceCircleCenter, pvecPos);
 

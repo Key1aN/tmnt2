@@ -173,13 +173,14 @@ C089FeudalJapanShredder::C089FeudalJapanShredder(void)
 
     Initialize(&parameter, false);
 
-    /* init AI moderator */
     Utils6034::IBaseAIModerator& rAIModerator = static_cast<Utils6034::IBaseAIModerator&>(AIModerator());
-    rAIModerator.Initialize(&m_chrController);
 
     /* init chr controller */
     m_chrController.Initialize(this, &AIThinkOrder(), &rAIModerator);
     m_chrController.SetOverflowData(100, GetNoReactionDamageAmount(), 2.0f);
+
+    /* init AI moderator */
+    rAIModerator.Initialize(&m_chrController);
 };
 
 

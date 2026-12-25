@@ -3,6 +3,14 @@
 #include "Game/Component/GameData/GameData.hpp"
 #include "Game/Component/GameMain/GameProperty.hpp"
 #include "Game/Component/Gimmick/GimmickParam.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
+
+
+static bool ShouldSuppressStageGenerator(void)
+{
+    return CRogueNexus::IsActive() &&
+           CRogueNexus::HasCustomEncounter(CGameData::PlayParam().GetStageIndex());
+};
 
 
 CEnemySettingGimmick::CEnemySettingGimmick(const char* pszName, void* pParam)
@@ -33,7 +41,9 @@ CEnemySettingGimmick::CEnemySettingGimmick(const char* pszName, void* pParam)
     
     m_generator.Init(pInitParam, nEnemyNum, m_bAutoActivate);
 
-    if (m_bAutoActivate || (m_mode == MODE_AIR))
+    if (ShouldSuppressStageGenerator())
+        m_generator.Finish();
+    else if (m_bAutoActivate || (m_mode == MODE_AIR))
         m_generator.Start();
 
     //
@@ -85,6 +95,9 @@ void CEnemySettingGimmick::PreMove(void)
 
 void CEnemySettingGimmick::OnReceiveEvent(const char* pszSender, GIMMICKTYPES::EVENTTYPE eventtype)
 {
+    if (ShouldSuppressStageGenerator())
+        return;
+
     if (eventtype == GIMMICKTYPES::EVENTTYPE_ACTIVATE)
     {
         switch (m_mode)
@@ -138,7 +151,9 @@ CEnemyGeneratePointGimmick::CEnemyGeneratePointGimmick(const char* pszName, void
     //
     m_generator.Init(pInitParam, m_bAutoActivate);
 
-    if (m_bAutoActivate)
+    if (ShouldSuppressStageGenerator())
+        m_generator.Finish();
+    else if (m_bAutoActivate)
         m_generator.Start();
     
     //
@@ -176,6 +191,9 @@ void CEnemyGeneratePointGimmick::PreMove(void)
 
 void CEnemyGeneratePointGimmick::OnReceiveEvent(const char* pszSender, GIMMICKTYPES::EVENTTYPE eventtype)
 {
+    if (ShouldSuppressStageGenerator())
+        return;
+
     if (m_bAutoActivate)
     {
         m_generator.HandleEvent(pszSender, eventtype);

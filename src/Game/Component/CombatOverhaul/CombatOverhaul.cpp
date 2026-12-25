@@ -2559,7 +2559,9 @@ CCombatOverhaul::AdjustDefenceFlag(
                 {
                     e->m_bImpactHadSpeedControl =
                         rCompositor.TestCharacterFlag(CHARACTERTYPES::FLAG_MOTION_SPEED_CTRL);
-                    e->m_fImpactNativeSpeed = rCompositor.GetMotionSpeed();
+                    const float fCurrentSpeed = rCompositor.GetMotionSpeed();
+                    e->m_fImpactNativeSpeed = ((e->m_bImpactHadSpeedControl && (fCurrentSpeed > 0.0f)) ?
+                                               fCurrentSpeed : 1.0f);
                     e->m_bImpactApplied = true;
                 };
 

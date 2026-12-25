@@ -59,6 +59,8 @@ int main(void)
     assert(Near(ImpactPlaybackSpeed(1.50f, 0.50f), 0.75f));
     assert(Near(ImpactPlaybackSpeed(0.80f, 0.50f), 0.40f));
     assert(Near(ImpactPlaybackSpeed(1.50f, 1.00f), 1.50f));
+    assert(Near(ImpactPlaybackSpeed(0.00f, 0.50f), 0.50f));
+    assert(Near(ImpactPlaybackSpeed(-1.00f, 0.50f), 0.50f));
 
     // The envelope is a native-motion-time function at all render rates.
     CheckFrameRate(1.0f / 30.0f);
