@@ -204,7 +204,10 @@ RpAtomic* CSetLightingEnableFunctor::operator()(RpAtomic* pAtomic)
 	else
     {
         geometryFlags &= (~rpGEOMETRYLIGHT);
-        geometryFlags |= rpGEOMETRYPRELIT;
+        if (RpGeometryGetPreLightColors(pGeometry) != nullptr)
+            geometryFlags |= rpGEOMETRYPRELIT;
+        else
+            geometryFlags &= (~rpGEOMETRYPRELIT);
     };
     RpGeometrySetFlags(pGeometry, geometryFlags);
 

@@ -34,6 +34,7 @@ public:
     static void SetMode(MODE mode);
     static void LoadStageCommonData(GAMETYPES::STAGEMODE stagemode);
     static void LoadStage(STAGEID::VALUE idStage);
+    static void LoadStageEnemyResources(STAGEID::VALUE idStage);
     static void LoadPlayer(PLAYERID::VALUE idPlayer, GAMETYPES::COSTUME costume);
     static void LoadRidePlayer(PLAYERID::VALUE idPlayer, GAMETYPES::COSTUME costume);
     static void LoadEnbu(PLAYERID::VALUE idPlayer, GAMETYPES::COSTUME costume);

@@ -6,6 +6,8 @@
 
 #ifdef _DEBUG
 #define MOTION_PACKAGE_NUM (256)
+#elif defined(TARGET_PC)
+#define MOTION_PACKAGE_NUM (64)
 #else
 #define MOTION_PACKAGE_NUM (16)
 #endif
@@ -625,6 +627,8 @@ void CCharacterParameterContainer::Read(const char* pszName, void* pBuffer, uint
 
     CPackage* pPackage = AllocPackage();
     ASSERT(pPackage);
+    if (!pPackage)
+        return;
     
     pPackage->Initialize(pszName, pBuffer, uBufferSize, m_iGeneration);
 };

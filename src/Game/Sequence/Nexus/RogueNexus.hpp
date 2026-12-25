@@ -34,6 +34,8 @@ public:
     static ENEMYID::VALUE GetEncounterEnemy(int32 round, int32 index);
     static void LoadCurrentEncounter(void);
     static void SpawnCurrentEncounter(void);
+    static int32 GetSpawnedEnemyCount(void);
+    static uint32 GetSpawnedEnemyHandle(int32 index);
     static bool CanClearCurrentRound(void);
 
     static void RecordEnemyDamage(CCharacter& rDefender, CHitAttackData& rAttack, int32 damage);

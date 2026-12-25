@@ -12,6 +12,7 @@
 #include "Game/Component/GameMain/GameGimmick.hpp"
 #include "Game/Component/Gauge/GaugeInformation.hpp"
 #include "Game/Component/Gauge/GaugeStatus.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 #include "Game/System/GameObject/GameObjectManager.hpp"
 
 
@@ -19,7 +20,20 @@ void CBossExGauge::Start(void)
 {
     STAGEID::VALUE stageId = CGameData::PlayParam().GetStage();
 
-    for (int32 i = 0; i < COUNT_OF(m_aBossId); ++i)
+    std::memset(m_ahBoss, 0, sizeof(m_ahBoss));
+    std::memset(m_aBossId, 0, sizeof(m_aBossId));
+    m_nBossNum = 0;
+    m_bRogueNexus = false;
+
+    const int32 round = CGameData::PlayParam().GetStageIndex();
+    if (CRogueNexus::IsActive() && CRogueNexus::HasCustomEncounter(round))
+    {
+        m_bRogueNexus = true;
+        m_nBossNum = Clamp(CRogueNexus::GetEncounterEnemyCount(round), 0, BOSS_MAX);
+        return;
+    };
+
+    for (int32 i = 0; i < 2; ++i)
     {
         m_aBossId[i] = CStageInfo::GetGaugeEnemyID(stageId, i);
         if (m_aBossId[i])
@@ -39,6 +53,72 @@ void CBossExGauge::Stop(void)
 
 void CBossExGauge::Update(void)
 {
+    if (m_bRogueNexus)
+    {
+        const int32 spawnedCount = CRogueNexus::GetSpawnedEnemyCount();
+        for (int32 i = 0; i < m_nBossNum; ++i)
+        {
+            if (m_ahBoss[i] != 0)
+            {
+                CGameObject* pObj = CGameObjectManager::GetObject(m_ahBoss[i]);
+                if (pObj && (pObj->GetType() == GAMEOBJECTTYPE::ENEMY))
+                {
+                    CEnemy* pEnemy = static_cast<CEnemy*>(pObj);
+                    const bool bDead = (pEnemy->Character().GetStatus() == ENEMYTYPES::STATUS_DEATH);
+                    const int32 hp = (bDead ? 0 : Max(pEnemy->GetHP(), 0));
+                    CGaugeInformation::BossGaugeSet(i, hp);
+
+                    if (!bDead && (hp > 0))
+                        continue;
+
+                    if (spawnedCount <= BOSS_MAX)
+                        continue;
+                };
+
+                m_ahBoss[i] = 0;
+                m_aBossId[i] = ENEMYID::ID_DUMMY;
+                CGaugeInformation::BossGaugeEnable(false, i, ENEMYID::ID_DUMMY);
+            };
+
+            if (m_ahBoss[i] == 0)
+            {
+                for (int32 k = 0; k < spawnedCount; ++k)
+                {
+                    const uint32 h = CRogueNexus::GetSpawnedEnemyHandle(k);
+                    if (!h)
+                        continue;
+
+                    bool bAlreadyBound = false;
+                    for (int32 s = 0; s < m_nBossNum; ++s)
+                    {
+                        if (m_ahBoss[s] == h)
+                        {
+                            bAlreadyBound = true;
+                            break;
+                        };
+                    };
+                    if (bAlreadyBound)
+                        continue;
+
+                    CGameObject* pObj = CGameObjectManager::GetObject(h);
+                    if (!pObj || (pObj->GetType() != GAMEOBJECTTYPE::ENEMY))
+                        continue;
+
+                    CEnemy* pEnemy = static_cast<CEnemy*>(pObj);
+                    if ((pEnemy->Character().GetStatus() == ENEMYTYPES::STATUS_DEATH) ||
+                        (pEnemy->GetHP() <= 0))
+                        continue;
+
+                    m_ahBoss[i] = h;
+                    m_aBossId[i] = pEnemy->Character().GetID();
+                    CGaugeInformation::BossGaugeInit(i, m_aBossId[i], pEnemy->GetHPMax(), pEnemy->GetHP());
+                    break;
+                };
+            };
+        };
+        return;
+    };
+
     for (int32 i = 0; i < m_nBossNum; ++i)
     {
         if (!m_aBossId[i])
@@ -74,9 +154,23 @@ void CBossExGauge::Update(void)
 void CBossExGauge::HandleEnemyDamaged(CEnemy* pEnemy, int32 nRemainHP)
 {
     ASSERT(pEnemy);
+
+    if (m_bRogueNexus)
+    {
+        const uint32 hEnemy = pEnemy->GetHandle();
+        for (int32 i = 0; i < m_nBossNum; ++i)
+        {
+            if (m_ahBoss[i] == hEnemy)
+            {
+                CGaugeInformation::BossGaugeSet(i, Max(nRemainHP, 0));
+                break;
+            };
+        };
+        return;
+    };
     
     ENEMYID::VALUE enemyId = pEnemy->Character().GetID();
-    for (int32 i = 0; i < BOSS_MAX; ++i)
+    for (int32 i = 0; i < 2; ++i)
     {
         if (isBoss(enemyId, i))
             CGaugeInformation::BossGaugeSet(i, nRemainHP);

@@ -7,6 +7,8 @@
 
 #ifdef _DEBUG
 #define MODEL_CLUMP_NUM (256)
+#elif defined(TARGET_PC)
+#define MODEL_CLUMP_NUM (160)
 #else
 #define MODEL_CLUMP_NUM (80)
 #endif
@@ -211,6 +213,8 @@ void CClumpContainer::ReadClump(const char* pszName,
 {
     CClump* pClump = AllocClump();
     ASSERT(pClump);
+    if (!pClump)
+        return;
     
     pClump->Read(pszName, modeltype, pattern, pBuffer, uBufferSize, m_iGeneration);    
 };
@@ -225,6 +229,8 @@ CClumpContainer::CClump* CClumpContainer::GetClump(const char* pszName)
 CClumpContainer::CClump* CClumpContainer::AllocClump(void)
 {
     ASSERT(!m_listFree.empty());
+    if (m_listFree.empty())
+        return nullptr;
 
     CClump* pNode = m_listFree.front();
     m_listFree.erase(pNode);

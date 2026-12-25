@@ -91,6 +91,7 @@ public:
     bool IsBattleNexusInfoEndSub(void);
     void DispBattleNexusInfoSub(void);
     void BossGaugeEnableSub(bool bEnable, int32 no, ENEMYID::VALUE idEnemy);
+    void BossGaugeInitSub(int32 no, ENEMYID::VALUE idEnemy, int32 hpMax, int32 hpNow);
     void BossGaugeSetSub(int32 no, int32 hp);
     void BossGaugeDrawSub(int32 no);
     void InfoSettings(void);
@@ -122,7 +123,7 @@ private:
     int32           m_nCursor;
     CDialog*        m_pConfirmDlg;
     bool            m_bDlgRunFlag;
-    BOSSGAUGEINFO   m_aBossGaugeInfo[2];
+    BOSSGAUGEINFO   m_aBossGaugeInfo[CGaugeInformation::BOSS_GAUGE_MAX];
     float           m_fNexusAnimCnt;
     NEXUSSTEP       m_eNexusStep;
     bool            m_bNexusDispFlag;
@@ -953,6 +954,25 @@ void CGaugeInformation_Container::BossGaugeEnableSub(bool bEnable, int32 no, ENE
 };
 
 
+void CGaugeInformation_Container::BossGaugeInitSub(int32 no, ENEMYID::VALUE idEnemy, int32 hpMax, int32 hpNow)
+{
+    ASSERT(no >= 0);
+    ASSERT(no < COUNT_OF(m_aBossGaugeInfo));
+
+    const int32 clampedMax = Max(hpMax, 1);
+    const int32 clampedNow = Clamp(hpNow, 0, clampedMax);
+
+    m_aBossGaugeInfo[no].m_IdEnemy = idEnemy;
+    m_aBossGaugeInfo[no].m_nHpTotal = clampedMax;
+    m_aBossGaugeInfo[no].m_nHp = clampedNow;
+    m_aBossGaugeInfo[no].m_nHpOld = clampedNow;
+    m_aBossGaugeInfo[no].m_nHpMove = clampedNow;
+    m_aBossGaugeInfo[no].m_fAnimCnt = 0.0f;
+    m_aBossGaugeInfo[no].m_eState = BOSSGAUGEINFO::STATE_IDLE;
+    m_aBossGaugeInfo[no].m_bEnable = true;
+};
+
+
 void CGaugeInformation_Container::BossGaugeSetSub(int32 no, int32 hp)
 {
     ASSERT(no >= 0);
@@ -971,9 +991,7 @@ void CGaugeInformation_Container::BossGaugeDrawSub(int32 no)
     if (!pBossGaugeInfo->m_bEnable)
         return;
 
-    float fOfsY = 30.0f;
-	if (!no)
-		fOfsY = 0.0f;
+    float fOfsY = static_cast<float>(no) * 30.0f;
 
     InfoDispRenderStatePush();
 
@@ -1042,6 +1060,10 @@ void CGaugeInformation_Container::BossGaugeDrawSub(int32 no)
     m_sprite.SetOffset(1.0f, 0.5f);
 
     float fHpTotal = static_cast<float>(pBossGaugeInfo->m_nHpTotal);
+    if (fHpTotal <= 0.0f)
+        return;
+
+    fHpMove = Clamp(fHpMove, 0.0f, fHpTotal);
 
     m_sprite.Resize(541.0f, 32.0f);
     m_sprite.SetTexture(m_pTextureGGEnemyBG);
@@ -1266,6 +1288,12 @@ static inline CGaugeInformation_Container& GaugeInformationContainer(void)
 /*static*/ void CGaugeInformation::BossGaugeEnable(bool bEnable, int32 no, ENEMYID::VALUE idEnemy)
 {
     GaugeInformationContainer().BossGaugeEnableSub(bEnable, no, idEnemy);
+};
+
+
+/*static*/ void CGaugeInformation::BossGaugeInit(int32 no, ENEMYID::VALUE idEnemy, int32 hpMax, int32 hpNow)
+{
+    GaugeInformationContainer().BossGaugeInitSub(no, idEnemy, hpMax, hpNow);
 };
 
 

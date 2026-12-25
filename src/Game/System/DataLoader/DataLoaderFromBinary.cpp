@@ -3,6 +3,7 @@
 #include "Game/Component/Effect/EffectManager.hpp"
 #include "Game/Component/Enemy/EnemyParameter.hpp"
 #include "Game/Component/Gimmick/GimmickData.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 #include "Game/System/Texture/TextureManager.hpp"
 #include "Game/System/2d/GameFont.hpp"
 #include "Game/System/Text/GameText.hpp"
@@ -54,6 +55,14 @@ namespace READERTYPE
 };
 
 
+static bool IsEnemyResourceName(const char* pszName)
+{
+    return (pszName &&
+            ((std::strncmp(pszName, "enemy", 5) == 0) ||
+             (std::strcmp(pszName, "snakehead") == 0)));
+};
+
+
 class CDataLoaderFromBinary : public IDataLoaderImpl
 {
 public:
@@ -92,7 +101,7 @@ public:
 public:
     CDataLoaderFromBinary(void);
     virtual ~CDataLoaderFromBinary(void);
-    virtual void Eval(void* pBufferOrg, uint32 sizeBuffer, const void* fid) override;
+    virtual void Eval(void* pBufferOrg, uint32 sizeBuffer, const void* fid, bool bEnemyOnly = false) override;
 
 private:
     IItemReader* m_apItemReader[READERTYPE::TYPE_MAX];
@@ -490,11 +499,15 @@ CDataLoaderFromBinary::~CDataLoaderFromBinary(void)
 };
 
 
-void CDataLoaderFromBinary::Eval(void* pBufferOrg, uint32 sizeBuffer, const void* fid)
+void CDataLoaderFromBinary::Eval(void* pBufferOrg, uint32 sizeBuffer, const void* fid, bool bEnemyOnly)
 {
+    (void)fid;
     uint8* pBuffer = static_cast<uint8*>(pBufferOrg)
                     + sizeof(CFileHeader)
                     + (CHUNK_ALIGNMENT_SIZE - (sizeof(CFileHeader) % CHUNK_ALIGNMENT_SIZE));
+
+    bool bSkipCurrentMotionSet = false;
+    const bool bDeduplicateEnemy = (bEnemyOnly || CRogueNexus::IsActive());
 
     uint32 uChunkNum = reinterpret_cast<CFileHeader*>(pBufferOrg)->m_uChunkNum;
     for (uint32 i = 0; i < uChunkNum; ++i)
@@ -505,15 +518,116 @@ void CDataLoaderFromBinary::Eval(void* pBufferOrg, uint32 sizeBuffer, const void
 
         pBuffer += (sizeof(CChunkHeader::HEADER) * 2);
 
-        for (uint32 j = 0; j < COUNT_OF(m_apItemReader); ++j)
+        const READERTYPE::VALUE chunkType = static_cast<READERTYPE::VALUE>(chunkHeader.m_pHeader->m_uType);
+        const char* pszName = chunkHeader.m_pHeader->m_szName;
+        bool bSkipChunk = false;
+
+        if (bEnemyOnly)
         {
-            if (!m_apItemReader[j])
-                continue;
+            switch (chunkType)
+            {
+            case READERTYPE::TEXTURE_DICTIONARY:
+                bSkipChunk = (!IsEnemyResourceName(pszName) ||
+                              (CTextureManager::GetRwTextureDictionary(pszName) != nullptr));
+                break;
 
-            if (m_apItemReader[j]->GetType() != static_cast<READERTYPE::VALUE>(chunkHeader.m_pHeader->m_uType))
-                continue;
+            case READERTYPE::ADD_TEXTURE_DICTIONARY:
+                bSkipChunk = (std::strcmp(pszName, "common_ef") != 0);
+                break;
 
-            m_apItemReader[j]->Eval(&chunkHeader, pBuffer);
+            case READERTYPE::EFFECT:
+                bSkipChunk = false;
+                break;
+
+            case READERTYPE::MODEL:
+            case READERTYPE::MODEL_TOON:
+                bSkipChunk = (!IsEnemyResourceName(pszName) ||
+                              CModelManager::IsModelLoaded(pszName));
+                break;
+
+            case READERTYPE::MOTION_SET:
+                if (IsEnemyResourceName(pszName) && !CMotionManager::IsMotionSetLoaded(pszName))
+                {
+                    bSkipCurrentMotionSet = false;
+                }
+                else
+                {
+                    bSkipCurrentMotionSet = true;
+                    bSkipChunk = true;
+                };
+                break;
+
+            case READERTYPE::MOTION:
+                bSkipChunk = bSkipCurrentMotionSet;
+                break;
+
+            case READERTYPE::MOTION_PARAMETER:
+                bSkipChunk = (!IsEnemyResourceName(pszName) ||
+                              CMotionParameterManager::IsCharacterParameterLoaded(pszName));
+                break;
+
+            case READERTYPE::ENEMY_PARAMETER:
+                bSkipChunk = false;
+                break;
+
+            default:
+                bSkipChunk = true;
+                break;
+            };
+        }
+        else if (bDeduplicateEnemy)
+        {
+            switch (chunkType)
+            {
+            case READERTYPE::TEXTURE_DICTIONARY:
+                bSkipChunk = (IsEnemyResourceName(pszName) &&
+                              (CTextureManager::GetRwTextureDictionary(pszName) != nullptr));
+                break;
+
+            case READERTYPE::MODEL:
+            case READERTYPE::MODEL_TOON:
+                bSkipChunk = (IsEnemyResourceName(pszName) &&
+                              CModelManager::IsModelLoaded(pszName));
+                break;
+
+            case READERTYPE::MOTION_SET:
+                if (IsEnemyResourceName(pszName) && CMotionManager::IsMotionSetLoaded(pszName))
+                {
+                    bSkipCurrentMotionSet = true;
+                    bSkipChunk = true;
+                }
+                else
+                {
+                    bSkipCurrentMotionSet = false;
+                };
+                break;
+
+            case READERTYPE::MOTION:
+                bSkipChunk = bSkipCurrentMotionSet;
+                break;
+
+            case READERTYPE::MOTION_PARAMETER:
+                bSkipChunk = (IsEnemyResourceName(pszName) &&
+                              CMotionParameterManager::IsCharacterParameterLoaded(pszName));
+                break;
+
+            default:
+                break;
+            };
+        };
+
+        if (!bSkipChunk)
+        {
+            for (uint32 j = 0; j < COUNT_OF(m_apItemReader); ++j)
+            {
+                if (!m_apItemReader[j])
+                    continue;
+
+                if (m_apItemReader[j]->GetType() != chunkType)
+                    continue;
+
+                m_apItemReader[j]->Eval(&chunkHeader, pBuffer);
+            };
         };
 
         uint32 uChunkSize = chunkHeader.m_pHeader->m_uSize;

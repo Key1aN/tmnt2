@@ -183,7 +183,7 @@ void CRogueNexus::LoadCurrentEncounter(void)
 
         if (!alreadyLoaded)
         {
-            CGameLoader::LoadStage(idResourceStage);
+            CGameLoader::LoadStageEnemyResources(idResourceStage);
             aLoadedStage[loadedStageCount++] = idResourceStage;
         };
     };
@@ -231,6 +231,16 @@ void CRogueNexus::SpawnCurrentEncounter(void)
             m_ahSpawnedEnemy[m_nSpawnedEnemy++] = pEnemy->GetHandle();
         };
     };
+};
+
+int32 CRogueNexus::GetSpawnedEnemyCount(void)
+{
+    return m_nSpawnedEnemy;
+};
+
+uint32 CRogueNexus::GetSpawnedEnemyHandle(int32 index)
+{
+    return ((index >= 0) && (index < m_nSpawnedEnemy)) ? m_ahSpawnedEnemy[index] : 0;
 };
 
 bool CRogueNexus::IsEncounterEnemyAlive(uint32 handle)

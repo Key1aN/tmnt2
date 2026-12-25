@@ -7,6 +7,8 @@
 class CGaugeInformation
 {
 public:
+    static const int32 BOSS_GAUGE_MAX = 4;
+
     enum PAUSESTATUS
     {
         PAUSESTATUS_INIT = 0,
@@ -31,6 +33,7 @@ public:
     static bool IsBattleNexusInfoEnd(void);
     static void DispBattleNexusInfo(void);
     static void BossGaugeEnable(bool bEnable, int32 no, ENEMYID::VALUE idEnemy);
+    static void BossGaugeInit(int32 no, ENEMYID::VALUE idEnemy, int32 hpMax, int32 hpNow);
     static void BossGaugeSet(int32 no, int32 hp);
     static void BossGaugeDraw(int32 no);
 };

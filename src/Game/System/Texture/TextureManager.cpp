@@ -133,7 +133,8 @@ private:
     ASSERT(pRwTexDictionary);
     
     ASSERT(pRwTexture);
-    RwTexDictionaryAddTexture(pRwTexDictionary, pRwTexture);
+    if (!RwTexDictionaryFindNamedTexture(pRwTexDictionary, RwTextureGetName(pRwTexture)))
+        RwTexDictionaryAddTexture(pRwTexDictionary, pRwTexture);
 
     return pRwTexture;
 };

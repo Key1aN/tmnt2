@@ -14,6 +14,7 @@ public:
     static void Terminate(void);
     static void CreateMotionSet(const char* pszSetName, const char* pszParentSetName);
     static void SetCurrentMotionSet(const char* pszSetName);
+    static bool IsMotionSetLoaded(const char* pszSetName);
     static void Read(const char* pszName, void* pBuffer, uint32 uBufferSize);
     static CMotion* CreateMotion(const char* pszName);
 };

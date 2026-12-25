@@ -19,7 +19,7 @@ public:
 class CBossExGauge : public IGameStageExGauge
 {
 private:
-    static const int32 BOSS_MAX = 2;
+    static const int32 BOSS_MAX = 4;
 
 public:
     virtual void Start(void) override;
@@ -36,6 +36,7 @@ private:
     uint32          m_ahBoss[BOSS_MAX];
     ENEMYID::VALUE  m_aBossId[BOSS_MAX];
     int32           m_nBossNum;
+    bool            m_bRogueNexus;
 };
 
 

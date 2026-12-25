@@ -29,8 +29,9 @@ public:
     COpenRequest(void);
     ~COpenRequest(void);
     void SetFname(const char* pszFilename, bool bList);
-    void SetFid(int32 id);
+    void SetFid(int32 id, bool bEnemyOnly = false);
     bool IsList(void) const;
+    bool IsEnemyOnly(void) const;
     TYPE GetType(void) const;
     int32 GetFid(void) const;
     const char* GetFname(void) const;
@@ -39,6 +40,7 @@ private:
     TYPE m_type;
     NAME m_name;
     bool m_bList;
+    bool m_bEnemyOnly;
 };
 
 
@@ -47,6 +49,8 @@ class CDataLoaderContainer
 public:
 #ifdef _DEBUG    
     static const int32 REQUEST_POOL = 128;
+#elif defined(TARGET_PC)
+    static const int32 REQUEST_POOL = 64;
 #else /* _DEBUG */
     static const int32 REQUEST_POOL = 16;
 #endif /* _DEBUG */
@@ -55,7 +59,7 @@ public:
     CDataLoaderContainer(void);
     ~CDataLoaderContainer(void);
     void Period(void);
-    void Regist(int32 fid);
+    void Regist(int32 fid, bool bEnemyOnly = false);
     void Regist(const char* fname, bool bList);
     bool IsLoadEnd(void) const;
     void PushRequest(COpenRequest* pRequest);
@@ -78,6 +82,7 @@ COpenRequest::COpenRequest(void)
 : m_type(TYPE_ID)
 , m_name()
 , m_bList(false)
+, m_bEnemyOnly(false)
 {
     m_name.id = -1;
 };
@@ -94,20 +99,28 @@ void COpenRequest::SetFname(const char* pszFilename, bool bList)
     m_type = TYPE_ISO;
     std::strcpy(m_name.path, pszFilename);
     m_bList = bList;
+    m_bEnemyOnly = false;
 };
 
 
-void COpenRequest::SetFid(int32 fid)
+void COpenRequest::SetFid(int32 fid, bool bEnemyOnly)
 {
     m_type = TYPE_ID;
     m_name.id = fid;
     m_bList = false;
+    m_bEnemyOnly = bEnemyOnly;
 };
 
 
 bool COpenRequest::IsList(void) const
 {
     return m_bList;
+};
+
+
+bool COpenRequest::IsEnemyOnly(void) const
+{
+    return m_bEnemyOnly;
 };
 
 
@@ -186,7 +199,7 @@ void CDataLoaderContainer::Period(void)
     if (m_pCurrentRequest->IsList())
         m_pDataLoaderList->Eval(fdata, fsize, m_pCurrentRequest->GetFname());
     else
-        m_pDataLoaderImpl->Eval(fdata, fsize, reinterpret_cast<const void*>(m_pCurrentRequest->GetFid()));
+        m_pDataLoaderImpl->Eval(fdata, fsize, reinterpret_cast<const void*>(m_pCurrentRequest->GetFid()), m_pCurrentRequest->IsEnemyOnly());
 
     delete m_pCurrentFile;
     m_pCurrentFile = nullptr;
@@ -204,12 +217,14 @@ void CDataLoaderContainer::Period(void)
 };
 
 
-void CDataLoaderContainer::Regist(int32 fid) 
+void CDataLoaderContainer::Regist(int32 fid, bool bEnemyOnly) 
 {
     COpenRequest* pRequest = AllocOpenRequest();
     ASSERT(pRequest);
+    if (!pRequest)
+        return;
 
-    pRequest->SetFid(fid);
+    pRequest->SetFid(fid, bEnemyOnly);
 
     PushRequest(pRequest);
 };
@@ -325,9 +340,9 @@ static inline CDataLoaderContainer& DataLoaderContainer(void)
 };
 
 
-/*static*/ void CDataLoader::Regist(int32 fid)
+/*static*/ void CDataLoader::Regist(int32 fid, bool bEnemyOnly /*= false*/)
 {
-    DataLoaderContainer().Regist(fid);
+    DataLoaderContainer().Regist(fid, bEnemyOnly);
 };
 
 

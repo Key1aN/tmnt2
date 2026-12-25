@@ -37,7 +37,7 @@ private:
 public:
     CDataLoaderFromList(void);
     virtual ~CDataLoaderFromList(void);
-    virtual void Eval(void* pBufferOrg, uint32 sizeBuffer, const void* fid) override;
+    virtual void Eval(void* pBufferOrg, uint32 sizeBuffer, const void* fid, bool bEnemyOnly = false) override;
     void ReadFile(void* pBufferOrg, uint32 sizeBuffer);    
     void ReadList(void* pBufferOrg, uint32 sizeBuffer);
     bool ReadNextListFile(void);
@@ -109,8 +109,9 @@ CDataLoaderFromList::~CDataLoaderFromList(void)
 };
 
 
-void CDataLoaderFromList::Eval(void* pBufferOrg, uint32 sizeBuffer, const void* fid)
+void CDataLoaderFromList::Eval(void* pBufferOrg, uint32 sizeBuffer, const void* fid, bool bEnemyOnly)
 {
+    (void)bEnemyOnly;
     const char* pszPath = reinterpret_cast<const char*>(fid);
 
     m_pszCurrentFilePath = pszPath;

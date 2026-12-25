@@ -116,7 +116,7 @@ private:
     float m_fTimer;
     RESULT m_result;
     int32 m_resultParam;
-    bool m_bMultipleBoss;
+    int32 m_nBossGaugeNum;
     RpWorld* m_pWorld;
     CMapCamera* m_pMapCamera;
     CGameObject* m_pRecoveryObj;

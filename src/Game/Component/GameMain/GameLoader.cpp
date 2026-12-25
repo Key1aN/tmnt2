@@ -67,6 +67,15 @@ void CGameLoader::loadObjectRecursive(CGameObjLoadInfo& rInfo, int32 nDepth)
 };
 
 
+/*static*/ void CGameLoader::LoadStageEnemyResources(STAGEID::VALUE idStage)
+{
+    CStageLoadInfo info(idStage);
+    FNAME fileID = info.GetFileID();
+    if (!FNAME_EQUAL(fileID, FNAME_INVALID))
+        CDataLoader::Regist(fileID, true);
+};
+
+
 /*static*/ void CGameLoader::LoadPlayer(PLAYERID::VALUE idPlayer, GAMETYPES::COSTUME costume)
 {
     CPlayerLoadInfo info(idPlayer, costume);

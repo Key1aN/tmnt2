@@ -16,6 +16,7 @@
 #include "Game/Component/Enemy/EnemyParameter.hpp"
 #include "Game/Component/Gimmick/GimmickManager.hpp"
 #include "Game/Component/Gimmick/GimmickInfo.hpp"
+#include "Game/Sequence/Nexus/RogueNexus.hpp"
 #include "Game/System/Texture/TextureManager.hpp"
 #include "Game/System/Model/ModelManager.hpp"
 #include "Game/System/Model/ToonManager.hpp"
@@ -106,7 +107,7 @@ CGameStage::CGameStage(void)
 , m_fTimer(0.0f)
 , m_result(RESULT_NONE)
 , m_resultParam(-1)
-, m_bMultipleBoss(false)
+, m_nBossGaugeNum(0)
 , m_pWorld(nullptr)
 , m_pMapCamera(nullptr)
 , m_pRecoveryObj(nullptr)
@@ -137,7 +138,7 @@ void CGameStage::Initialize(void)
     m_fTimer = 0.0f;
     m_result = RESULT_NONE;
     m_resultParam = -1;
-    m_bMultipleBoss = false;
+    m_nBossGaugeNum = 0;
     m_pWorld = nullptr;
     m_pMapCamera = nullptr;
     m_pRecoveryObj = nullptr;
@@ -347,9 +348,8 @@ void CGameStage::Draw(void) const
     CDebugShape::FrameEnd();
 #endif /* defined(_DEBUG) || defined(TMNT2_DEBUG_TOOLS) */
 
-    CGaugeInformation::BossGaugeDraw(0);
-    if (m_bMultipleBoss)
-        CGaugeInformation::BossGaugeDraw(1);
+    for (int32 i = 0; i < m_nBossGaugeNum; ++i)
+        CGaugeInformation::BossGaugeDraw(i);
 
     CMessageManager::Draw();
 
@@ -729,10 +729,16 @@ void CGameStage::destroyCamera(void)
 void CGameStage::createExGauge(void)
 {
     STAGEID::VALUE stageId = CGameData::PlayParam().GetStage();
-    if (CStageInfo::IsBossGaugeNecessary(stageId))
+    const int32 round = CGameData::PlayParam().GetStageIndex();
+    const bool bRogueEncounter = CRogueNexus::IsActive() && CRogueNexus::HasCustomEncounter(round);
+    if (bRogueEncounter || CStageInfo::IsBossGaugeNecessary(stageId))
     {
-        if (CStageInfo::GetGaugeEnemyID(stageId, 1))
-            m_bMultipleBoss = true;
+        if (bRogueEncounter)
+            m_nBossGaugeNum = Clamp(CRogueNexus::GetEncounterEnemyCount(round), 1, CGaugeInformation::BOSS_GAUGE_MAX);
+        else if (CStageInfo::GetGaugeEnemyID(stageId, 1))
+            m_nBossGaugeNum = 2;
+        else
+            m_nBossGaugeNum = 1;
 
         m_apExGauge[EXGAUGE_BOSS] = new CBossExGauge();
     };

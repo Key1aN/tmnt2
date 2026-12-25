@@ -56,13 +56,14 @@ public:
     void FreeHAnimation(CHAnimation* pHAnimation);
 
 private:
-    CHAnimationSet m_aHAnimationSet[16];
+    CHAnimationSet m_aHAnimationSet[64];
     /*
      * Retail content fits narrowly inside 384 animation records. Character
-     * mods can add motions that remain resident while a stage transition
-     * streams the next package, so keep enough headroom for those additions.
+     * mods and Nexus Chaos mixed boss encounters can add motions that remain
+     * resident while a stage transition streams the next package, so keep
+     * enough headroom for those additions.
      */
-    CHAnimation m_aHAnimation[512];
+    CHAnimation m_aHAnimation[1536];
     CList<CHAnimationSet> m_listFreeSet;
     CList<CHAnimationSet> m_listAllocSet;
     CList<CHAnimation> m_listHAnimationPool;
@@ -268,6 +269,8 @@ CHAnimationContainer::~CHAnimationContainer(void)
 void CHAnimationContainer::AllocHAnimationSet(const char* pszSetName, const char* pszParentSetName)
 {
     ASSERT(!m_listFreeSet.empty());
+    if (m_listFreeSet.empty())
+        return;
 
     CHAnimationSet* pHAnimationSet = m_listFreeSet.front();
     m_listFreeSet.erase(pHAnimationSet);
@@ -296,6 +299,8 @@ void CHAnimationContainer::SetCurrentHAnimationSet(const char* pszSetName)
     {
         CHAnimationSet* pHAnimationSet = FindHAnmationSet(pszSetName);
         ASSERT(pHAnimationSet);
+        if (!pHAnimationSet)
+            return;
 
         SetCurrentHAnimationSet(pHAnimationSet);
     };
@@ -319,6 +324,8 @@ void CHAnimationContainer::Read(const char* pszName, void* pBuffer, uint32 uBuff
 
     CHAnimation* pHAnimation = AllocHAnimation();
     ASSERT(pHAnimation);
+    if (!pHAnimation || !m_pCurrentSet)
+        return;
 
     pHAnimation->Read(pszName, pBuffer, uBufferSize);
     m_pCurrentSet->AddHAnimation(pHAnimation);
@@ -364,6 +371,8 @@ CHAnimationContainer::CHAnimationSet* CHAnimationContainer::FindHAnmationSet(con
 CHAnimationContainer::CHAnimation* CHAnimationContainer::AllocHAnimation(void)
 {
     ASSERT(!m_listHAnimationPool.empty());
+    if (m_listHAnimationPool.empty())
+        return nullptr;
 
     CHAnimation* pNode = m_listHAnimationPool.front();
     m_listHAnimationPool.erase(pNode);
@@ -421,6 +430,12 @@ static inline CHAnimationContainer& AnimationContainer(void)
 /*static*/ void CMotionManager::SetCurrentMotionSet(const char* pszSetName)
 {
     AnimationContainer().SetCurrentHAnimationSet(pszSetName);
+};
+
+
+/*static*/ bool CMotionManager::IsMotionSetLoaded(const char* pszSetName)
+{
+    return (pszSetName && (AnimationContainer().FindHAnmationSet(pszSetName) != nullptr));
 };
 
 

@@ -8,8 +8,57 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+Add-Type -AssemblyName System.IO.Compression
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+
+$script:useBrotliStream = ($null -ne ('System.IO.Compression.BrotliStream' -as [type]))
+if (-not $script:useBrotliStream) {
+    $dotnetShared = Join-Path $env:ProgramFiles 'dotnet\shared\Microsoft.NETCore.App'
+    $nativeDll = Get-ChildItem -LiteralPath $dotnetShared -Recurse -Filter 'System.IO.Compression.Native.dll' -ErrorAction SilentlyContinue |
+        Sort-Object FullName -Descending | Select-Object -First 1
+    if (-not $nativeDll) {
+        throw 'Neither System.IO.Compression.BrotliStream nor .NET System.IO.Compression.Native.dll is available.'
+    }
+    $escapedDll = $nativeDll.FullName.Replace('\', '\\')
+    Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class NativeBrotli {
+    [DllImport("$escapedDll", CallingConvention = CallingConvention.Cdecl)]
+    public static extern int BrotliEncoderCompress(
+        int quality, int lgwin, int mode,
+        UIntPtr input_size, byte[] input_buffer,
+        ref UIntPtr encoded_size, byte[] encoded_buffer);
+}
+"@
+}
+
 function Get-Sha256([string] $Path) {
     (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+
+function Get-Sha256Bytes([byte[]] $Bytes) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { return $sha.ComputeHash($Bytes) } finally { $sha.Dispose() }
+}
+
+function Compress-BrotliBytes([byte[]] $Raw) {
+    if ($script:useBrotliStream) {
+        $compressedStream = [IO.MemoryStream]::new()
+        try {
+            $brotli = [IO.Compression.BrotliStream]::new($compressedStream, [IO.Compression.CompressionLevel]::Optimal, $true)
+            try { $brotli.Write($Raw, 0, $Raw.Length) } finally { $brotli.Dispose() }
+            return $compressedStream.ToArray()
+        } finally { $compressedStream.Dispose() }
+    }
+    $maxOut = [UIntPtr]([uint64]($Raw.Length + ($Raw.Length -shr 3) + 65536))
+    $buf = [byte[]]::new([int]$maxOut.ToUInt64())
+    $encodedSize = $maxOut
+    $ok = [NativeBrotli]::BrotliEncoderCompress(11, 22, 0, [UIntPtr]([uint64]$Raw.Length), $Raw, [ref]$encodedSize, $buf)
+    if ($ok -eq 0) { throw 'BrotliEncoderCompress failed.' }
+    $out = [byte[]]::new([int]$encodedSize.ToUInt64())
+    [Array]::Copy($buf, 0, $out, 0, $out.Length)
+    return $out
 }
 
 function Assert-File([string] $Path, [long] $Size, [string] $Sha256) {
@@ -30,8 +79,8 @@ function New-DataOnlyDelta([string] $Source, [string] $Target, [string] $Destina
             $writer.Write([uint32] 1)
             $writer.Write([int64] $sourceBytes.Length)
             $writer.Write([int64] $targetBytes.Length)
-            $writer.Write([Security.Cryptography.SHA256]::HashData($sourceBytes))
-            $writer.Write([Security.Cryptography.SHA256]::HashData($targetBytes))
+            $writer.Write((Get-Sha256Bytes $sourceBytes))
+            $writer.Write((Get-Sha256Bytes $targetBytes))
             $chunkSize = 1024 * 1024
             $count = [int] [Math]::Ceiling($targetBytes.Length / [double] $chunkSize)
             $writer.Write($count)
@@ -39,12 +88,7 @@ function New-DataOnlyDelta([string] $Source, [string] $Target, [string] $Destina
                 $length = [Math]::Min($chunkSize, $targetBytes.Length - $offset)
                 $raw = [byte[]]::new($length)
                 [Array]::Copy($targetBytes, $offset, $raw, 0, $length)
-                $compressedStream = [IO.MemoryStream]::new()
-                try {
-                    $brotli = [IO.Compression.BrotliStream]::new($compressedStream, [IO.Compression.CompressionLevel]::Optimal, $true)
-                    try { $brotli.Write($raw, 0, $raw.Length) } finally { $brotli.Dispose() }
-                    $compressed = $compressedStream.ToArray()
-                } finally { $compressedStream.Dispose() }
+                $compressed = Compress-BrotliBytes $raw
                 $writer.Write([byte] 1)
                 $writer.Write([int] $raw.Length)
                 $writer.Write([int] $compressed.Length)
@@ -112,8 +156,8 @@ try {
     }
 
     $nexusManifest = [ordered]@{
-        schemaVersion = 1; id = 'Nexus_Chaos'; displayName = 'Nexus Chaos'; version = '1.0.2'
-        description = 'Adds a separate ten-round randomized Battle Nexus run. Eight of the first nine rounds contain two or more random bosses; the finale is selected from eight authored boss groups. Uses retail compiled enemy resources for mixed encounters, tracks player damage for rounds 1-5, and applies a visible 20% attack balance penalty when the leader is at least 20% ahead.'
+        schemaVersion = 1; id = 'Nexus_Chaos'; displayName = 'Nexus Chaos'; version = '1.0.3'
+        description = 'Adds a separate ten-round randomized Battle Nexus run. Eight of the first nine rounds contain two or more random bosses; the finale is selected from eight authored boss groups. Uses filtered retail enemy-only resource loading to protect arena maps, water, and lighting, displays bottom-screen boss HP gauges (up to four concurrent bars with rotation for larger finales), tracks player damage for rounds 1-5, and applies a visible 20% attack balance penalty when the leader is at least 20% ahead.'
         target = $target
         resources = @([ordered]@{ id = 'file:TMNT2.exe'; mode = 'exclusive' }, [ordered]@{ id = 'feature:nexus-chaos'; mode = 'exclusive' })
         dependencies = @(); conflicts = @(); core = $core; featureFlags = @('nexus-chaos')
@@ -122,7 +166,7 @@ try {
     Write-T2Mod $NexusOutput $nexusManifest @{ 'core.t2delta' = $delta }
 
     $freeManifest = [ordered]@{
-        schemaVersion = 1; id = 'Free_Coop_Character_Select'; displayName = 'Free Co-op Character Select'; version = '1.0.2'
+        schemaVersion = 1; id = 'Free_Coop_Character_Select'; displayName = 'Free Co-op Character Select'; version = '1.0.3'
         description = 'Lets every local player independently select any unlocked or secret playable character while preventing duplicate character identities. Uses the assets supplied by Playable Ultimate Shredder v2.10.1 or newer.'
         target = $target
         resources = @(
