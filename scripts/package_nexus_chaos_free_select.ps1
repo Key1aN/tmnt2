@@ -39,7 +39,10 @@ function Get-Sha256([string] $Path) {
 
 function Get-Sha256Bytes([byte[]] $Bytes) {
     $sha = [Security.Cryptography.SHA256]::Create()
-    try { return $sha.ComputeHash($Bytes) } finally { $sha.Dispose() }
+    try {
+        [byte[]] $digest = $sha.ComputeHash($Bytes)
+        return ,$digest
+    } finally { $sha.Dispose() }
 }
 
 function Compress-BrotliBytes([byte[]] $Raw) {
@@ -48,7 +51,8 @@ function Compress-BrotliBytes([byte[]] $Raw) {
         try {
             $brotli = [IO.Compression.BrotliStream]::new($compressedStream, [IO.Compression.CompressionLevel]::Optimal, $true)
             try { $brotli.Write($Raw, 0, $Raw.Length) } finally { $brotli.Dispose() }
-            return $compressedStream.ToArray()
+            [byte[]] $res = $compressedStream.ToArray()
+            return ,$res
         } finally { $compressedStream.Dispose() }
     }
     $maxOut = [UIntPtr]([uint64]($Raw.Length + ($Raw.Length -shr 3) + 65536))
@@ -56,9 +60,9 @@ function Compress-BrotliBytes([byte[]] $Raw) {
     $encodedSize = $maxOut
     $ok = [NativeBrotli]::BrotliEncoderCompress(11, 22, 0, [UIntPtr]([uint64]$Raw.Length), $Raw, [ref]$encodedSize, $buf)
     if ($ok -eq 0) { throw 'BrotliEncoderCompress failed.' }
-    $out = [byte[]]::new([int]$encodedSize.ToUInt64())
+    [byte[]] $out = [byte[]]::new([int]$encodedSize.ToUInt64())
     [Array]::Copy($buf, 0, $out, 0, $out.Length)
-    return $out
+    return ,$out
 }
 
 function Assert-File([string] $Path, [long] $Size, [string] $Sha256) {
@@ -79,8 +83,10 @@ function New-DataOnlyDelta([string] $Source, [string] $Target, [string] $Destina
             $writer.Write([uint32] 1)
             $writer.Write([int64] $sourceBytes.Length)
             $writer.Write([int64] $targetBytes.Length)
-            $writer.Write((Get-Sha256Bytes $sourceBytes))
-            $writer.Write((Get-Sha256Bytes $targetBytes))
+            [byte[]] $sourceHash = Get-Sha256Bytes $sourceBytes
+            [byte[]] $targetHash = Get-Sha256Bytes $targetBytes
+            $writer.Write($sourceHash)
+            $writer.Write($targetHash)
             $chunkSize = 1024 * 1024
             $count = [int] [Math]::Ceiling($targetBytes.Length / [double] $chunkSize)
             $writer.Write($count)
@@ -88,7 +94,7 @@ function New-DataOnlyDelta([string] $Source, [string] $Target, [string] $Destina
                 $length = [Math]::Min($chunkSize, $targetBytes.Length - $offset)
                 $raw = [byte[]]::new($length)
                 [Array]::Copy($targetBytes, $offset, $raw, 0, $length)
-                $compressed = Compress-BrotliBytes $raw
+                [byte[]] $compressed = Compress-BrotliBytes $raw
                 $writer.Write([byte] 1)
                 $writer.Write([int] $raw.Length)
                 $writer.Write([int] $compressed.Length)
