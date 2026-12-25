@@ -35,7 +35,13 @@ namespace PlayerStatus
 
     void CGuardReady::OnRun(void)
     {
-        if (Character().IsMotionEnd())
+        float fReadyDuration = 0.0f;
+#if defined(TMNT2_DEBUG_TOOLS)
+        fReadyDuration = CCombatOverhaul::GetParryReadyDuration();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
+
+        if (Character().IsMotionEnd() &&
+            (StateMachine().GetStatusDuration() >= fReadyDuration))
             StateMachine().ChangeStatus(PLAYERTYPES::STATUS_GUARD);
     };
 

@@ -40,6 +40,10 @@ public:
     void GetParameter(CHitAttackData* pHitAttackData) const;
     const RwSphere* GetSphere(void) const;
     int32 GetBoneID(void) const;
+#if defined(TMNT2_DEBUG_TOOLS)
+    float GetStartTime(void) const;
+    float GetEndTime(void) const;
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 private:
     int32    m_no;

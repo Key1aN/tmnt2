@@ -78,6 +78,32 @@ public:
         bool  m_bLockOn;
     };
 
+    struct ATTACKDEBUG
+    {
+        RwV3d m_vPosition;
+        int32 m_iAttackID;
+        int32 m_iComboIndex;
+        int32 m_iStatus;
+        float m_fAnimationTime;
+        float m_fNextHitTime;
+        float m_fTimeToHit;
+        float m_fPlaybackMultiplier;
+        bool m_bSequenceActive;
+        bool m_bSlowdownEligible;
+        bool m_bSlowdownActive;
+        char m_szMotion[16];
+    };
+
+    struct PARRYDEBUG
+    {
+        int32 m_iPlayerNo;
+        float m_fElapsed;
+        float m_fWindow;
+        float m_fRecovery;
+        bool m_bActive;
+        bool m_bRecovering;
+    };
+
 public:
     // master switch and features
     static bool IsEnabled(void);
@@ -130,6 +156,7 @@ public:
     static void OnPlayerReceivedDamage(CPlayerCharacter& rPlayerChr, int32 nDamage);
     static float GetAttackMotionSpeed(const CPlayerCharacter& rPlayerChr);
     static float GetGuardBackTime(void);
+    static float GetParryReadyDuration(void);
 
     // true when a projectile at this position touches a raised Michelangelo guard shield
     static bool TryReflectProjectile(const RwV3d& rvPosition, float fRadius);
@@ -151,6 +178,9 @@ public:
     static int32 GetMarkerNum(void);
     static bool GetMarker(int32 index, MARKERINFO& rInfo);
     static bool GetPlayerHud(int32 nPlayerNo, PLAYERHUD& rHud);
+    static int32 GetAttackDebugNum(void);
+    static bool GetAttackDebug(int32 index, ATTACKDEBUG& rDebug);
+    static bool GetParryDebug(int32 nPlayerNo, PARRYDEBUG& rDebug);
 
     // 8 rally: team health that can still be won back, drawn on the health gauge
     static int32 GetRallyHP(void);

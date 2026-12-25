@@ -264,3 +264,17 @@ CMotionParameter& CMotionParameterController::CurrentMotionParam(void) const
 
     return *m_pCurrentMotionParameter;
 };
+
+
+#if defined(TMNT2_DEBUG_TOOLS)
+float CMotionParameterController::GetHitAttackStartTime(int32 no)
+{
+    return CurrentMotionParam().GetAttackParameter(no)->GetStartTime();
+};
+
+
+float CMotionParameterController::GetHitAttackEndTime(int32 no)
+{
+    return CurrentMotionParam().GetAttackParameter(no)->GetEndTime();
+};
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
