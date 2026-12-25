@@ -8,6 +8,8 @@ public:
     static void Terminate(void);
     static void Period(void);
     static bool IsLoadEnd(void);
-    static void Regist(int32 fid, bool bEnemyOnly = false);
+    static void Regist(int32 fid);
     static void Regist(const char* fname, bool bList = false);
+    static void RegistEnemyOnly(int32 fid);
+    static void RegistEnemyOnly(const char* fname);
 };

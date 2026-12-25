@@ -72,7 +72,7 @@ void CGameLoader::loadObjectRecursive(CGameObjLoadInfo& rInfo, int32 nDepth)
     CStageLoadInfo info(idStage);
     FNAME fileID = info.GetFileID();
     if (!FNAME_EQUAL(fileID, FNAME_INVALID))
-        CDataLoader::Regist(fileID, true);
+        CDataLoader::RegistEnemyOnly(fileID);
 };
 
 

@@ -28,7 +28,7 @@ public:
 public:
     COpenRequest(void);
     ~COpenRequest(void);
-    void SetFname(const char* pszFilename, bool bList);
+    void SetFname(const char* pszFilename, bool bList, bool bEnemyOnly = false);
     void SetFid(int32 id, bool bEnemyOnly = false);
     bool IsList(void) const;
     bool IsEnemyOnly(void) const;
@@ -59,8 +59,10 @@ public:
     CDataLoaderContainer(void);
     ~CDataLoaderContainer(void);
     void Period(void);
-    void Regist(int32 fid, bool bEnemyOnly = false);
+    void Regist(int32 fid);
     void Regist(const char* fname, bool bList);
+    void RegistEnemyOnly(int32 fid);
+    void RegistEnemyOnly(const char* fname);
     bool IsLoadEnd(void) const;
     void PushRequest(COpenRequest* pRequest);
     void OpenRequest(COpenRequest* pRequest);
@@ -94,12 +96,12 @@ COpenRequest::~COpenRequest(void)
 };
 
 
-void COpenRequest::SetFname(const char* pszFilename, bool bList)
+void COpenRequest::SetFname(const char* pszFilename, bool bList, bool bEnemyOnly)
 {
     m_type = TYPE_ISO;
     std::strcpy(m_name.path, pszFilename);
     m_bList = bList;
-    m_bEnemyOnly = false;
+    m_bEnemyOnly = bEnemyOnly;
 };
 
 
@@ -217,14 +219,14 @@ void CDataLoaderContainer::Period(void)
 };
 
 
-void CDataLoaderContainer::Regist(int32 fid, bool bEnemyOnly) 
+void CDataLoaderContainer::Regist(int32 fid) 
 {
     COpenRequest* pRequest = AllocOpenRequest();
     ASSERT(pRequest);
     if (!pRequest)
         return;
 
-    pRequest->SetFid(fid, bEnemyOnly);
+    pRequest->SetFid(fid, false);
 
     PushRequest(pRequest);
 };
@@ -234,8 +236,36 @@ void CDataLoaderContainer::Regist(const char* fname, bool bList)
 {
     COpenRequest* pRequest = AllocOpenRequest();
     ASSERT(pRequest);
+    if (!pRequest)
+        return;
 
-    pRequest->SetFname(fname, bList);
+    pRequest->SetFname(fname, bList, false);
+
+    PushRequest(pRequest);
+};
+
+
+void CDataLoaderContainer::RegistEnemyOnly(int32 fid)
+{
+    COpenRequest* pRequest = AllocOpenRequest();
+    ASSERT(pRequest);
+    if (!pRequest)
+        return;
+
+    pRequest->SetFid(fid, true);
+
+    PushRequest(pRequest);
+};
+
+
+void CDataLoaderContainer::RegistEnemyOnly(const char* fname)
+{
+    COpenRequest* pRequest = AllocOpenRequest();
+    ASSERT(pRequest);
+    if (!pRequest)
+        return;
+
+    pRequest->SetFname(fname, false, true);
 
     PushRequest(pRequest);
 };
@@ -340,13 +370,25 @@ static inline CDataLoaderContainer& DataLoaderContainer(void)
 };
 
 
-/*static*/ void CDataLoader::Regist(int32 fid, bool bEnemyOnly /*= false*/)
+/*static*/ void CDataLoader::Regist(int32 fid)
 {
-    DataLoaderContainer().Regist(fid, bEnemyOnly);
+    DataLoaderContainer().Regist(fid);
 };
 
 
 /*static*/ void CDataLoader::Regist(const char* fname, bool bList /*= false*/)
 {
     DataLoaderContainer().Regist(fname, bList);
+};
+
+
+/*static*/ void CDataLoader::RegistEnemyOnly(int32 fid)
+{
+    DataLoaderContainer().RegistEnemyOnly(fid);
+};
+
+
+/*static*/ void CDataLoader::RegistEnemyOnly(const char* fname)
+{
+    DataLoaderContainer().RegistEnemyOnly(fname);
 };
