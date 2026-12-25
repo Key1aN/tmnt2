@@ -1,0 +1,213 @@
+name: Build TMNT2 Unified Core US
+
+on:
+  workflow_dispatch:
+    inputs:
+      drop_branch:
+        description: "Target build-drops branch (default: build-drops/dev-core-us)"
+        required: false
+        default: "build-drops/dev-core-us"
+      artifact_base:
+        description: "Output base filename"
+        required: false
+        default: "TMNT2_Core_Unified_US"
+  push:
+    branches:
+      - "dev/core-us"
+      - "feature/**"
+      - "antigravity/**"
+
+permissions:
+  contents: write
+
+jobs:
+  build-tmnt2-core-windows-x86-us:
+    runs-on: windows-2022
+    timeout-minutes: 40
+
+    steps:
+      - name: Check out unified source
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Enforce retail-file boundary
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $tracked = @(git ls-files)
+          $retail = @($tracked | Where-Object {
+            $_ -match '(^|/)(TMNT2\.exe|TMNT\.DAT|TMNTE\.DAT)$' -or $_ -match '\.(lpac|anm|chr)$'
+          })
+          if ($retail.Count) {
+            throw "Retail files detected in git tree: $($retail -join ', ')"
+          }
+          Write-Host "Retail boundary OK ($($tracked.Count) tracked files checked)."
+
+      - name: Stage DirectX headers and x86 libraries
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $dxsdk = Join-Path $env:RUNNER_TEMP "tmnt2-dxsdk"
+          $includeOut = Join-Path $dxsdk "Include"
+          $libOut = Join-Path $dxsdk "Lib\x86"
+          New-Item -ItemType Directory -Force -Path $includeOut, $libOut | Out-Null
+          $sdkPackageVersion = "10.0.26100.7705"
+
+          function Get-VerifiedNuGetPackage {
+            param([string]$PackageName, [string]$ExpectedHash, [string]$OutputName)
+            $url = "https://api.nuget.org/v3-flatcontainer/$PackageName/$sdkPackageVersion/$PackageName.$sdkPackageVersion.nupkg"
+            $zip = Join-Path $env:RUNNER_TEMP "$OutputName.zip"
+            $out = Join-Path $env:RUNNER_TEMP $OutputName
+            & curl.exe --location --fail --retry 3 --retry-delay 2 --output $zip $url
+            if ($LASTEXITCODE -ne 0) { throw "Failed to download $PackageName" }
+            $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+            if ($actual -ne $ExpectedHash) { throw "$PackageName hash mismatch: $actual" }
+            Expand-Archive -Path $zip -DestinationPath $out -Force
+            return $out
+          }
+
+          $x86 = Get-VerifiedNuGetPackage `
+            -PackageName "microsoft.windows.sdk.cpp.x86" `
+            -ExpectedHash "4a8504308e253842054f0c385817522a895306308bf4d6dc11f09064bb27c280" `
+            -OutputName "winsdk-x86"
+          $kitsRoot = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          $d3d9 = $null
+          if (Test-Path "$kitsRoot\Include") {
+            $d3d9 = Get-ChildItem "$kitsRoot\Include" -Recurse -File -Filter "d3d9.h" |
+              Where-Object { $_.DirectoryName -match "\\(shared|um)$" } |
+              Sort-Object FullName -Descending | Select-Object -First 1
+          }
+          if ($d3d9) {
+            $headers = Get-Item (Split-Path $d3d9.DirectoryName -Parent)
+          } else {
+            $headersPackage = Get-VerifiedNuGetPackage `
+              -PackageName "microsoft.windows.sdk.cpp" `
+              -ExpectedHash "ff455660bee071a744715a9665666fa29c07681579d3d815959a9eec5a556424" `
+              -OutputName "winsdk-headers"
+            $headers = Get-ChildItem "$headersPackage\c\Include" -Directory |
+              Where-Object {
+                (Test-Path (Join-Path $_.FullName "shared\d3d9.h")) -and
+                (Test-Path (Join-Path $_.FullName "um\dinput.h")) -and
+                (Test-Path (Join-Path $_.FullName "um\dsound.h"))
+              } | Sort-Object Name -Descending | Select-Object -First 1
+          }
+          if (-not $headers) { throw "DirectX headers not found" }
+          Copy-Item "$($headers.FullName)\um\*" $includeOut -Recurse -Force
+          Copy-Item "$($headers.FullName)\shared\*" $includeOut -Recurse -Force
+          foreach ($library in @("d3d9.lib", "dinput8.lib", "dxguid.lib", "dsound.lib")) {
+            $source = Join-Path $x86 "c\um\x86\$library"
+            if (-not (Test-Path $source)) { throw "Missing DirectX library: $library" }
+            Copy-Item $source $libOut -Force
+          }
+          "DXSDK_DIR=$dxsdk" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Run Combat Overhaul unit tests
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\Common7\Tools\VsDevCmd.bat" -arch=x86
+          if errorlevel 1 exit /b 1
+          if not exist build\combat-timing-tests mkdir build\combat-timing-tests
+          cl /nologo /EHsc /std:c++17 /I src tools\CombatOverhaul\tests\AttackWarningGateTests.cpp /Fe:build\combat-timing-tests\AttackWarningGateTests.exe
+          if errorlevel 1 exit /b 1
+          build\combat-timing-tests\AttackWarningGateTests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /I src tools\CombatOverhaul\tests\ImpactTimingTests.cpp /Fe:build\combat-timing-tests\ImpactTimingTests.exe
+          if errorlevel 1 exit /b 1
+          build\combat-timing-tests\ImpactTimingTests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Configure US Win32 Release build
+        shell: pwsh
+        run: cmake --preset vs2022 -DOPT_EU_BUILD=OFF -DOPT_DEBUG_TOOLS=ON
+
+      - name: Build TMNT2 Unified Core
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Continue"
+          & cmake --build --preset vs2022-release --parallel 2>&1 |
+            Tee-Object -FilePath "$env:RUNNER_TEMP\tmnt2-build.log"
+          $buildExit = $LASTEXITCODE
+          if ($buildExit -ne 0) {
+            $diagnostics = @(Get-Content "$env:RUNNER_TEMP\tmnt2-build.log" |
+              Select-String -Pattern 'fatal error|error C[0-9]+|error LNK[0-9]+' |
+              Select-Object -Last 25)
+            foreach ($diagnostic in $diagnostics) {
+              $message = $diagnostic.Line.Replace('%', '%25').Replace("`r", '%0D').Replace("`n", '%0A')
+              Write-Output "::error title=Compiler diagnostic::$message"
+            }
+            exit $buildExit
+          }
+
+      - name: Collect and verify cumulative core outputs
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $exe = Get-ChildItem "$env:GITHUB_WORKSPACE\bin\win" -Recurse -File -Filter "TMNT2.exe" |
+            Where-Object { $_.FullName -match "\\release\\" } | Select-Object -First 1
+          $pdb = Get-ChildItem "$env:GITHUB_WORKSPACE" -Recurse -File -Filter "TMNT2.pdb" |
+            Where-Object { $_.FullName -notmatch "\\vendor\\" } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          $map = Get-ChildItem "$env:GITHUB_WORKSPACE" -Recurse -File -Filter "TMNT2.map" |
+            Where-Object { $_.FullName -notmatch "\\vendor\\" } | Sort-Object LastWriteTimeUtc -Descending | Select-Object -First 1
+          if (-not $exe -or -not $pdb -or -not $map) { throw "EXE/PDB/MAP output missing" }
+
+          $exeBytes = [IO.File]::ReadAllBytes($exe.FullName)
+          $ascii = [Text.Encoding]::ASCII.GetString($exeBytes)
+          $requiredFeatures = @(
+            "feature=intro-skip",
+            "feature=msaa",
+            "feature=brutal-difficulties",
+            "feature=widescreen",
+            "feature=debug-tools-f4",
+            "feature=karai-boss-variant",
+            "feature=combo-assist",
+            "feature=enhanced-graphics",
+            "feature=cool-lighting",
+            "feature=custom-combo-architect",
+            "feature=playable-shredder",
+            "feature=nexus-chaos",
+            "feature=free-character-select",
+            "mega_shredder"
+          )
+          foreach ($marker in $requiredFeatures) {
+            if (-not $ascii.Contains($marker)) { throw "Cumulative core marker missing: $marker" }
+          }
+
+          $base = "${{ inputs.artifact_base }}"
+          if ([string]::IsNullOrWhiteSpace($base)) { $base = "TMNT2_Core_Unified_US" }
+          $artifactDir = Join-Path $env:GITHUB_WORKSPACE "artifact-unified-core-us"
+          New-Item -ItemType Directory -Force -Path $artifactDir | Out-Null
+          Copy-Item $exe.FullName (Join-Path $artifactDir "$base.exe") -Force
+          Copy-Item $pdb.FullName (Join-Path $artifactDir "$base.pdb") -Force
+          Copy-Item $map.FullName (Join-Path $artifactDir "$base.map") -Force
+          Get-ChildItem $artifactDir -File | Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { "$($_.Hash.ToLowerInvariant())  $($_.Path | Split-Path -Leaf)" } |
+            Set-Content (Join-Path $artifactDir "SHA256SUMS.txt") -Encoding utf8
+
+      - name: Publish build outputs to drop branch
+        if: github.ref == 'refs/heads/dev/core-us' || github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $dropBranch = "${{ inputs.drop_branch }}"
+          if ([string]::IsNullOrWhiteSpace($dropBranch)) { $dropBranch = "build-drops/dev-core-us" }
+          $drop = Join-Path $env:RUNNER_TEMP "drop"
+          New-Item -ItemType Directory -Force -Path $drop | Out-Null
+          Copy-Item "$env:GITHUB_WORKSPACE\artifact-unified-core-us\*" $drop -Force
+          Set-Location $drop
+          git init -q
+          git config core.autocrlf false
+          "* -text" | Set-Content .gitattributes
+          git checkout -q -b drop
+          git add -A
+          git -c user.name="github-actions" -c user.email="github-actions@users.noreply.github.com" commit -q -m "Build outputs for $env:GITHUB_SHA (run $env:GITHUB_RUN_NUMBER)"
+          git push -q -f "https://x-access-token:$env:GH_TOKEN@github.com/$env:GITHUB_REPOSITORY.git" "drop:refs/heads/$dropBranch"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TMNT2-Core-Unified-US-run-${{ github.run_number }}
+          path: artifact-unified-core-us/*
+          if-no-files-found: error
+          retention-days: 14
