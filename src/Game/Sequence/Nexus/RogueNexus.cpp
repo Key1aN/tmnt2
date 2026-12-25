@@ -19,12 +19,12 @@
 
 bool CRogueNexus::m_bActive = false;
 STAGEID::VALUE CRogueNexus::m_aRoute[ROUND_COUNT] = {};
-CRogueNexus::MODIFIER CRogueNexus::m_aModifier[ROUND_COUNT] = {};
 ENEMYID::VALUE CRogueNexus::m_aaEncounter[ROUND_COUNT][ENCOUNTER_ENEMY_MAX] = {};
 int32 CRogueNexus::m_anEncounterCount[ROUND_COUNT] = {};
 uint32 CRogueNexus::m_ahSpawnedEnemy[ENCOUNTER_ENEMY_MAX] = {};
 int32 CRogueNexus::m_nSpawnedEnemy = 0;
 bool CRogueNexus::m_bEncounterSpawned = false;
+bool CRogueNexus::m_bEncounterActivated = false;
 int32 CRogueNexus::m_anDamageDealt[4] = {};
 int32 CRogueNexus::m_nNerfedPlayer = -1;
 bool CRogueNexus::m_bBalanceEvaluated = false;
@@ -58,48 +58,6 @@ STAGEID::VALUE CRogueNexus::GetStage(int32 round)
     return ((round >= 0) && (round < ROUND_COUNT)) ? m_aRoute[round] : STAGEID::ID_ST60X_D01;
 };
 
-CRogueNexus::MODIFIER CRogueNexus::GetModifier(int32 round)
-{
-    ASSERT(round >= 0 && round < ROUND_COUNT);
-    return ((round >= 0) && (round < ROUND_COUNT)) ? m_aModifier[round] : MODIFIER_STEADY;
-};
-
-float CRogueNexus::GetRecoveryRatio(int32 round)
-{
-    switch (GetModifier(round))
-    {
-    case MODIFIER_STEADY: return 0.10f;
-    case MODIFIER_SECOND_WIND: return 0.25f;
-    case MODIFIER_ARSENAL: return 0.05f;
-    case MODIFIER_HIGH_STAKES: return 0.0f;
-    default: ASSERT(false); return 0.10f;
-    };
-};
-
-int32 CRogueNexus::GetShurikenBonus(int32 round)
-{
-    switch (GetModifier(round))
-    {
-    case MODIFIER_STEADY: return 2;
-    case MODIFIER_SECOND_WIND: return 0;
-    case MODIFIER_ARSENAL: return 8;
-    case MODIFIER_HIGH_STAKES: return 0;
-    default: ASSERT(false); return 0;
-    };
-};
-
-const wchar* CRogueNexus::GetModifierName(int32 round)
-{
-    switch (GetModifier(round))
-    {
-    case MODIFIER_STEADY: return UTEXT("STEADY: 10% HEAL + 2 SHURIKEN");
-    case MODIFIER_SECOND_WIND: return UTEXT("SECOND WIND: 25% HEAL");
-    case MODIFIER_ARSENAL: return UTEXT("ARSENAL: +8 SHURIKEN, 5% HEAL");
-    case MODIFIER_HIGH_STAKES: return UTEXT("HIGH STAKES: NO HEAL, RICH LOOT");
-    default: ASSERT(false); return UTEXT("ROGUE NEXUS");
-    };
-};
-
 bool CRogueNexus::HasCustomEncounter(int32 round)
 {
     return m_bActive && (round >= 0) && (round < ROUND_COUNT) && (m_anEncounterCount[round] >= 2);
@@ -120,6 +78,7 @@ ENEMYID::VALUE CRogueNexus::GetEncounterEnemy(int32 round, int32 index)
 void CRogueNexus::ResetCurrentEncounter(void)
 {
     m_bEncounterSpawned = false;
+    m_bEncounterActivated = false;
     m_nSpawnedEnemy = 0;
     std::memset(m_ahSpawnedEnemy, 0, sizeof(m_ahSpawnedEnemy));
 };
@@ -214,14 +173,24 @@ void CRogueNexus::SpawnCurrentEncounter(void)
     if (pPlayerChr)
         pPlayerChr->GetPosition(&origin);
 
-    const float radius = (count > 4 ? 9.0f : 7.0f);
+    const int32 cols = (count > 4 ? 4 : count);
+    const float spacing = (cols >= 4 ? 2.6f : 3.0f);
     for (int32 i = 0; i < count; ++i)
     {
-        const float direction = (MATH_PI * 2.0f * static_cast<float>(i)) / static_cast<float>(count);
-        RwV3d position = origin;
-        position.x += Math::Sin(direction) * radius;
-        position.z += Math::Cos(direction) * radius;
+        const int32 row = i / 4;
+        const int32 rowCount = Min(count - (row * 4), 4);
+        const int32 col = i % 4;
+        const float xOffset = (static_cast<float>(col) - (static_cast<float>(rowCount - 1) * 0.5f)) * spacing;
+        const float zPos = -3.0f - (static_cast<float>(row) * 2.5f);
+
+        RwV3d position = { xOffset, 0.0f, zPos };
         position.y = CWorldMap::GetMapHeight(&position);
+        if (CWorldMap::GetCollisionResultAttribute() == MAPTYPES::ATTRIBUTE_DEATH)
+        {
+            RwV3d fallback = { 0.0f, 0.0f, -2.0f };
+            fallback.y = CWorldMap::GetMapHeight(&fallback);
+            position = fallback;
+        };
 
         ENEMYTYPES::CREATEINFO createInfo = {};
         createInfo.m_idEnemy = GetEncounterEnemy(round, i);
@@ -235,11 +204,30 @@ void CRogueNexus::SpawnCurrentEncounter(void)
         if (pEnemy)
         {
             pEnemy->Start();
+            pEnemy->StopAI();
             m_ahSpawnedEnemy[m_nSpawnedEnemy++] = pEnemy->GetHandle();
         };
     };
 
     m_bEncounterSpawned = true;
+};
+
+void CRogueNexus::ActivateCurrentEncounter(void)
+{
+    if (!m_bActive)
+        return;
+
+    if (!m_bEncounterSpawned)
+        SpawnCurrentEncounter();
+
+    for (int32 i = 0; i < m_nSpawnedEnemy; ++i)
+    {
+        CGameObject* pObj = (m_ahSpawnedEnemy[i] ? CGameObjectManager::GetObject(m_ahSpawnedEnemy[i]) : nullptr);
+        if (pObj && (pObj->GetType() == GAMEOBJECTTYPE::ENEMY))
+            static_cast<CEnemy*>(pObj)->StartAI();
+    };
+
+    m_bEncounterActivated = true;
 };
 
 int32 CRogueNexus::GetSpawnedEnemyCount(void)
@@ -268,7 +256,7 @@ bool CRogueNexus::CanClearCurrentRound(void)
     const int32 round = CGameData::PlayParam().GetStageIndex();
     if (!HasCustomEncounter(round))
         return true;
-    if (!m_bEncounterSpawned)
+    if (!m_bEncounterSpawned || !m_bEncounterActivated)
         return false;
     for (int32 i = 0; i < m_nSpawnedEnemy; ++i)
     {
@@ -399,15 +387,6 @@ void CRogueNexus::GenerateRoute(void)
     std::memset(m_aRoute, 0, sizeof(m_aRoute));
     for (int32 round = 0; round < ROUND_COUNT; ++round)
         m_aRoute[round] = PickUnique(s_aArena, COUNT_OF(s_aArena));
-
-    MODIFIER previous = MODIFIER_NUM;
-    for (int32 round = 0; round < ROUND_COUNT; ++round)
-    {
-        MODIFIER modifier;
-        do modifier = MODIFIER(Math::RandRange(0, MODIFIER_NUM)); while (modifier == previous);
-        m_aModifier[round] = modifier;
-        previous = modifier;
-    };
 };
 
 void CRogueNexus::AddEncounterEnemy(int32 round, ENEMYID::VALUE idEnemy)

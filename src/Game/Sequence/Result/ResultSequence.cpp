@@ -1343,20 +1343,25 @@ void CResultSequence::BeginFadeIn(void)
                 }
                 else
                 {
-                    char szBuff[256];
-                    szBuff[0] = '\0';
-
-                    STAGEID::VALUE encounterStage = (CRogueNexus::IsActive() ?
-                                                      CRogueNexus::GetStage(i) :
-                                                      CAreaInfo::GetStageID(idArea, i));
-                    AREAID::VALUE encounterArea = CStageInfo::GetAreaID(encounterStage);
-                    GAMETYPES::NEXUSID idNexus = CAreaInfo::GetNexusID(encounterArea);
-                    int32 encounterIndex = CAreaInfo::IndexOfStage(encounterArea, encounterStage);
-                    const wchar* pwszText = CNexusInfo::GetTeamName(idNexus, encounterIndex);
-                    CTextData::ToMultibyte(szBuff, sizeof(szBuff), pwszText);
-
                     std::sprintf(szOrgStr, "NRD_S_%02d", i + 1);
-                    std::sprintf(szNewStr, "%s", szBuff);
+                    if (CRogueNexus::IsActive())
+                    {
+                        std::sprintf(szNewStr, "BATTLE %d", i + 1);
+                    }
+                    else
+                    {
+                        char szBuff[256];
+                        szBuff[0] = '\0';
+
+                        STAGEID::VALUE encounterStage = CAreaInfo::GetStageID(idArea, i);
+                        AREAID::VALUE encounterArea = CStageInfo::GetAreaID(encounterStage);
+                        GAMETYPES::NEXUSID idNexus = CAreaInfo::GetNexusID(encounterArea);
+                        int32 encounterIndex = CAreaInfo::IndexOfStage(encounterArea, encounterStage);
+                        const wchar* pwszText = CNexusInfo::GetTeamName(idNexus, encounterIndex);
+                        CTextData::ToMultibyte(szBuff, sizeof(szBuff), pwszText);
+
+                        std::sprintf(szNewStr, "%s", szBuff);
+                    };
                     Animation2D().SetText(szOrgStr, szNewStr);
 
                     CGameTime clearTime = CGameData::PlayResult().GetStageCleartime(i);

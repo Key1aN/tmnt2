@@ -878,12 +878,6 @@ void CGaugeInformation_Container::DispBattleNexusInfoSub(void)
     if ((m_eNexusStep == NEXUSSTEP_ENEMY_WAIT) ||
         (m_eNexusStep == NEXUSSTEP_ENEMY_OUT))
     {
-        STAGEID::VALUE IdStage = CGameData::PlayParam().GetStage();
-        AREAID::VALUE IdArea = CGameData::PlayParam().GetArea();
-
-        AREAID::VALUE encounterArea = (CRogueNexus::IsActive() ? CStageInfo::GetAreaID(IdStage) : IdArea);
-        int32 stageIndex = CAreaInfo::IndexOfStage(encounterArea, IdStage);
-
         CSystem2D::PushRenderState();
 
         /* draw battle no format str */
@@ -891,35 +885,44 @@ void CGaugeInformation_Container::DispBattleNexusInfoSub(void)
         wszBuff[0] = UCHAR('\0');
 
         const wchar* pwszFormat = CGameText::GetText(GAMETEXT_GG_TOURNEY_BATTLE);
-        CTextData::Sprintf(wszBuff, pwszFormat, stageIndex + 1);
-
-        CGameFont::SetHeightScaled(2.5f);
-        CGameFont::SetRGBA(255, 170, 0, Alpha);
-        CGameFont::Show(wszBuff,
-                        -(CGameFont::GetStringWidth(wszBuff) * 0.5f),
-                        -20.0f);
-
-        /* draw team name str */
-        GAMETYPES::NEXUSID nexusId = CAreaInfo::GetNexusID(encounterArea);
-        ASSERT(nexusId >= 0);
-        ASSERT(nexusId < GAMETYPES::NEXUSID_NUM);
-
-        const wchar* pwszText = CNexusInfo::GetTeamName(nexusId, stageIndex);
-        ASSERT(pwszText != nullptr);
-
-        CGameFont::SetRGBA(255, 170, 0, Alpha);
-        CGameFont::Show(pwszText,
-                        -(CGameFont::GetStringWidth(pwszText) * 0.5f),
-                        20.0f);
 
         if (CRogueNexus::IsActive())
         {
-            const wchar* pwszModifier = CRogueNexus::GetModifierName(CGameData::PlayParam().GetStageIndex());
-            CGameFont::SetHeightScaled(1.5f);
-            CGameFont::SetRGBA(80, 235, 255, Alpha);
-            CGameFont::Show(pwszModifier,
-                            -(CGameFont::GetStringWidth(pwszModifier) * 0.5f),
-                            48.0f);
+            const int32 battleNo = CGameData::PlayParam().GetStageIndex() + 1;
+            CTextData::Sprintf(wszBuff, pwszFormat, battleNo);
+
+            CGameFont::SetHeightScaled(2.5f);
+            CGameFont::SetRGBA(255, 170, 0, Alpha);
+            CGameFont::Show(wszBuff,
+                            -(CGameFont::GetStringWidth(wszBuff) * 0.5f),
+                            0.0f);
+        }
+        else
+        {
+            STAGEID::VALUE IdStage = CGameData::PlayParam().GetStage();
+            AREAID::VALUE IdArea = CGameData::PlayParam().GetArea();
+            int32 stageIndex = CAreaInfo::IndexOfStage(IdArea, IdStage);
+
+            CTextData::Sprintf(wszBuff, pwszFormat, stageIndex + 1);
+
+            CGameFont::SetHeightScaled(2.5f);
+            CGameFont::SetRGBA(255, 170, 0, Alpha);
+            CGameFont::Show(wszBuff,
+                            -(CGameFont::GetStringWidth(wszBuff) * 0.5f),
+                            -20.0f);
+
+            /* draw team name str */
+            GAMETYPES::NEXUSID nexusId = CAreaInfo::GetNexusID(IdArea);
+            ASSERT(nexusId >= 0);
+            ASSERT(nexusId < GAMETYPES::NEXUSID_NUM);
+
+            const wchar* pwszText = CNexusInfo::GetTeamName(nexusId, stageIndex);
+            ASSERT(pwszText != nullptr);
+
+            CGameFont::SetRGBA(255, 170, 0, Alpha);
+            CGameFont::Show(pwszText,
+                            -(CGameFont::GetStringWidth(pwszText) * 0.5f),
+                            20.0f);
         };
 
         CSystem2D::PopRenderState();

@@ -44,6 +44,9 @@ void CPlayNexusStageSeqState::OnAttach(CStageBaseSequence* pSeq, const void* pPa
     RecoverHP();
     SleepPlayers();
 
+    if (CRogueNexus::HasCustomEncounter(CGameData::PlayParam().GetStageIndex()))
+        CRogueNexus::SpawnCurrentEncounter();
+
     CMapCamera* pMapCamera = pSeq->Stage().GetMapCamera();
     ASSERT(pMapCamera);
 
@@ -232,20 +235,13 @@ void CPlayNexusStageSeqState::OnDraw(const CStageBaseSequence* pSeq) const
 
 void CPlayNexusStageSeqState::RecoverHP(void)
 {
-    float recoveryRatio = (CRogueNexus::IsActive() ?
-                           CRogueNexus::GetRecoveryRatio(CGameData::PlayParam().GetStageIndex()) :
-                           0.1f);
-    int32 shurikenBonus = (CRogueNexus::IsActive() ?
-                           CRogueNexus::GetShurikenBonus(CGameData::PlayParam().GetStageIndex()) :
-                           0);
     int32 playerNum = (CRogueNexus::IsActive() ? CGameProperty::GetPlayerNum() : 1);
 
     for (int32 i = 0; i < playerNum; ++i)
     {
         IGamePlayer* pGamePlayer = CGameProperty::Player(i);
-        int32 hp = static_cast<int32>(static_cast<float>(pGamePlayer->GetHPMax()) * recoveryRatio);
+        int32 hp = static_cast<int32>(static_cast<float>(pGamePlayer->GetHPMax()) * 0.1f);
         pGamePlayer->AddHP(hp);
-        pGamePlayer->AddShurikenNum(shurikenBonus);
     };
 };
 
@@ -293,7 +289,7 @@ void CPlayNexusStageSeqState::StartEnemyGenerator(void)
     };
 
     if (customEncounter)
-        CRogueNexus::SpawnCurrentEncounter();
+        CRogueNexus::ActivateCurrentEncounter();
 };
 
 
@@ -309,62 +305,8 @@ void CPlayNexusStageSeqState::SetItemBox(void)
         ITEMID::ID_MISSILE,
     };
 
-    static const ITEMID::VALUE s_aSecondWindItems[] =
-    {
-        ITEMID::ID_HEAL_SMALL,
-        ITEMID::ID_HEAL_SMALL,
-        ITEMID::ID_HEAL_SMALL,
-        ITEMID::ID_HEAL_SMALL,
-        ITEMID::ID_MISSILE,
-        ITEMID::ID_MISSILE,
-    };
-
-    static const ITEMID::VALUE s_aArsenalItems[] =
-    {
-        ITEMID::ID_MISSILE,
-        ITEMID::ID_MISSILE,
-        ITEMID::ID_MISSILE,
-        ITEMID::ID_MISSILE,
-        ITEMID::ID_MISSILE,
-        ITEMID::ID_MISSILE,
-    };
-
-    static const ITEMID::VALUE s_aHighStakesItems[] =
-    {
-        ITEMID::ID_HEAL_FULL,
-        ITEMID::ID_HEAL_FULL,
-        ITEMID::ID_MISSILE,
-        ITEMID::ID_MISSILE,
-        ITEMID::ID_MISSILE,
-        ITEMID::ID_MISSILE,
-    };
-
     const ITEMID::VALUE* pItemList = s_aItemList;
     int32 itemCount = COUNT_OF(s_aItemList);
-
-    if (CRogueNexus::IsActive())
-    {
-        switch (CRogueNexus::GetModifier(CGameData::PlayParam().GetStageIndex()))
-        {
-        case CRogueNexus::MODIFIER_SECOND_WIND:
-            pItemList = s_aSecondWindItems;
-            itemCount = COUNT_OF(s_aSecondWindItems);
-            break;
-
-        case CRogueNexus::MODIFIER_ARSENAL:
-            pItemList = s_aArsenalItems;
-            itemCount = COUNT_OF(s_aArsenalItems);
-            break;
-
-        case CRogueNexus::MODIFIER_HIGH_STAKES:
-            pItemList = s_aHighStakesItems;
-            itemCount = COUNT_OF(s_aHighStakesItems);
-            break;
-
-        default:
-            break;
-        };
-    };
 
     ITEMID::VALUE aItemBoxList[8] = {};
 
