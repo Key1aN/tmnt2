@@ -35,9 +35,16 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
+          $upstreamTrialAllowlist = @(
+            "data/Common/Menu/Logo/LogoTR.lpac",
+            "data/Common/Touch/Touch.lpac",
+            "data/Common/Trial/Trial.lpac"
+          )
           $tracked = @(git ls-files)
           $retail = @($tracked | Where-Object {
-            $_ -match '(^|/)(TMNT2\.exe|TMNT\.DAT|TMNTE\.DAT)$' -or $_ -match '\.(lpac|anm|chr)$'
+            ($_ -notin $upstreamTrialAllowlist) -and (
+              $_ -match '(^|/)(TMNT2\.exe|TMNT\.DAT|TMNTE\.DAT)$' -or $_ -match '\.(lpac|anm|chr)$'
+            )
           })
           if ($retail.Count) {
             throw "Retail files detected in git tree: $($retail -join ', ')"
