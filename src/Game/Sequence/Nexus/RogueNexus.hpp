@@ -32,6 +32,7 @@ public:
     static bool HasCustomEncounter(int32 round);
     static int32 GetEncounterEnemyCount(int32 round);
     static ENEMYID::VALUE GetEncounterEnemy(int32 round, int32 index);
+    static void ResetCurrentEncounter(void);
     static void LoadCurrentEncounter(void);
     static void SpawnCurrentEncounter(void);
     static int32 GetSpawnedEnemyCount(void);
@@ -62,6 +63,7 @@ private:
     static int32 m_anEncounterCount[ROUND_COUNT];
     static uint32 m_ahSpawnedEnemy[ENCOUNTER_ENEMY_MAX];
     static int32 m_nSpawnedEnemy;
+    static bool m_bEncounterSpawned;
     static int32 m_anDamageDealt[4];
     static int32 m_nNerfedPlayer;
     static bool m_bBalanceEvaluated;

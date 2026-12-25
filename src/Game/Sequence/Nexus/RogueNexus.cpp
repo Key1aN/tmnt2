@@ -24,6 +24,7 @@ ENEMYID::VALUE CRogueNexus::m_aaEncounter[ROUND_COUNT][ENCOUNTER_ENEMY_MAX] = {}
 int32 CRogueNexus::m_anEncounterCount[ROUND_COUNT] = {};
 uint32 CRogueNexus::m_ahSpawnedEnemy[ENCOUNTER_ENEMY_MAX] = {};
 int32 CRogueNexus::m_nSpawnedEnemy = 0;
+bool CRogueNexus::m_bEncounterSpawned = false;
 int32 CRogueNexus::m_anDamageDealt[4] = {};
 int32 CRogueNexus::m_nNerfedPlayer = -1;
 bool CRogueNexus::m_bBalanceEvaluated = false;
@@ -33,12 +34,11 @@ wchar CRogueNexus::m_wszBalancePrompt[96] = {};
 void CRogueNexus::BeginRun(void)
 {
     m_bActive = true;
-    m_nSpawnedEnemy = 0;
+    ResetCurrentEncounter();
     m_nNerfedPlayer = -1;
     m_bBalanceEvaluated = false;
     m_fBalancePromptTime = 0.0f;
     std::memset(m_anDamageDealt, 0, sizeof(m_anDamageDealt));
-    std::memset(m_ahSpawnedEnemy, 0, sizeof(m_ahSpawnedEnemy));
     std::memset(m_wszBalancePrompt, 0, sizeof(m_wszBalancePrompt));
     GenerateRoute();
     GenerateEncounters();
@@ -47,7 +47,7 @@ void CRogueNexus::BeginRun(void)
 void CRogueNexus::EndRun(void)
 {
     m_bActive = false;
-    m_nSpawnedEnemy = 0;
+    ResetCurrentEncounter();
 };
 
 bool CRogueNexus::IsActive(void) { return m_bActive; };
@@ -117,8 +117,16 @@ ENEMYID::VALUE CRogueNexus::GetEncounterEnemy(int32 round, int32 index)
     return m_aaEncounter[round][index];
 };
 
+void CRogueNexus::ResetCurrentEncounter(void)
+{
+    m_bEncounterSpawned = false;
+    m_nSpawnedEnemy = 0;
+    std::memset(m_ahSpawnedEnemy, 0, sizeof(m_ahSpawnedEnemy));
+};
+
 void CRogueNexus::LoadCurrentEncounter(void)
 {
+    ResetCurrentEncounter();
     if (!m_bActive)
         return;
 
@@ -191,8 +199,7 @@ void CRogueNexus::LoadCurrentEncounter(void)
 
 void CRogueNexus::SpawnCurrentEncounter(void)
 {
-    m_nSpawnedEnemy = 0;
-    std::memset(m_ahSpawnedEnemy, 0, sizeof(m_ahSpawnedEnemy));
+    ResetCurrentEncounter();
     if (!m_bActive)
         return;
 
@@ -231,6 +238,8 @@ void CRogueNexus::SpawnCurrentEncounter(void)
             m_ahSpawnedEnemy[m_nSpawnedEnemy++] = pEnemy->GetHandle();
         };
     };
+
+    m_bEncounterSpawned = true;
 };
 
 int32 CRogueNexus::GetSpawnedEnemyCount(void)
@@ -257,7 +266,9 @@ bool CRogueNexus::CanClearCurrentRound(void)
     if (!m_bActive)
         return true;
     const int32 round = CGameData::PlayParam().GetStageIndex();
-    if (HasCustomEncounter(round) && (m_nSpawnedEnemy <= 0))
+    if (!HasCustomEncounter(round))
+        return true;
+    if (!m_bEncounterSpawned)
         return false;
     for (int32 i = 0; i < m_nSpawnedEnemy; ++i)
     {

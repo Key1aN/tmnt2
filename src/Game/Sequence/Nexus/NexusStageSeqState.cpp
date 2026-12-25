@@ -34,6 +34,8 @@ void CPlayNexusStageSeqState::OnAttach(CStageBaseSequence* pSeq, const void* pPa
 
     CGameStage& stage = pSeq->Stage();
 
+    CRogueNexus::ResetCurrentEncounter();
+
     stage.AddStageObjects();
     stage.AddPlayers();
 
@@ -61,6 +63,7 @@ void CPlayNexusStageSeqState::OnAttach(CStageBaseSequence* pSeq, const void* pPa
 
 void CPlayNexusStageSeqState::OnDetach(CStageBaseSequence* pSeq)
 {
+    CRogueNexus::ResetCurrentEncounter();
     SetCameraUpdater(pSeq, nullptr);
 };
 
