@@ -13,6 +13,9 @@
 #include "PCError.hpp"
 #include "PCFrameSkipController.hpp"
 #include "PCCrashReporter.hpp"
+#if defined(TMNT2_DEBUG_TOOLS)
+#include "PCDevBridge.hpp"
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 #include "File/PCFileManager.hpp"
 
@@ -174,6 +177,9 @@ void CPCFramework::Run(void)
 
 void CPCFramework::Move(void)
 {
+#if defined(TMNT2_DEBUG_TOOLS)
+    CPCDevBridge::FrameTick();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
     CFramework::Move();
 };
 
@@ -196,6 +202,10 @@ void CPCFramework::Render(void)
 
         m_pGraphicsDevice->RenderEnd();
     };
+
+#if defined(TMNT2_DEBUG_TOOLS)
+    CPCDevBridge::PostRenderTick();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 };
 
 

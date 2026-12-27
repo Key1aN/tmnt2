@@ -2698,3 +2698,159 @@ static void WaterFlowUpdate(float dt)
     return false;
 #endif /* defined(TMNT2_RWDRV_D3D9) */
 };
+
+
+#if defined(TMNT2_DEBUG_TOOLS)
+/*static*/ bool CEnhancedGraphics::ReloadShadersFromDirectory(const char* pszDir, char* pszReport, size_t reportSize)
+{
+    if (pszReport && reportSize > 0)
+        pszReport[0] = '\0';
+
+#if defined(TMNT2_RWDRV_D3D9)
+    IDirect3DDevice9* pDevice = static_cast<IDirect3DDevice9*>(RwD3D9GetCurrentD3DDevice());
+    if (!pDevice || !s_d3d.m_bTried)
+    {
+        if (pszReport && reportSize > 0)
+            std::snprintf(pszReport, reportSize, "D3D9 shaders are not initialized");
+        return false;
+    };
+
+    if (!pszDir || !pszDir[0])
+    {
+        if (pszReport && reportSize > 0)
+            std::snprintf(pszReport, reportSize, "Empty shader directory");
+        return false;
+    };
+
+    struct SHADERMAP
+    {
+        const char*               m_pszFile;
+        bool                      m_bVertex;
+        IDirect3DVertexShader9**  m_ppVS;
+        IDirect3DPixelShader9**   m_ppPS;
+    };
+
+    const SHADERMAP aMap[] =
+    {
+        { "eg_fullscreen_vs.hlsl.bin", true,  &s_d3d.m_pFullscreenVS, nullptr },
+        { "eg_water_vs.hlsl.bin",      true,  &s_d3d.m_pWaterVS,      nullptr },
+        { "eg_bright_ps.hlsl.bin",     false, nullptr, &s_d3d.m_pBrightPS     },
+        { "eg_blur_ps.hlsl.bin",       false, nullptr, &s_d3d.m_pBlurPS       },
+        { "eg_composite_ps.hlsl.bin",  false, nullptr, &s_d3d.m_pCompositePS  },
+        { "eg_water_ps.hlsl.bin",      false, nullptr, &s_d3d.m_pWaterPS      },
+        { "cl_lum_ps.hlsl.bin",        false, nullptr, &s_d3d.m_pClLumPS      },
+        { "cl_adapt_ps.hlsl.bin",      false, nullptr, &s_d3d.m_pClAdaptPS    },
+        { "cl_godray_ps.hlsl.bin",     false, nullptr, &s_d3d.m_pClGodrayPS   },
+        { "cl_composite_ps.hlsl.bin",  false, nullptr, &s_d3d.m_pClCompositePS},
+    };
+
+    int32 nReloaded = 0;
+    int32 nFailed = 0;
+    size_t used = 0;
+
+    for (size_t i = 0; i < COUNT_OF(aMap); ++i)
+    {
+        char szPath[MAX_PATH * 2];
+        szPath[0] = '\0';
+        std::snprintf(szPath, sizeof(szPath), "%s\\%s", pszDir, aMap[i].m_pszFile);
+
+        FILE* fp = std::fopen(szPath, "rb");
+        if (!fp)
+            continue;
+
+        std::fseek(fp, 0, SEEK_END);
+        long fileLen = std::ftell(fp);
+        std::fseek(fp, 0, SEEK_SET);
+
+        bool bValid = (fileLen >= 8) && ((fileLen % 4) == 0);
+        uint8* pBytes = nullptr;
+        if (bValid)
+        {
+            pBytes = new uint8[static_cast<size_t>(fileLen)];
+            bValid = (std::fread(pBytes, 1, static_cast<size_t>(fileLen), fp) == static_cast<size_t>(fileLen));
+        };
+        std::fclose(fp);
+
+        if (bValid)
+        {
+            const DWORD* pWords = reinterpret_cast<const DWORD*>(pBytes);
+            size_t nWords = static_cast<size_t>(fileLen) / 4;
+            DWORD expectedHeader = (aMap[i].m_bVertex ? 0xFFFE0300u : 0xFFFF0300u);
+            bValid = (pWords[0] == expectedHeader) && (pWords[nWords - 1] == 0x0000FFFFu);
+
+            if (bValid)
+            {
+                if (aMap[i].m_bVertex)
+                {
+                    IDirect3DVertexShader9* pNewVS = nullptr;
+                    if (SUCCEEDED(pDevice->CreateVertexShader(pWords, &pNewVS)) && pNewVS)
+                    {
+                        if (*aMap[i].m_ppVS)
+                            (*aMap[i].m_ppVS)->Release();
+                        *aMap[i].m_ppVS = pNewVS;
+                        ++nReloaded;
+                    }
+                    else
+                    {
+                        bValid = false;
+                    };
+                }
+                else
+                {
+                    IDirect3DPixelShader9* pNewPS = nullptr;
+                    if (SUCCEEDED(pDevice->CreatePixelShader(pWords, &pNewPS)) && pNewPS)
+                    {
+                        if (*aMap[i].m_ppPS)
+                            (*aMap[i].m_ppPS)->Release();
+                        *aMap[i].m_ppPS = pNewPS;
+                        ++nReloaded;
+                    }
+                    else
+                    {
+                        bValid = false;
+                    };
+                };
+            };
+        };
+
+        if (pBytes)
+            delete[] pBytes;
+
+        if (!bValid)
+        {
+            ++nFailed;
+            if (pszReport && used + 1 < reportSize)
+            {
+                int n = std::snprintf(pszReport + used, reportSize - used,
+                                      "%sfailed:%s", (used > 0 ? ", " : ""), aMap[i].m_pszFile);
+                if (n > 0)
+                    used += static_cast<size_t>(n);
+            };
+        };
+    };
+
+    if (s_d3d.m_pFullscreenVS && s_d3d.m_pBrightPS && s_d3d.m_pBlurPS && s_d3d.m_pCompositePS)
+        s_d3d.m_bPostBroken = false;
+    if (s_d3d.m_pClLumPS && s_d3d.m_pClAdaptPS && s_d3d.m_pClGodrayPS && s_d3d.m_pClCompositePS)
+        s_d3d.m_bClBroken = false;
+    if (s_d3d.m_pWaterVS && s_d3d.m_pWaterPS)
+        s_d3d.m_bWaterBroken = false;
+
+    if (pszReport && reportSize > 0)
+    {
+        if (used == 0)
+            std::snprintf(pszReport, reportSize, "reloaded=%d failed=%d", nReloaded, nFailed);
+        else
+            std::snprintf(pszReport + used, reportSize - used, " (reloaded=%d failed=%d)", nReloaded, nFailed);
+    };
+
+    Log("Hot shader reload from '%s': reloaded=%d failed=%d", pszDir, nReloaded, nFailed);
+    return (nReloaded > 0) && (nFailed == 0);
+#else /* defined(TMNT2_RWDRV_D3D9) */
+    (void)pszDir;
+    if (pszReport && reportSize > 0)
+        std::snprintf(pszReport, reportSize, "D3D9 backend required");
+    return false;
+#endif /* defined(TMNT2_RWDRV_D3D9) */
+};
+#endif /* defined(TMNT2_DEBUG_TOOLS) */

@@ -1,6 +1,10 @@
 #include "AdxFileData.hpp"
 #include "Filename.hpp"
 
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+#include "System/PC/PCDevBridge.hpp"
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
 
 #define InRange(v, begin, end) \
     (((v) >= (begin)) && ((v) < (end)))
@@ -67,6 +71,7 @@ static inline int32 GetPtID(int32 id)
 CAdxFileAccess::CAdxFileAccess(void)
 : m_pBuff(nullptr)
 , m_uSize(0)
+, m_bLooseOverride(false)
 {
     ;
 };
@@ -80,10 +85,20 @@ CAdxFileAccess::~CAdxFileAccess(void)
 
 bool CAdxFileAccess::Open(int32 id)
 {
+    m_bLooseOverride = false;
+
     int32 ptid = GetPtID(id);
     int32 fid = GetPtFileID(id);
 
     std::strcpy(m_szLastFilename, CFilename::FullName(id));
+
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    if (CPCDevBridge::TryReadOverrideFile(m_szLastFilename, &m_pBuff, &m_uSize))
+    {
+        m_bLooseOverride = true;
+        return true;
+    };
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 
     m_adxf = ADXF_OpenAfs(ptid, fid);
     if (m_adxf != NULL)
@@ -98,7 +113,17 @@ bool CAdxFileAccess::Open(int32 id)
 
 bool CAdxFileAccess::Open(const char* pszFilename)
 {
+    m_bLooseOverride = false;
+
     std::strcpy(m_szLastFilename, pszFilename);
+
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    if (CPCDevBridge::TryReadOverrideFile(m_szLastFilename, &m_pBuff, &m_uSize))
+    {
+        m_bLooseOverride = true;
+        return true;
+    };
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 
     m_adxf = ADXF_Open(m_szLastFilename, NULL);
     if (m_adxf != NULL)
@@ -127,6 +152,12 @@ void CAdxFileAccess::Read(void)
 
 void CAdxFileAccess::Close(void)
 {
+    if (m_bLooseOverride)
+    {
+        m_bLooseOverride = false;
+        return;
+    };
+
     ASSERT(m_adxf != NULL);
 
     if (m_adxf != NULL)
@@ -151,6 +182,9 @@ void CAdxFileAccess::ReleaseBuff(void)
 
 int32 CAdxFileAccess::GetStat(void) const
 {
+    if (m_bLooseOverride)
+        return ADXF_STAT_READEND;
+
     if (m_adxf != NULL)
         return ADXF_GetStat(m_adxf);
 

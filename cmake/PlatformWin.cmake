@@ -107,6 +107,13 @@ target_link_libraries(${EXEC_NAME} PRIVATE
     rpmatfx
 )
 
+if(OPT_DEBUG_TOOLS)
+    set_source_files_properties("${DIR_SRC}/System/PC/PCDevBridgeServer.cpp" PROPERTIES
+        SKIP_PRECOMPILE_HEADERS ON
+    )
+    target_link_libraries(${EXEC_NAME} PRIVATE ws2_32)
+endif()
+
 if(OPT_EU_BUILD)
     set(DEBUG_AFS_PATH "Z:/tmnt2_eu")
 else()

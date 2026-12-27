@@ -6,6 +6,9 @@
 #include "PCCrashReporter.hpp"
 #include "PCModFeatures.hpp"
 #include "PCEnhancedGraphics.hpp"
+#if defined(TMNT2_DEBUG_TOOLS)
+#include "PCDevBridge.hpp"
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 #include "System/Common/Configure.hpp"
 
@@ -52,12 +55,18 @@ _tWinMain(
 
     CConfigure::SetLaunchMode(TYPEDEF::CONFIG_LAUNCH_NORMAL);
     CConfigure::InitArgs(__argc, __argv);
+#if defined(TMNT2_DEBUG_TOOLS)
+    CPCDevBridge::Initialize();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
     CPCSetting::Initialize();
     CPCSpecific::m_hInstance = hInstance;
     
     bool bResult = CPCFramework::StartAndRun();
 
+#if defined(TMNT2_DEBUG_TOOLS)
+    CPCDevBridge::Terminate();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
     CEnhancedGraphics::Terminate();
     CPCSetting::Terminate();
 

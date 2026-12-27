@@ -32,6 +32,7 @@
 #if defined(TMNT2_DEBUG_TOOLS)
 #include "Game/Sequence/DebugTools/DebugToolsProcess.hpp"
 #include "Game/Component/CombatLab/CombatLab.hpp"
+#include "System/PC/PCDevBridge.hpp"
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 
@@ -159,6 +160,17 @@ void CGameMainSequence::OnMove(bool bRet, const void* pReturnValue)
     if (bRet)
     {
 #if defined(TMNT2_DEBUG_TOOLS)
+        // Live Dev Bridge warp / reload request exits the active stage cleanly and re-enters here.
+        bool bWarpToCombatLab = false;
+        if (CPCDevBridge::ConsumeWarpRequest(&bWarpToCombatLab))
+        {
+            m_iLabelPrev = m_iLabelCurrent;
+            m_iLabelCurrent = m_iLabelNext = (bWarpToCombatLab ? PROCLABEL_SEQ_COMBATLAB : PROCLABEL_SEQ_AREAPLAY);
+            m_param = nullptr;
+            Call(m_iLabelCurrent, m_param);
+            return;
+        };
+
         // "Enter Combat Lab" from gameplay ends the stage through the normal
         // pause-menu quit path; whatever top-level sequence returns, go to the lab.
         if (CCombatLab::ConsumeEnterRequest())
@@ -296,6 +308,11 @@ int32 CGameMainSequence::Branch(int32 iLabel)
 
     case PROCLABEL_SEQ_SAVELOADCHECK:
 #if defined(TMNT2_DEBUG_TOOLS)
+        if (CPCDevBridge::ConsumeStageLaunchRequest())
+        {
+            CPCCrashReporter::Breadcrumb("DEVBRIDGE direct stage launch after save check");
+            return PROCLABEL_SEQ_AREAPLAY;
+        };
         // Direct launch (-combatlab / --combat-lab / CombatLab.exe): the save
         // check above has already run normally; skip logos, movies and menus.
         if (CCombatLab::ConsumeLaunchRequest())

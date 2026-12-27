@@ -160,4 +160,9 @@ public:
     static void GetWaterStats(int32* pnMaterial, int32* pnTriangle, bool* pbBroken);
     static bool GetLastPerf(float* pfFps, float* pfPostMs, float* pfWaterMs);
     static bool IsPostAvailable(void);
+
+#if defined(TMNT2_DEBUG_TOOLS)
+    /* Hot-reload compiled SM3 shader binaries (*.hlsl.bin) from pszDir into the active D3D9 device. */
+    static bool ReloadShadersFromDirectory(const char* pszDir, char* pszReport, size_t reportSize);
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 };
