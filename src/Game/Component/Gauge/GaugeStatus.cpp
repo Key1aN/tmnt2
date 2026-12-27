@@ -12,6 +12,7 @@
 
 #if defined(TMNT2_DEBUG_TOOLS)
 #include "Game/Component/TurtleCompanions/TurtleCompanions.hpp"
+#include "Game/Component/Gauge/HudLayout.hpp"
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 
@@ -261,7 +262,19 @@ void CGaugeStatus_Container::StatusWakuDisp(void)
     for (int32 i = 0; i < nPlayerNum; ++i)
     {
         if ((CGameData::PlayParam().GetStageMode() != GAMETYPES::STAGEMODE_RIDE) && !m_bWakuCheck)
+        {
+#if defined(TMNT2_DEBUG_TOOLS)
+            if (CHudLayout::IsEditorOpen())
+                m_bWakuSayonara = false;
+            if (CHudLayout::PushScope(CHudLayout::ELEM_SHURIKEN_STATUS))
+            {
+                x = StatusWakuDispSub(nPlayerNum - i - 1, x, y) - 3.0f;
+                CHudLayout::PopScope();
+            };
+#else /* defined(TMNT2_DEBUG_TOOLS) */
             x = StatusWakuDispSub(nPlayerNum - i - 1, x, y) - 3.0f;
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
+        };
 
         PlayerMarkerDisp(nPlayerNum - i - 1);
     };

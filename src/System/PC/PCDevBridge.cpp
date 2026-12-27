@@ -21,6 +21,7 @@
 #include "Game/Component/GameMain/GameStage.hpp"
 #include "Game/Component/GameMain/ItemID.hpp"
 #include "Game/Component/GameMain/StageID.hpp"
+#include "Game/Component/Gauge/HudLayout.hpp"
 #include "Game/Component/Gimmick/GimmickManager.hpp"
 #include "Game/Component/Gimmick/GimmickParam.hpp"
 #include "Game/Component/Gimmick/ConcreteGimmick/ThrowingGimmick.hpp"
@@ -1517,6 +1518,94 @@ namespace
                          pl->GetHP(), pl->GetHPMax(),
                          (s_bDevGodMode && s_pDevGodStage == pStage) ? "true" : "false",
                          pos.x, pos.y, pos.z);
+            return;
+        }
+
+        if (std::strcmp(p, "/hud/state") == 0)
+        {
+            jw.AppendFmt("{\"ok\":true,\"enabled\":%s,\"editorOpen\":%s,\"elements\":[",
+                         CHudLayout::IsEnabled() ? "true" : "false",
+                         CHudLayout::IsEditorOpen() ? "true" : "false");
+            for (int32 i = 0; i < CHudLayout::ELEM_NUM; ++i)
+            {
+                CHudLayout::ELEMENT elem = static_cast<CHudLayout::ELEMENT>(i);
+                const CHudLayout::CONFIG& c = CHudLayout::Config(elem);
+                float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+                bool measured = CHudLayout::GetMeasuredBounds(elem, &x0, &y0, &x1, &y1);
+                if (!measured)
+                    CHudLayout::GetFallbackPreviewRect(elem, &x0, &y0, &x1, &y1);
+                if (i > 0) jw.Append(",");
+                jw.AppendFmt("{\"index\":%d,\"slug\":\"%s\",\"name\":\"%s\",\"anchor\":\"%s\",\"unstretch\":%s,\"visible\":%s,\"offsetX\":%.2f,\"offsetY\":%.2f,\"scale\":%.3f,\"measured\":%s,\"bounds\":[%.1f,%.1f,%.1f,%.1f]}",
+                             static_cast<int>(i),
+                             CHudLayout::GetElementSlug(elem),
+                             CHudLayout::GetElementName(elem),
+                             CHudLayout::GetAnchorName(c.m_anchor),
+                             c.m_bUnstretch ? "true" : "false",
+                             c.m_bVisible ? "true" : "false",
+                             c.m_fOffsetX, c.m_fOffsetY, c.m_fScale,
+                             measured ? "true" : "false", x0, y0, x1, y1);
+            }
+            jw.Append("]}");
+            return;
+        }
+
+        if (std::strcmp(p, "/hud/set") == 0)
+        {
+            char val[64], elemStr[64];
+            if (GetQueryParam(pReq->query, "enabled", val, sizeof(val)))
+                CHudLayout::SetEnabled(std::atoi(val) != 0);
+            if (GetQueryParam(pReq->query, "elem", elemStr, sizeof(elemStr)) && elemStr[0])
+            {
+                CHudLayout::ELEMENT elem = CHudLayout::ParseElement(elemStr);
+                if (elem == CHudLayout::ELEM_NONE)
+                {
+                    SetResp(pResp, 400, "{\"ok\":false,\"error\":\"unknown hud element\"}");
+                    return;
+                }
+                CHudLayout::CONFIG& c = CHudLayout::Config(elem);
+                if (GetQueryParam(pReq->query, "anchor", val, sizeof(val))) c.m_anchor = CHudLayout::ParseAnchor(val, c.m_anchor);
+                if (GetQueryParam(pReq->query, "unstretch", val, sizeof(val))) c.m_bUnstretch = (std::atoi(val) != 0);
+                if (GetQueryParam(pReq->query, "visible", val, sizeof(val))) c.m_bVisible = (std::atoi(val) != 0);
+                if (GetQueryParam(pReq->query, "x", val, sizeof(val))) c.m_fOffsetX = static_cast<float>(std::atof(val));
+                if (GetQueryParam(pReq->query, "y", val, sizeof(val))) c.m_fOffsetY = static_cast<float>(std::atof(val));
+                if (GetQueryParam(pReq->query, "scale", val, sizeof(val)))
+                {
+                    float s = static_cast<float>(std::atof(val));
+                    if (s < 0.4f) s = 0.4f;
+                    if (s > 2.5f) s = 2.5f;
+                    c.m_fScale = s;
+                }
+            }
+            s_bDirtyPaint = true;
+            SetResp(pResp, 200, "{\"ok\":true}");
+            return;
+        }
+
+        if (std::strcmp(p, "/hud/editor") == 0)
+        {
+            char val[32];
+            bool open = !CHudLayout::IsEditorOpen();
+            if (GetQueryParam(pReq->query, "open", val, sizeof(val)))
+                open = (std::atoi(val) != 0);
+            CHudLayout::SetEditorOpen(open);
+            s_bDirtyPaint = true;
+            jw.AppendFmt("{\"ok\":true,\"editorOpen\":%s}", open ? "true" : "false");
+            return;
+        }
+
+        if (std::strcmp(p, "/hud/save") == 0)
+        {
+            bool ok = CHudLayout::SaveIni();
+            pResp->statusCode = ok ? 200 : 500;
+            jw.AppendFmt("{\"ok\":%s}", ok ? "true" : "false");
+            return;
+        }
+
+        if (std::strcmp(p, "/hud/reset") == 0)
+        {
+            CHudLayout::ResetAll();
+            s_bDirtyPaint = true;
+            SetResp(pResp, 200, "{\"ok\":true}");
             return;
         }
 

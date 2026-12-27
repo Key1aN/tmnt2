@@ -2,6 +2,9 @@
 #include "Screen.hpp"
 #include "Camera.hpp"
 #include "RenderState.hpp"
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+#include "Game/Component/Gauge/HudLayout.hpp"
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 
 
 static inline float SinFloat(float x)
@@ -37,6 +40,14 @@ static inline float CosFloat(float x)
 
 /*static*/ void CSprite::GetRealScreenPos(float* x, float* y)
 {
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
+    {
+        CHudLayout::TransformVirtualPos(*x, *y, x, y);
+        CHudLayout::RecordActiveScreenPoint(*x, *y);
+        return;
+    };
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
     *x = ((*x - m_fVirtualScreenX) / m_fVirtualScreenW) * static_cast<float>(CScreen::Width());
     *y = ((*y - m_fVirtualScreenY) / m_fVirtualScreenH) * static_cast<float>(CScreen::Height());
 };
@@ -210,6 +221,15 @@ void CSprite::SetPositionAndSize(float x, float y, float w, float h)
     ASSERT(m_fVirtualScreenW != 0.0f);
     ASSERT(m_fVirtualScreenH != 0.0f);
 
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
+    {
+        CHudLayout::TransformVirtualPos(x, y, &m_fX, &m_fY);
+        CHudLayout::TransformVirtualSize(w, h, &m_fW, &m_fH);
+        return;
+    };
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
     m_fX = (x - m_fVirtualScreenX) / m_fVirtualScreenW * static_cast<float>(CScreen::Width());
     m_fY = (y - m_fVirtualScreenY) / m_fVirtualScreenH * static_cast<float>(CScreen::Height());
 
@@ -232,6 +252,14 @@ void CSprite::Resize(float w, float h)
 {
     ASSERT(m_fVirtualScreenW != 0.0f);
     ASSERT(m_fVirtualScreenH != 0.0f);
+
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
+    {
+        CHudLayout::TransformVirtualSize(w, h, &m_fW, &m_fH);
+        return;
+    };
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 
     float scaleW = static_cast<float>(CScreen::Width()) / m_fVirtualScreenW;
     float scaleH = static_cast<float>(CScreen::Height()) / m_fVirtualScreenH;
@@ -268,6 +296,14 @@ void CSprite::Move(float x, float y)
     ASSERT(m_fVirtualScreenW != 0.0f);
     ASSERT(m_fVirtualScreenH != 0.0f);
 
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
+    {
+        CHudLayout::TransformVirtualPos(x, y, &m_fX, &m_fY);
+        return;
+    };
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
     m_fX = (x - m_fVirtualScreenX) / m_fVirtualScreenW * static_cast<float>(CScreen::Width());
     m_fY = (y - m_fVirtualScreenY) / m_fVirtualScreenH * static_cast<float>(CScreen::Height());
 };
@@ -284,6 +320,11 @@ void CSprite::Draw(void) const
     float y0 = m_fY - (m_fOffsetY * m_fH);
     float x1 = x0 + m_fW;
     float y1 = y0 + m_fH;
+
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
+        CHudLayout::RecordScreenRect(CHudLayout::GetActiveScope(), x0, y0, x1, y1);
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 
     RwV2d xy_vertex[4] =
     {
@@ -339,6 +380,11 @@ void CSprite::DrawRotate(void) const
     float y0 = m_fY - (m_fOffsetY * m_fH);
     float x1 = x0 + m_fW;
     float y1 = y0 + m_fH;
+
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
+        CHudLayout::RecordScreenRect(CHudLayout::GetActiveScope(), x0, y0, x1, y1);
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 
     RwV2d xy_vertex[4] =
     {

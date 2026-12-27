@@ -17,6 +17,9 @@
 #include "System/Common/Controller.hpp"
 #include "System/Common/Screen.hpp"
 #include "System/Common/TextData.hpp"
+#if defined(TMNT2_DEBUG_TOOLS)
+#include "Game/Component/Gauge/HudLayout.hpp"
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 
 class CGaugeInformation_Container
@@ -994,6 +997,11 @@ void CGaugeInformation_Container::BossGaugeDrawSub(int32 no)
     if (!pBossGaugeInfo->m_bEnable)
         return;
 
+#if defined(TMNT2_DEBUG_TOOLS)
+    if (!CHudLayout::PushScope(CHudLayout::ELEM_BOSS_HP))
+        return;
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
+
     float fOfsY = static_cast<float>(no) * 30.0f;
 
     InfoDispRenderStatePush();
@@ -1096,13 +1104,35 @@ void CGaugeInformation_Container::BossGaugeDrawSub(int32 no)
 
     CSystem2D::PushRenderState();
     
-    CGameFont::SetHeightScaled(2.0f);
-    CGameFont::SetRGBA(255, 255, 255, 255);
-    CGameFont::Show(pwszEnemyName,
-                    268.0f - CGameFont::GetStringWidth(pwszEnemyName),
-                    175.0f - fOfsY);
+#if defined(TMNT2_DEBUG_TOOLS)
+    if (CHudLayout::IsEnabled())
+    {
+        const CHudLayout::CONFIG& cfg = CHudLayout::Config(CHudLayout::ELEM_BOSS_HP);
+        float px = 0.0f, py = 0.0f;
+        CHudLayout::TransformVirtualPos(268.0f, 175.0f - fOfsY, &px, &py);
+        float rtX = (px / static_cast<float>(CScreen::Width())) * 640.0f - 320.0f;
+        float rtY = (py / static_cast<float>(CScreen::Height())) * 480.0f - 240.0f;
+        CGameFont::SetHeightScaled(2.0f * cfg.m_fScale);
+        CGameFont::SetRGBA(255, 255, 255, 255);
+        CGameFont::Show(pwszEnemyName,
+                        rtX - CGameFont::GetStringWidth(pwszEnemyName),
+                        rtY);
+    }
+    else
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
+    {
+        CGameFont::SetHeightScaled(2.0f);
+        CGameFont::SetRGBA(255, 255, 255, 255);
+        CGameFont::Show(pwszEnemyName,
+                        268.0f - CGameFont::GetStringWidth(pwszEnemyName),
+                        175.0f - fOfsY);
+    };
                     
     CSystem2D::PopRenderState();
+
+#if defined(TMNT2_DEBUG_TOOLS)
+    CHudLayout::PopScope();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 };
 
 

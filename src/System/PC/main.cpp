@@ -8,6 +8,7 @@
 #include "PCEnhancedGraphics.hpp"
 #if defined(TMNT2_DEBUG_TOOLS)
 #include "PCDevBridge.hpp"
+#include "Game/Component/Gauge/HudLayout.hpp"
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 #include "System/Common/Configure.hpp"
@@ -42,6 +43,9 @@ _tWinMain(
     CPCCrashReporter::Breadcrumb("BUILD TMNT2_Core_Nexus_Chaos_Free_Select_v1_Shredder_v2_10_1_US");
     CPCModFeatures::Initialize();
     CEnhancedGraphics::Initialize();
+#if defined(TMNT2_DEBUG_TOOLS)
+    CHudLayout::Initialize();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 #ifdef VLDCHECK    
     VLDEnable();

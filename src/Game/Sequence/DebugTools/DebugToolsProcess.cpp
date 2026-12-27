@@ -4,6 +4,7 @@
 
 #include "Game/ProcessList.hpp"
 #include "Game/Component/CombatLab/CombatLab.hpp"
+#include "Game/Component/Gauge/HudLayout.hpp"
 #include "EnhancedGraphicsTab.hpp"
 #include "CoolLightingTab.hpp"
 #include "Game/Component/CombatOverhaul/CombatOverhaul.hpp"
@@ -894,6 +895,7 @@ public:
     , m_iLastMenuBottom(0)
     , m_iLastMenuRight(0)
     , m_bImGuiMenuShown(false)
+    , m_bHudEditorPaused(false)
     , m_bLabEnterArmed(false)
     , m_bLabAIPresetStored(false)
     , m_labAIPreset()
@@ -970,6 +972,54 @@ public:
         {
             Close(owner);
             return;
+        };
+
+        if (CHudLayout::IsEditorOpen() && !bAvailable)
+        {
+            CHudLayout::SetEditorOpen(false);
+            if (m_bHudEditorPaused && (m_iPausedLabel != PROCESSTYPES::LABEL_EOL))
+            {
+                owner.Mail().Send(m_iPausedLabel, PROCESSTYPES::MAIL::TYPE_MOVE_ENABLE);
+                m_iPausedLabel = PROCESSTYPES::LABEL_EOL;
+                m_bHudEditorPaused = false;
+            };
+        };
+
+        if (CHudLayout::IsAvailable() && CPCSpecific::IsKeyTrigger(DIK_F10) && (bAvailable || CHudLayout::IsEditorOpen()))
+        {
+            if (CHudLayout::IsEditorOpen())
+                CHudLayout::SetEditorOpen(false);
+            else
+            {
+                if (m_bOpen)
+                    Close(owner);
+                CHudLayout::SetEditorOpen(true);
+            };
+        };
+
+        // Sync pause state with HUD Editor (handles both F10 and live POST /hud/editor).
+        if (CHudLayout::IsEditorOpen() && bAvailable)
+        {
+            bool bWantPause = CHudLayout::IsEditorPauseEnabled();
+            if (bWantPause && !m_bHudEditorPaused && !m_bOpen)
+            {
+                m_iPausedLabel = currentLabel;
+                owner.Mail().Send(m_iPausedLabel, PROCESSTYPES::MAIL::TYPE_MOVE_DISABLE);
+                m_bHudEditorPaused = true;
+            }
+            else if (!bWantPause && m_bHudEditorPaused && (m_iPausedLabel != PROCESSTYPES::LABEL_EOL))
+            {
+                owner.Mail().Send(m_iPausedLabel, PROCESSTYPES::MAIL::TYPE_MOVE_ENABLE);
+                m_iPausedLabel = PROCESSTYPES::LABEL_EOL;
+                m_bHudEditorPaused = false;
+            };
+        }
+        else if (m_bHudEditorPaused && !m_bOpen)
+        {
+            if (m_iPausedLabel != PROCESSTYPES::LABEL_EOL)
+                owner.Mail().Send(m_iPausedLabel, PROCESSTYPES::MAIL::TYPE_MOVE_ENABLE);
+            m_iPausedLabel = PROCESSTYPES::LABEL_EOL;
+            m_bHudEditorPaused = false;
         };
 
         if (CPCSpecific::IsKeyTrigger(DIK_F3) && (bAvailable || m_bOpen))
@@ -1287,6 +1337,13 @@ public:
             else if (!CEnemyAITrace::IsEnabled() && (m_page != PAGE_COMBATLAB) &&
                      ((m_iLastMenuRight + 560) <= CScreen::Width()))
                 DrawTelemetryCompact(m_iLastMenuRight + 12, 12);
+        }
+        else if (CHudLayout::IsEditorOpen())
+        {
+#if defined(TMNT2_IMGUI)
+            if (!DrawHudEditorImGui())
+                CPCDebugImGui::MarkHidden();
+#endif
         }
         else
         {
@@ -6026,45 +6083,72 @@ private:
             float x = (sw * 0.035f) + (static_cast<float>(column) * sw * 0.24f);
             float y = blockY;
 
-            if (hud.m_fPosture >= 0.0f)
+            const bool bUseHudLayout = CHudLayout::IsEnabled();
+            const float colOffset4x3 = static_cast<float>(column) * 154.0f;
+
+            if ((hud.m_fPosture >= 0.0f) && (!bUseHudLayout || CHudLayout::Config(CHudLayout::ELEM_POSTURE).m_bVisible || CHudLayout::IsEditorOpen()))
             {
+                float px = x, py = y, pScale = scale;
+                if (bUseHudLayout)
+                {
+                    CHudLayout::ComputeCustomElementPos(CHudLayout::ELEM_POSTURE,
+                                                        22.4f + colOffset4x3, 338.4f,
+                                                        110.0f, 6.0f, &px, &py, &pScale);
+                };
+                float pBarW = 110.0f * pScale;
+                float pBarH = 6.0f * pScale;
+
                 RwRGBA fill = { 0xFF, 0xA0, 0x20, 0xF0 };
                 if (hud.m_bPostureBroken)
                     fill = { 0xFF, 0x30, 0x28, 0xF0 };
-                OverhaulBar(s_batch, x, y, barW, barH, hud.m_fPosture, fill);
+                OverhaulBar(s_batch, px, py, pBarW, pBarH, hud.m_fPosture, fill);
+                if (column == 0)
+                    CHudLayout::RecordScreenRect(CHudLayout::ELEM_POSTURE, px, py - (3.0f * pScale), px + pBarW + (78.0f * pScale), py + pBarH + (3.0f * pScale));
 
                 if (nText < COUNT_OF(aText))
                 {
                     HUDTEXT& t = aText[nText++];
                     std::snprintf(t.m_szText, sizeof(t.m_szText), "%s",
                                   hud.m_bPostureBroken ? "POSTURE BROKEN - ATTACK!" : "POSTURE");
-                    t.m_fX = x + barW + (6.0f * scale);
-                    t.m_fY = y - (3.0f * scale);
+                    t.m_fX = px + pBarW + (6.0f * pScale);
+                    t.m_fY = py - (3.0f * pScale);
                     t.m_color = fill;
                     t.m_color.alpha = 0xFF;
                 };
 
-                y += barH + (6.0f * scale);
+                y = py + pBarH + (6.0f * pScale);
             };
 
-            if (hud.m_fBurst >= 0.0f)
+            if ((hud.m_fBurst >= 0.0f) && (!bUseHudLayout || CHudLayout::Config(CHudLayout::ELEM_COMBO_BREAK).m_bVisible || CHudLayout::IsEditorOpen()))
             {
+                float bx = x, by = y, bScale = scale;
+                if (bUseHudLayout)
+                {
+                    CHudLayout::ComputeCustomElementPos(CHudLayout::ELEM_COMBO_BREAK,
+                                                        22.4f + colOffset4x3, 350.4f,
+                                                        110.0f, 6.0f, &bx, &by, &bScale);
+                };
+                float bBarW = 110.0f * bScale;
+                float bBarH = 6.0f * bScale;
+
                 RwRGBA fill = { 0xC0, 0x60, 0xFF, 0xF0 };
                 if (hud.m_bBurstReady)
                     fill = { 0xFF, 0xFF, 0xFF, 0xFF };
-                OverhaulBar(s_batch, x, y, barW, barH, hud.m_fBurst, fill);
+                OverhaulBar(s_batch, bx, by, bBarW, bBarH, hud.m_fBurst, fill);
+                if (column == 0)
+                    CHudLayout::RecordScreenRect(CHudLayout::ELEM_COMBO_BREAK, bx, by - (3.0f * bScale), bx + bBarW + (95.0f * bScale), by + bBarH + (3.0f * bScale));
 
                 if (nText < COUNT_OF(aText))
                 {
                     HUDTEXT& t = aText[nText++];
                     std::snprintf(t.m_szText, sizeof(t.m_szText), "%s",
                                   hud.m_bBurstReady ? "BREAK READY: GUARD + JUMP" : "COMBO BREAK");
-                    t.m_fX = x + barW + (6.0f * scale);
-                    t.m_fY = y - (3.0f * scale);
+                    t.m_fX = bx + bBarW + (6.0f * bScale);
+                    t.m_fY = by - (3.0f * bScale);
                     t.m_color = { 0xE0, 0xB0, 0xFF, 0xFF };
                 };
 
-                y += barH + (6.0f * scale);
+                y = by + bBarH + (6.0f * bScale);
             };
 
             if ((hud.m_iCrystal >= 0) && (nText < COUNT_OF(aText)))
@@ -6797,7 +6881,180 @@ private:
     bool m_bAIZoneLabels;
     mutable int32 m_iLastMenuBottom;
     mutable int32 m_iLastMenuRight;
+    bool DrawHudEditorImGui(void) const
+    {
+#if defined(TMNT2_IMGUI)
+        if (!CPCDebugImGui::BeginFrame(1.0f))
+            return false;
+
+        ImGuiIO& io = ImGui::GetIO();
+        const float sw = static_cast<float>(CScreen::Width());
+        const float sh = static_cast<float>(CScreen::Height());
+        const float baseScaleY = (sh > 0.0f) ? (sh / 480.0f) : 1.0f;
+        const float sxToClient = (sw > 0.0f) ? (io.DisplaySize.x / sw) : 1.0f;
+        const float syToClient = (sh > 0.0f) ? (io.DisplaySize.y / sh) : 1.0f;
+
+        static int32 s_iDragging = -1;
+        static char s_szStatus[96] = "Drag any HUD box with Left Mouse";
+
+        ImDrawList* pDraw = ImGui::GetBackgroundDrawList();
+        const CHudLayout::ELEMENT selected = CHudLayout::GetSelectedElement();
+
+        for (int32 i = 0; i < CHudLayout::ELEM_NUM; ++i)
+        {
+            CHudLayout::ELEMENT elem = static_cast<CHudLayout::ELEMENT>(i);
+            float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
+            bool bMeasured = CHudLayout::GetMeasuredBounds(elem, &x0, &y0, &x1, &y1);
+            if (!bMeasured)
+                CHudLayout::GetFallbackPreviewRect(elem, &x0, &y0, &x1, &y1);
+
+            float cx0 = x0 * sxToClient;
+            float cy0 = y0 * syToClient;
+            float cx1 = x1 * sxToClient;
+            float cy1 = y1 * syToClient;
+            if ((cx1 - cx0) < 40.0f) { cx1 = cx0 + 40.0f; }
+            if ((cy1 - cy0) < 18.0f) { cy1 = cy0 + 18.0f; }
+
+            bool bSel = (elem == selected);
+            ImU32 colFill = bSel ? IM_COL32(40, 220, 255, 55) : IM_COL32(255, 220, 80, 32);
+            ImU32 colLine = bSel ? IM_COL32(40, 240, 255, 235) : IM_COL32(255, 220, 80, 175);
+            pDraw->AddRectFilled(ImVec2(cx0, cy0), ImVec2(cx1, cy1), colFill, 3.0f);
+            pDraw->AddRect(ImVec2(cx0, cy0), ImVec2(cx1, cy1), colLine, 3.0f, 0, bSel ? 2.5f : 1.5f);
+
+            char label[96];
+            std::snprintf(label, sizeof(label), "%s%s", CHudLayout::GetElementName(elem), bMeasured ? "" : " (preview)");
+            pDraw->AddText(ImVec2(cx0 + 4.0f, (cy0 > 18.0f) ? (cy0 - 16.0f) : (cy0 + 2.0f)), colLine, label);
+
+            // Interactive drag handle overlay
+            ImGui::SetNextWindowPos(ImVec2(cx0, cy0));
+            ImGui::SetNextWindowSize(ImVec2(cx1 - cx0, cy1 - cy0));
+            char wndId[48];
+            std::snprintf(wndId, sizeof(wndId), "##huddrag_%d", static_cast<int>(i));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0.0f, 0.0f));
+            ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0.0f, 0.0f, 0.0f, 0.0f));
+            if (ImGui::Begin(wndId, nullptr,
+                             ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
+                             ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoNav |
+                             ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoScrollbar))
+            {
+                ImGui::InvisibleButton("##drag", ImVec2(cx1 - cx0, cy1 - cy0));
+                if (ImGui::IsItemActivated())
+                {
+                    s_iDragging = i;
+                    CHudLayout::SetSelectedElement(elem);
+                };
+            };
+            ImGui::End();
+            ImGui::PopStyleColor();
+            ImGui::PopStyleVar();
+        };
+
+        if (s_iDragging >= 0)
+        {
+            if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
+            {
+                CHudLayout::CONFIG& cfg = CHudLayout::Config(static_cast<CHudLayout::ELEMENT>(s_iDragging));
+                float invX = (sxToClient > 0.0f && baseScaleY > 0.0f) ? (1.0f / (sxToClient * baseScaleY)) : 1.0f;
+                float invY = (syToClient > 0.0f && baseScaleY > 0.0f) ? (1.0f / (syToClient * baseScaleY)) : 1.0f;
+                cfg.m_fOffsetX += io.MouseDelta.x * invX;
+                cfg.m_fOffsetY += io.MouseDelta.y * invY;
+            }
+            else
+            {
+                s_iDragging = -1;
+            };
+        };
+
+        // Compact floating control panel
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f - 170.0f, 28.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(340.0f, 0.0f), ImGuiCond_FirstUseEver);
+        if (ImGui::Begin("HUD Layout Editor (F10)", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize))
+        {
+            bool bEnabled = CHudLayout::IsEnabled();
+            if (ImGui::Checkbox("Enable Custom HUD Layout", &bEnabled))
+                CHudLayout::SetEnabled(bEnabled);
+
+            bool bPause = CHudLayout::IsEditorPauseEnabled();
+            if (ImGui::Checkbox("Pause Game While Editing", &bPause))
+                CHudLayout::SetEditorPauseEnabled(bPause);
+
+            ImGui::Separator();
+            for (int32 i = 0; i < CHudLayout::ELEM_NUM; ++i)
+            {
+                if (i > 0 && (i != 3))
+                    ImGui::SameLine();
+                bool bSel = (static_cast<CHudLayout::ELEMENT>(i) == CHudLayout::GetSelectedElement());
+                if (bSel)
+                    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.15f, 0.55f, 0.72f, 1.0f));
+                if (ImGui::Button(CHudLayout::GetElementName(static_cast<CHudLayout::ELEMENT>(i))))
+                    CHudLayout::SetSelectedElement(static_cast<CHudLayout::ELEMENT>(i));
+                if (bSel)
+                    ImGui::PopStyleColor();
+            };
+
+            ImGui::Separator();
+            CHudLayout::ELEMENT sel = CHudLayout::GetSelectedElement();
+            CHudLayout::CONFIG& cfg = CHudLayout::Config(sel);
+            ImGui::Text("Selected: %s", CHudLayout::GetElementName(sel));
+            ImGui::Checkbox("Visible", &cfg.m_bVisible);
+            ImGui::SameLine();
+            ImGui::Checkbox("16:9 Unstretch (4:3)", &cfg.m_bUnstretch);
+
+            int anchorIdx = static_cast<int>(cfg.m_anchor);
+            const char* aAnchorNames[CHudLayout::ANCHOR_NUM];
+            for (int i = 0; i < CHudLayout::ANCHOR_NUM; ++i)
+                aAnchorNames[i] = CHudLayout::GetAnchorName(static_cast<CHudLayout::ANCHOR>(i));
+            if (ImGui::Combo("Anchor", &anchorIdx, aAnchorNames, CHudLayout::ANCHOR_NUM))
+            {
+                cfg.m_anchor = static_cast<CHudLayout::ANCHOR>(anchorIdx);
+                cfg.m_fOffsetX = 0.0f;
+                cfg.m_fOffsetY = 0.0f;
+            };
+
+            ImGui::DragFloat("Offset X", &cfg.m_fOffsetX, 1.0f, -600.0f, 600.0f, "%.1f");
+            ImGui::DragFloat("Offset Y", &cfg.m_fOffsetY, 1.0f, -400.0f, 400.0f, "%.1f");
+            ImGui::SliderFloat("Scale", &cfg.m_fScale, 0.40f, 2.00f, "%.2fx");
+
+            ImGui::Separator();
+            if (ImGui::Button("Reset Selected"))
+            {
+                CHudLayout::ResetElement(sel);
+                std::snprintf(s_szStatus, sizeof(s_szStatus), "Reset %s", CHudLayout::GetElementName(sel));
+            };
+            ImGui::SameLine();
+            if (ImGui::Button("Reset All"))
+            {
+                CHudLayout::ResetAll();
+                std::snprintf(s_szStatus, sizeof(s_szStatus), "All elements reset");
+            };
+            if (ImGui::Button("Save (TMNT2_hud.ini)"))
+            {
+                bool ok = CHudLayout::SaveIni();
+                std::snprintf(s_szStatus, sizeof(s_szStatus), ok ? "Saved TMNT2_hud.ini" : "Save failed!");
+            };
+            ImGui::SameLine();
+            if (ImGui::Button("Reload"))
+            {
+                bool ok = CHudLayout::LoadIni();
+                std::snprintf(s_szStatus, sizeof(s_szStatus), ok ? "Reloaded TMNT2_hud.ini" : "No INI found");
+            };
+            ImGui::SameLine();
+            if (ImGui::Button("Close (F10)"))
+                CHudLayout::SetEditorOpen(false);
+
+            ImGui::TextDisabled("%s", s_szStatus);
+        };
+        ImGui::End();
+
+        CPCDebugImGui::EndFrame();
+        return true;
+#else
+        return false;
+#endif
+    };
+
     mutable bool m_bImGuiMenuShown;
+    mutable bool m_bHudEditorPaused;
     bool m_bLabEnterArmed;
     bool m_bLabAIPresetStored;
     CDebugDifficulty::SNAPSHOT m_labAIPreset;

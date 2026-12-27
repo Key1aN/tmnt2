@@ -13,6 +13,7 @@
 
 #if defined(TMNT2_DEBUG_TOOLS)
 #include "Game/Component/CombatOverhaul/CombatOverhaul.hpp"
+#include "Game/Component/Gauge/HudLayout.hpp"
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 
@@ -139,6 +140,9 @@ void CGaugeMeter_Container::Period(void)
 
         GaugeUpdate();
 
+#if defined(TMNT2_DEBUG_TOOLS)
+        CHudLayout::PushScope(CHudLayout::ELEM_PLAYER_HP);
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
         m_aSprite[0].Resize(128.0f, 128.0f);
         m_aSprite[0].SetOffset(0.5f, 0.5f);
         m_aSprite[0].Move(-224.0f, -152.0f);
@@ -146,6 +150,9 @@ void CGaugeMeter_Container::Period(void)
         m_aSprite[6].Resize(64.0f, 64.0f);
         m_aSprite[6].SetOffset(0.5f, 0.5f);
         m_aSprite[6].Move(-192.0f, -120.0f);
+#if defined(TMNT2_DEBUG_TOOLS)
+        CHudLayout::PopScope();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
         m_aSprite[1].SetTexture(m_apTexture[m_GaugeType]);
     }
@@ -196,6 +203,25 @@ void CGaugeMeter_Container::Draw(void)
     if (!m_bGaugeMeterSetting)
         return;
 
+#if defined(TMNT2_DEBUG_TOOLS)
+    if (!CHudLayout::PushScope(CHudLayout::ELEM_PLAYER_HP))
+        return;
+    // Re-apply frame/icon transforms every frame so live F9 drag edits update immediately.
+    m_aSprite[0].Resize(128.0f, 128.0f);
+    m_aSprite[0].SetOffset(0.5f, 0.5f);
+    m_aSprite[0].Move(-224.0f, -152.0f);
+    m_aSprite[1].Move(-224.0f, -152.0f);
+    m_aSprite[1].Resize(64.0f, 64.0f);
+    m_aSprite[2].Move(-224.0f, -152.0f);
+    m_aSprite[2].Resize(160.0f, 160.0f);
+    m_aSprite[3].Resize(64.0f, 64.0f);
+    m_aSprite[4].Resize(64.0f, 64.0f);
+    m_aSprite[5].Resize(128.0f, 128.0f);
+    m_aSprite[6].Resize(64.0f, 64.0f);
+    m_aSprite[6].SetOffset(0.5f, 0.5f);
+    m_aSprite[6].Move(-192.0f, -120.0f);
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
+
     RENDERSTATE_PUSH(rwRENDERSTATETEXTUREADDRESS, rwTEXTUREADDRESSCLAMP);
     RENDERSTATE_PUSH(rwRENDERSTATEBORDERCOLOR, 0);
     RENDERSTATE_PUSH(rwRENDERSTATETEXTUREPERSPECTIVE, true);
@@ -230,6 +256,10 @@ void CGaugeMeter_Container::Draw(void)
     };
 
     DekuDraw();
+
+#if defined(TMNT2_DEBUG_TOOLS)
+    CHudLayout::PopScope();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 };
 
 

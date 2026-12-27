@@ -3,6 +3,7 @@ param(
     [string]$Char = "leo",
     [switch]$CombatLab,
     [int]$Port = 20042,
+    [string]$WndSize = "1280x720",
     [string]$LiveModDll = "",
     [switch]$NoBuild,
     [string]$GameDir = "C:\TMNT2-CMM\TMNT2-Test"
@@ -59,7 +60,7 @@ if (-not (Test-Path $devExeDest)) {
 
 New-Item -ItemType Directory -Force -Path $overrideDir | Out-Null
 
-$argList = @("-wnd", "-devbridge=$Port", "-devoverride=dev_override")
+$argList = @("-wnd", "-wndsize=$WndSize", "-devbridge=$Port", "-devoverride=dev_override")
 if ($CombatLab) {
     $argList += "--combat-lab"
 } elseif (-not [string]::IsNullOrWhiteSpace($Stage)) {

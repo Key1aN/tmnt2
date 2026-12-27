@@ -6,6 +6,9 @@
 #include "PCCrashReporter.hpp"
 #include "PCModFeatures.hpp"
 #include "PCEnhancedGraphics.hpp"
+#if defined(TMNT2_DEBUG_TOOLS)
+#include "Game/Component/Gauge/HudLayout.hpp"
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 #include "System/Common/Configure.hpp"
 #include "System/Common/Screen.hpp"
@@ -360,6 +363,9 @@ bool CPCGraphicsDevice::RenderBegin(void)
         return false;
 
     CEnhancedGraphics::FrameBegin();
+#if defined(TMNT2_DEBUG_TOOLS)
+    CHudLayout::BeginFrame();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
     /*
      * Enforce MSAA after RwCameraBeginUpdate and immediately before the game's

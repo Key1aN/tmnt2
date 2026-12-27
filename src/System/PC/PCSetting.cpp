@@ -15,6 +15,8 @@
 
 namespace
 {
+    static bool s_bCliWindowSizeOverride = false;
+
     static int32 NormalizeMSAASamples(int32 nSamples)
     {
         if (nSamples >= 8)
@@ -42,6 +44,20 @@ namespace
 #endif    
 
     Load();
+
+    const char* pszWndSize = nullptr;
+    if (CConfigure::CheckArgValue("wndsize", &pszWndSize) && pszWndSize && pszWndSize[0])
+    {
+        int32 w = 0;
+        int32 h = 0;
+        if ((std::sscanf(pszWndSize, "%dx%d", &w, &h) == 2 || std::sscanf(pszWndSize, "%dX%d", &w, &h) == 2) && (w >= 320) && (h >= 240))
+        {
+            m_videomode.w = w;
+            m_videomode.h = h;
+            s_bCliWindowSizeOverride = true;
+            CPCCrashReporter::Breadcrumb("DISPLAY cli_wndsize=%dx%d", w, h);
+        };
+    };
 };
 
 
@@ -86,11 +102,14 @@ namespace
     char szBuff[256];
     szBuff[0] = '\0';
 
-    std::sprintf(szBuff, "%d", m_videomode.w);
-    WritePrivateProfileStringA("SCREEN", "WIDTH", szBuff, Path.c_str());
+    if (!s_bCliWindowSizeOverride)
+    {
+        std::sprintf(szBuff, "%d", m_videomode.w);
+        WritePrivateProfileStringA("SCREEN", "WIDTH", szBuff, Path.c_str());
 
-    std::sprintf(szBuff, "%d", m_videomode.h);
-    WritePrivateProfileStringA("SCREEN", "HEIGHT", szBuff, Path.c_str());
+        std::sprintf(szBuff, "%d", m_videomode.h);
+        WritePrivateProfileStringA("SCREEN", "HEIGHT", szBuff, Path.c_str());
+    };
 
     std::sprintf(szBuff, "%d", m_videomode.d);
     WritePrivateProfileStringA("SCREEN", "DEPTH", szBuff, Path.c_str());

@@ -94,6 +94,8 @@ namespace
             m_flags |= FLAG_NEXUS_CHAOS;
         else if (std::strcmp(line, "feature=free-character-select") == 0)
             m_flags |= FLAG_FREE_CHARACTER_SELECT;
+        else if (std::strcmp(line, "feature=hud-layout") == 0)
+            m_flags |= FLAG_HUD_LAYOUT;
     }
     std::fclose(stream);
 
@@ -182,4 +184,10 @@ namespace
 /*static*/ bool CPCModFeatures::IsFreeCharacterSelectEnabled(void)
 {
     return ((m_flags & FLAG_FREE_CHARACTER_SELECT) != 0);
+};
+
+
+/*static*/ bool CPCModFeatures::IsHudLayoutEnabled(void)
+{
+    return ((m_flags & FLAG_HUD_LAYOUT) != 0);
 };

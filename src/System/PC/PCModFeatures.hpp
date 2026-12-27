@@ -19,6 +19,7 @@ public:
     static bool IsCustomComboEnabled(void);
     static bool IsNexusChaosEnabled(void);
     static bool IsFreeCharacterSelectEnabled(void);
+    static bool IsHudLayoutEnabled(void);
 
 private:
     enum FLAG
@@ -36,6 +37,7 @@ private:
         FLAG_PLAYABLE_SHREDDER   = (1 << 10),
         FLAG_NEXUS_CHAOS         = (1 << 11),
         FLAG_FREE_CHARACTER_SELECT = (1 << 12),
+        FLAG_HUD_LAYOUT          = (1 << 13),
     };
 
     static unsigned int m_flags;

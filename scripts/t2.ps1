@@ -83,7 +83,19 @@ switch ($Command.ToLowerInvariant()) {
         $q = if ($Arg1) { "?path=$([Uri]::EscapeDataString([IO.Path]::GetFullPath($Arg1)))" } else { "" }
         Invoke-T2 "Post" "/dll/reload$q"
     }
+    "hud"      { Invoke-T2 "Get"  "/hud/state" }
+    "hudsave"  { Invoke-T2 "Post" "/hud/save" }
+    "hudreset" { Invoke-T2 "Post" "/hud/reset" }
+    "hudedit" {
+        $q = if ($Arg1) { "?open=$(if ($Arg1 -eq 'off' -or $Arg1 -eq '0') { '0' } else { '1' })" } else { "" }
+        Invoke-T2 "Post" "/hud/editor$q"
+    }
+    "hudset" {
+        if (-not $Arg1 -or -not $Arg2) { throw "Usage: t2.ps1 hudset <elem> <anchor|x|y|scale|unstretch|visible> <val>" }
+        $q = "elem=$([Uri]::EscapeDataString($Arg1))&$Arg2=$([Uri]::EscapeDataString($Arg3))"
+        Invoke-T2 "Post" "/hud/set?$q"
+    }
     default {
-        throw "Unknown command '$Command'. Supported: ping, state, warp, reload, box, item, enemy, hp, god, tp, gfx, gfxkeys, lgt, lgtkeys, reload-gfx, reload-lgt, shaders, shot, dll, overrides"
+        throw "Unknown command '$Command'. Supported: ping, state, warp, reload, box, item, enemy, hp, god, tp, gfx, gfxkeys, lgt, lgtkeys, reload-gfx, reload-lgt, shaders, shot, dll, overrides, hud, hudedit, hudset, hudsave, hudreset"
     }
 }
