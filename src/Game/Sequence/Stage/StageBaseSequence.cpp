@@ -7,6 +7,9 @@
 #include "Game/System/Misc/ControllerMisc.hpp"
 #include "Game/System/Misc/Gamepad.hpp"
 #include "Game/System/Sound/GameSound.hpp"
+#if defined(TMNT2_DEBUG_TOOLS)
+#include "System/PC/PCDevBridge.hpp"
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 
 CStageBaseSequence::CStageBaseSequence(void)
@@ -72,6 +75,15 @@ void CStageBaseSequence::OnDetach(void)
 
 void CStageBaseSequence::OnMove(bool bRet, const void* pReturnValue)
 {
+#if defined(TMNT2_DEBUG_TOOLS)
+    if (CPCDevBridge::HasPendingWarp() && (m_state > STATE_LOAD) && (m_state < STATE_END))
+    {
+        ChangeState(STATE_END);
+        Ret();
+        return;
+    };
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
+
     if (runState())
         OnStateDetached(m_state);
 

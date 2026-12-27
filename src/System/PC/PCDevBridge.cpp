@@ -583,7 +583,6 @@ namespace
             s_warpStageId = CGameData::PlayParam().GetStage();
             if (CGameProperty::GetPlayerNum() > 0 && CGameProperty::Player(0))
                 s_warpCharId = CGameProperty::Player(0)->GetCurrentCharacterID();
-            pStage->NotifyGameOver();
         }
     }
 
@@ -1058,8 +1057,6 @@ namespace
 
             if (CCombatLab::IsPlaying())
                 CCombatLab::RequestExit();
-            else if (CGameStage::GetCurrent())
-                CGameStage::GetCurrent()->NotifyGameOver();
 
             jw.AppendFmt("{\"ok\":true,\"stageId\":%d,\"stageName\":\"%s\",\"charId\":%d,\"costume\":%d}",
                          static_cast<int>(stageId), StageIdToName(stageId),
@@ -1483,6 +1480,11 @@ namespace
 /*static*/ bool CPCDevBridge::IsActive(void)
 {
     return s_bInitialized && CPCDevBridgeServer::IsRunning();
+}
+
+/*static*/ bool CPCDevBridge::HasPendingWarp(void)
+{
+    return s_bPendingWarp;
 }
 
 /*static*/ void CPCDevBridge::ServiceUnfocused(void)

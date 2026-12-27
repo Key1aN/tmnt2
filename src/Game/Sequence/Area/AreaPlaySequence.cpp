@@ -6,6 +6,9 @@
 #include "Game/System/Misc/ScreenFade.hpp"
 #include "Game/System/Misc/Timeout.hpp"
 #include "Game/ProcessList.hpp"
+#if defined(TMNT2_DEBUG_TOOLS)
+#include "System/PC/PCDevBridge.hpp"
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 
 /*static*/ CProcess* CAreaPlaySequence::Instance(void)
@@ -69,7 +72,14 @@ void CAreaPlaySequence::OnMove(bool bRet, const void* pReturnValue)
                 STAGEID::VALUE idStage = CGameData::PlayParam().GetStage();
 
                 if (CStageInfo::IsPlayMovieOfStageIn(idStage))
+                {
+#if defined(TMNT2_DEBUG_TOOLS)
+                    if (!CPCDevBridge::IsActive())
+                        callMovieSequence(CStageInfo::GetStageInMovieID(idStage));
+#else /* defined(TMNT2_DEBUG_TOOLS) */
                     callMovieSequence(CStageInfo::GetStageInMovieID(idStage));
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
+                };
 
                 ++m_substep;
             }
@@ -91,6 +101,13 @@ void CAreaPlaySequence::OnMove(bool bRet, const void* pReturnValue)
             }
             else
             {
+#if defined(TMNT2_DEBUG_TOOLS)
+                if (CPCDevBridge::HasPendingWarp())
+                {
+                    changeStep(STEP_EOL);
+                    break;
+                };
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
                 if (CGameData::PlayParam().GetAreaPlaymode() == CGamePlayParam::AREAPLAYMODE_ONE_STAGE)
                 {
                     changeStep(STEP_STAGEEND);
@@ -153,7 +170,14 @@ void CAreaPlaySequence::OnMove(bool bRet, const void* pReturnValue)
                 STAGEID::VALUE idStage = CGameData::PlayParam().GetStage();
 
                 if (CStageInfo::IsPlayMovieOfStageOut(idStage))
+                {
+#if defined(TMNT2_DEBUG_TOOLS)
+                    if (!CPCDevBridge::IsActive())
+                        callMovieSequence(CStageInfo::GetStageOutMovieID(idStage));
+#else /* defined(TMNT2_DEBUG_TOOLS) */
                     callMovieSequence(CStageInfo::GetStageOutMovieID(idStage));
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
+                };
 
                 ++m_substep;
             };

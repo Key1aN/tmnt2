@@ -28,6 +28,9 @@ public:
     /* True when the localhost Dev Bridge server is active (-devbridge). */
     static bool IsActive(void);
 
+    /* True when a live stage warp/reload is queued and waiting to exit the active stage. */
+    static bool HasPendingWarp(void);
+
     /* Services queued HTTP commands and screenshot requests while the window is unfocused. */
     static void ServiceUnfocused(void);
 

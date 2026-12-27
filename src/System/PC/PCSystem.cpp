@@ -198,9 +198,9 @@ bool CPCSystem::Run(void)
             DispatchMessage(&msg);
         };
     }
-    else if (m_bFocused)
-    {
 #if defined(TMNT2_DEBUG_TOOLS)
+    else if (m_bFocused || CPCDevBridge::IsActive())
+    {
         CPCFrameStats::FrameBegin();
         Framework().Move();
         CPCFrameStats::UpdateDone();
@@ -208,12 +208,15 @@ bool CPCSystem::Run(void)
         CPCFrameStats::RenderDone();
         Framework().Flip();
         CPCFrameStats::FrameEnd();
+    }
 #else /* defined(TMNT2_DEBUG_TOOLS) */
+    else if (m_bFocused)
+    {
         Framework().Move();
         Framework().Render();
         Framework().Flip();
-#endif /* defined(TMNT2_DEBUG_TOOLS) */
     }
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
     else
     {
 #if defined(TMNT2_DEBUG_TOOLS)
