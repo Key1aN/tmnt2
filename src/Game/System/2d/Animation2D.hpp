@@ -68,6 +68,10 @@ public:
     RwTexture* GetTextureAddr(const char* pszFilename);
     void SetTexture(const char* pszOrgTexture, const char* pszNewTexture);
     void ReplaceTexture(Rt2dObject* pScene, RwTexture* pOrgTexture, RwTexture* pNewTexture);
+    int32 CollectBrushesByTexture(const char* pszTextureName, Rt2dBrush** apOutBrushes, int32 nMaxBrushes) const;
+    static void SetBrushTexture(Rt2dBrush* pBrush, RwTexture* pNewTexture);
+    Rt2dObject* FindStringObject(const char* pszOrgString) const;
+    static void SetStringObjectDirect(Rt2dObject* pObject, const wchar* pwszText);
     void SetInterpolateAll(bool bSet);
     void FlashKeyPress(uint32 uKey);
     void FlashUnlockKeyEnable(bool bEnable);

@@ -604,6 +604,143 @@ void CAnimation2D::ReplaceTexture(Rt2dObject* pScene, RwTexture* pOrgTexture, Rw
 };
 
 
+static void CollectBrushesByTextureRec(Rt2dObject* pScene,
+                                       RwTexture* pTargetTexture,
+                                       Rt2dBrush** apOutBrushes,
+                                       int32 nMaxBrushes,
+                                       int32* pnCount)
+{
+    if (!pScene || !pTargetTexture || !apOutBrushes || !pnCount)
+        return;
+
+    int32 childCount = Rt2dSceneGetChildCount(pScene);
+    for (int32 i = 0; i < childCount; ++i)
+    {
+        Rt2dObject* pObject = Rt2dSceneGetChildByIndex(pScene, i);
+        int32 type = Rt2dObjectGetObjectType(pObject);
+        switch (type)
+        {
+        case rt2DOBJECTTYPESHAPE:
+            {
+                int32 nodeCount = Rt2dShapeGetNodeCount(pObject);
+                for (int32 j = 0; j < nodeCount; ++j)
+                {
+                    struct _rt2dShapeNode
+                    {
+                        RwUInt32    flag;
+                        Rt2dPath*   path;
+                        Rt2dBrush*  brush;
+                    };
+
+                    RwSList* list = pObject->data.shape.rep->nodes;
+                    _rt2dShapeNode* node = (_rt2dShapeNode*)_rwSListGetEntry(list, j);
+                    Rt2dBrush* pBrush = node->brush;
+                    if (pBrush && (pBrush->texture == pTargetTexture))
+                    {
+                        bool bDup = false;
+                        for (int32 k = 0; k < *pnCount; ++k)
+                        {
+                            if (apOutBrushes[k] == pBrush)
+                            {
+                                bDup = true;
+                                break;
+                            };
+                        };
+                        if (!bDup && (*pnCount < nMaxBrushes))
+                            apOutBrushes[(*pnCount)++] = pBrush;
+                    };
+                };
+            }
+            break;
+
+        case rt2DOBJECTTYPESCENE:
+            CollectBrushesByTextureRec(pObject, pTargetTexture, apOutBrushes, nMaxBrushes, pnCount);
+            break;
+
+        default:
+            break;
+        };
+    };
+};
+
+
+int32 CAnimation2D::CollectBrushesByTexture(const char* pszTextureName, Rt2dBrush** apOutBrushes, int32 nMaxBrushes) const
+{
+    if (!m_pMaestro || !pszTextureName || !apOutBrushes || (nMaxBrushes <= 0))
+        return 0;
+
+    Rt2dObject* pScene = Rt2dMaestroGetScene(m_pMaestro);
+    RwTexture* pTarget = CTextureManager::GetRwTexture(pszTextureName);
+    if (!pScene || !pTarget)
+        return 0;
+
+    int32 nCount = 0;
+    CollectBrushesByTextureRec(pScene, pTarget, apOutBrushes, nMaxBrushes, &nCount);
+    return nCount;
+};
+
+
+/*static*/ void CAnimation2D::SetBrushTexture(Rt2dBrush* pBrush, RwTexture* pNewTexture)
+{
+    if (!pBrush || !pNewTexture)
+        return;
+
+    Rt2dBrushSetTexture(pBrush, pNewTexture);
+    if (pBrush->material)
+        RpMaterialSetTexture(pBrush->material, pNewTexture);
+};
+
+
+static Rt2dObject* FindStringObjectRec(Rt2dObject* pScene, const char* pszOrgString)
+{
+    int32 childCount = Rt2dSceneGetChildCount(pScene);
+    for (int32 i = 0; i < childCount; ++i)
+    {
+        Rt2dObject* pObject = Rt2dSceneGetChildByIndex(pScene, i);
+        int32 type = Rt2dObjectGetObjectType(pObject);
+        if (type == rt2DOBJECTTYPEOBJECTSTRING)
+        {
+            const char* pszString = Rt2dObjectStringGetText(pObject);
+            if (pszString && !std::strcmp(pszString, pszOrgString))
+                return pObject;
+        }
+        else if (type == rt2DOBJECTTYPESCENE)
+        {
+            Rt2dObject* pFound = FindStringObjectRec(pObject, pszOrgString);
+            if (pFound)
+                return pFound;
+        };
+    };
+    return nullptr;
+};
+
+
+Rt2dObject* CAnimation2D::FindStringObject(const char* pszOrgString) const
+{
+    if (!m_pMaestro || !pszOrgString)
+        return nullptr;
+
+    Rt2dObject* pScene = Rt2dMaestroGetScene(m_pMaestro);
+    return pScene ? FindStringObjectRec(pScene, pszOrgString) : nullptr;
+};
+
+
+/*static*/ void CAnimation2D::SetStringObjectDirect(Rt2dObject* pObject, const wchar* pwszText)
+{
+    if (!pObject || !pwszText)
+        return;
+
+#if !defined(TMNT2_BUILD_EU)
+    char szText[512];
+    szText[0] = '\0';
+    CGameFont::ConvertToMultibyte(szText, pwszText);
+    Rt2dObjectStringSetText(pObject, szText);
+#else /* !defined(TMNT2_BUILD_EU) */
+    Rt2dObjectStringSetText(pObject, reinterpret_cast<const RwChar*>(pwszText));
+#endif /* !defined(TMNT2_BUILD_EU) */
+};
+
+
 void CAnimation2D::SetInterpolateAll(bool bSet)
 {
     ASSERT(m_pMaestro);
