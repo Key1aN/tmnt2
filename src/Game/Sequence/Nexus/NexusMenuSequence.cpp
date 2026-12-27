@@ -922,6 +922,7 @@ void CNexusMenuSequence::HideFlashCarouselObjects(void) const
     Animation2D().SetObjectsVisibleByTexture("nexusmenu_129", false);
     Animation2D().SetObjectsVisibleByTexture("nexusmenu_132", false);
     Animation2D().SetObjectsVisibleByTexture("nexusmenu_133", false);
+    Animation2D().SetObjectsVisibleByTexture("nexusmenu_123", false);
 
     if (m_pPrizeHeaderObj)
         Rt2dObjectSetVisible(m_pPrizeHeaderObj, FALSE);
@@ -1178,13 +1179,15 @@ void CNexusMenuSequence::DrawFiveFlagCarousel(void) const
         if (m_apTourneyLabelTex[it.idx])
         {
             const LabelTune& tune = s_aLabelTune[it.idx];
+            float frontWeight = (it.depth > 0.85f) ? ((it.depth - 0.85f) / 0.15f) : 0.0f;
+            float labelPulse = 1.0f + 0.09f * frontWeight * std::sin(m_fArrowPulse * 1.15f);
             sprite.SetTexture(m_apTourneyLabelTex[it.idx]);
             sprite.SetRGBA(it.shade, it.shade, it.shade, 255);
             sprite.SetPositionAndSize(
                 it.x + tune.offX * it.scale,
                 it.y + tune.offY * it.scale,
-                196.0f * tune.scaleMul * it.scale,
-                98.0f * tune.scaleMul * it.scale);
+                196.0f * tune.scaleMul * it.scale * labelPulse,
+                98.0f * tune.scaleMul * it.scale * labelPulse);
             sprite.Draw();
         };
     };
@@ -1205,13 +1208,6 @@ void CNexusMenuSequence::DrawFiveFlagCarousel(void) const
         sprite.SetPositionAndSize(116.0f + pulse, 104.0f, 32.0f, 32.0f);
         sprite.Draw();
     };
-
-    // Crisp Prize label + text inside a dark semi-transparent bottom-left strip.
-    DrawSolidRect2D(-296.0f, 128.0f, 272.0f, 40.0f, 0, 0, 0, 165);
-
-    CGameFont::SetHeightScaled(1.6f);
-    CGameFont::SetRGBA(255, 220, 80, 255);
-    CGameFont::Show(UTEXT("Prize"), -284.0f, 144.0f);
 
     const wchar* pwszLine1 = UTEXT("");
     const wchar* pwszLine2 = UTEXT("");
@@ -1245,11 +1241,37 @@ void CNexusMenuSequence::DrawFiveFlagCarousel(void) const
         };
     };
 
-    CGameFont::SetHeightScaled(1.35f);
+    bool bTwoLines = (pwszLine2 && pwszLine2[0] != UCHAR('\0'));
+
+    CGameFont::SetHeightScaled(1.30f);
+    float w1 = (pwszLine1 && pwszLine1[0] != UCHAR('\0')) ? CGameFont::GetStringWidth(pwszLine1) : 0.0f;
+    float w2 = bTwoLines ? CGameFont::GetStringWidth(pwszLine2) : 0.0f;
+    float maxTextW = (w1 > w2) ? w1 : w2;
+
+    float boxX = -296.0f;
+    float boxW = 96.0f + maxTextW + 22.0f;
+    if (boxW < 240.0f)
+        boxW = 240.0f;
+    float boxY = bTwoLines ? 122.0f : 132.0f;
+    float boxH = bTwoLines ? 50.0f : 34.0f;
+
+    DrawSolidRect2D(boxX, boxY, boxW, boxH, 0, 0, 0, 180);
+
+    CGameFont::SetHeightScaled(1.55f);
+    CGameFont::SetRGBA(255, 220, 80, 255);
+    CGameFont::Show(UTEXT("Prize"), -284.0f, bTwoLines ? 152.0f : 154.0f);
+
+    CGameFont::SetHeightScaled(1.30f);
     CGameFont::SetRGBA(255, 255, 255, 255);
-    CGameFont::Show(pwszLine1, -214.0f, 143.0f);
-    if (pwszLine2 && pwszLine2[0] != UCHAR('\0'))
-        CGameFont::Show(pwszLine2, -214.0f, 163.0f);
+    if (bTwoLines)
+    {
+        CGameFont::Show(pwszLine1, -210.0f, 142.0f);
+        CGameFont::Show(pwszLine2, -210.0f, 161.0f);
+    }
+    else
+    {
+        CGameFont::Show(pwszLine1, -210.0f, 153.0f);
+    };
 };
 
 
