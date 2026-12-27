@@ -26,4 +26,5 @@ private:
     static ADXF m_adxf;
     uint8* m_pBuff;
     uint32 m_uSize;
+    bool m_bLooseOverride;
 };

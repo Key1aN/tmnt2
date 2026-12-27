@@ -147,6 +147,9 @@ void CLoadStageSeqState::LoadStage(void)
 //
 
 
+#if defined(TMNT2_DEBUG_TOOLS)
+#include "System/PC/PCDevBridge.hpp"
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 /*static*/ const float CIntroStageSeqState::DISPINFO_SEC = 30.0f;
 
 
@@ -169,6 +172,13 @@ void CIntroStageSeqState::OnDetach(CStageBaseSequence* pSeq)
 
 bool CIntroStageSeqState::OnMove(CStageBaseSequence* pSeq)
 {
+#if defined(TMNT2_DEBUG_TOOLS)
+    if (CPCDevBridge::IsActive())
+    {
+        m_step = STEP_END;
+        return true;
+    };
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
     CMapCamera* pMapCamera = pSeq->Stage().GetMapCamera();
     ASSERT(pMapCamera);
     

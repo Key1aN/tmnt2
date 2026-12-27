@@ -1,6 +1,10 @@
 #include "PCInputsDevice.hpp"
 #include "PCPhysicalController.hpp"
 #include "PCSpecific.hpp"
+#if defined(TMNT2_DEBUG_TOOLS)
+#include "PCSystem.hpp"
+#include "PCDevBridge.hpp"
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 
 void CPCInputsDevice::SyncVirtualController(void)
@@ -37,6 +41,28 @@ void CPCInputsDevice::SyncVirtualController(void)
 void CPCInputsDevice::Sync(void)
 {
     ASSERT(m_ppPhysicalController);
+
+#if defined(TMNT2_DEBUG_TOOLS)
+    if (CPCDevBridge::IsActive() && !CPCSystem::Instance().IsFocused())
+    {
+        for (int32 i = 0; i < m_iControllerMax; ++i)
+        {
+            if (m_ppPhysicalController[i])
+                m_ppPhysicalController[i]->Clear();
+        };
+        m_aInfoVController[0].m_digital = 0;
+        m_aInfoVController[0].m_digitalTrigger = 0;
+        m_aInfoVController[0].m_digitalRelease = 0;
+        m_aInfoVController[0].m_digitalRepeat = 0;
+        std::memset(m_aInfoVController[0].m_aAnalog, 0, sizeof(m_aInfoVController[0].m_aAnalog));
+        m_aInfoVController[1].m_digital = 0;
+        m_aInfoVController[1].m_digitalTrigger = 0;
+        m_aInfoVController[1].m_digitalRelease = 0;
+        m_aInfoVController[1].m_digitalRepeat = 0;
+        std::memset(m_aInfoVController[1].m_aAnalog, 0, sizeof(m_aInfoVController[1].m_aAnalog));
+        return;
+    };
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
     
     for (int32 i = 0; i < m_iControllerMax; ++i)
     {
