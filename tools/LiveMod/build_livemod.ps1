@@ -47,9 +47,11 @@ if ($LASTEXITCODE -ne 0) {
 Write-Host "Built LiveMod DLL: $outPath"
 
 if ($Reload) {
-    $ctl = Join-Path $repoRoot "tools\DevBridge\tmnt2_ctl.py"
-    & python $ctl --port $Port reload-dll "$outPath"
-    if ($LASTEXITCODE -ne 0) {
-        throw "LiveMod hot-reload failed with exit code $LASTEXITCODE"
+    $encoded = [Uri]::EscapeDataString($outPath)
+    $url = "http://127.0.0.1:$Port/dll/reload?path=$encoded"
+    $resp = Invoke-RestMethod -Method Post -Uri $url -TimeoutSec 6
+    Write-Host ($resp | ConvertTo-Json -Compress)
+    if (-not $resp.ok) {
+        throw "LiveMod hot-reload failed: $($resp | ConvertTo-Json -Compress)"
     }
 }
