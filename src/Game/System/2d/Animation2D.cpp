@@ -680,6 +680,73 @@ int32 CAnimation2D::CollectBrushesByTexture(const char* pszTextureName, Rt2dBrus
 };
 
 
+static void SetObjectsVisibleByTextureRec(Rt2dObject* pScene,
+                                          RwTexture* pTargetTexture,
+                                          bool bVisible,
+                                          int32* pnCount)
+{
+    if (!pScene || !pTargetTexture || !pnCount)
+        return;
+
+    int32 childCount = Rt2dSceneGetChildCount(pScene);
+    for (int32 i = 0; i < childCount; ++i)
+    {
+        Rt2dObject* pObject = Rt2dSceneGetChildByIndex(pScene, i);
+        int32 type = Rt2dObjectGetObjectType(pObject);
+        switch (type)
+        {
+        case rt2DOBJECTTYPESHAPE:
+            {
+                int32 nodeCount = Rt2dShapeGetNodeCount(pObject);
+                for (int32 j = 0; j < nodeCount; ++j)
+                {
+                    struct _rt2dShapeNode
+                    {
+                        RwUInt32    flag;
+                        Rt2dPath*   path;
+                        Rt2dBrush*  brush;
+                    };
+
+                    RwSList* list = pObject->data.shape.rep->nodes;
+                    _rt2dShapeNode* node = (_rt2dShapeNode*)_rwSListGetEntry(list, j);
+                    Rt2dBrush* pBrush = node->brush;
+                    if (pBrush && (pBrush->texture == pTargetTexture))
+                    {
+                        Rt2dObjectSetVisible(pObject, bVisible ? TRUE : FALSE);
+                        ++(*pnCount);
+                        break;
+                    };
+                };
+            }
+            break;
+
+        case rt2DOBJECTTYPESCENE:
+            SetObjectsVisibleByTextureRec(pObject, pTargetTexture, bVisible, pnCount);
+            break;
+
+        default:
+            break;
+        };
+    };
+};
+
+
+int32 CAnimation2D::SetObjectsVisibleByTexture(const char* pszTextureName, bool bVisible) const
+{
+    if (!m_pMaestro || !pszTextureName)
+        return 0;
+
+    Rt2dObject* pScene = Rt2dMaestroGetScene(m_pMaestro);
+    RwTexture* pTarget = CTextureManager::GetRwTexture(pszTextureName);
+    if (!pScene || !pTarget)
+        return 0;
+
+    int32 nCount = 0;
+    SetObjectsVisibleByTextureRec(pScene, pTarget, bVisible, &nCount);
+    return nCount;
+};
+
+
 /*static*/ void CAnimation2D::SetBrushTexture(Rt2dBrush* pBrush, RwTexture* pNewTexture)
 {
     if (!pBrush || !pNewTexture)
@@ -730,14 +797,8 @@ Rt2dObject* CAnimation2D::FindStringObject(const char* pszOrgString) const
     if (!pObject || !pwszText)
         return;
 
-#if !defined(TMNT2_BUILD_EU)
-    char szText[512];
-    szText[0] = '\0';
-    CGameFont::ConvertToMultibyte(szText, pwszText);
-    Rt2dObjectStringSetText(pObject, szText);
-#else /* !defined(TMNT2_BUILD_EU) */
+    // CAnimation2D::Start() converts all string objects to UTF-16 wchar on US builds too.
     Rt2dObjectStringSetText(pObject, reinterpret_cast<const RwChar*>(pwszText));
-#endif /* !defined(TMNT2_BUILD_EU) */
 };
 
 

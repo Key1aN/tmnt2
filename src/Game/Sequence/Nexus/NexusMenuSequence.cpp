@@ -10,15 +10,20 @@
 #include "Game/System/2d/MenuController.hpp"
 #include "Game/System/2d/MenuSound.hpp"
 #include "Game/System/DataLoader/DataLoader.hpp"
+#include "Game/System/Misc/Gamepad.hpp"
 #include "Game/System/Misc/ScreenFade.hpp"
 #include "Game/System/Text/GameText.hpp"
 #include "Game/System/Texture/TextureManager.hpp"
 #include "System/Common/Controller.hpp"
+#include "System/Common/Screen.hpp"
+#include "System/Common/Sprite.hpp"
 #include "System/Common/System2D.hpp"
 #include "System/Common/TextData.hpp"
 #if defined(TARGET_PC)
 #include "System/PC/PCModFeatures.hpp"
 #endif /* defined(TARGET_PC) */
+
+#include <cmath>
 
 
 static const char* s_apszTournamentFlagTexName[] =
@@ -326,17 +331,12 @@ CNexusMenuSequence::CNexusMenuSequence(void)
 : CAnim2DSequence("nexusmenu")
 , m_nexusmenu(NEXUSMENU_NONE)
 , m_bChaosCarousel(false)
-, m_bSpinning(false)
 , m_bInInfo(false)
-, m_bOpeningInfo(false)
-, m_bClosingInfo(false)
-, m_bJoining(false)
-, m_iFlashSlot(0)
+, m_bExiting(false)
 , m_iLogicalTourney(0)
-, m_apFlagBrush()
-, m_anFlagBrush()
-, m_apLabelBrush()
-, m_anLabelBrush()
+, m_fDisplayAngle(0.0f)
+, m_fTargetAngle(0.0f)
+, m_fArrowPulse(0.0f)
 , m_apPrizeObj()
 , m_apTourneyFlagTex()
 , m_apTourneyLabelTex()
@@ -371,6 +371,7 @@ void CNexusMenuSequence::OnDetach(void)
     CMenuController::KeyUnlock(CController::DIGITAL_CANCEL);
     CMenuController::KeyUnlock(CController::DIGITAL_LLEFT);
     CMenuController::KeyUnlock(CController::DIGITAL_LRIGHT);
+    CMenuController::KeyUnlock(IPadFunctionMask(IPad::FUNCTION_GUARD));
     CGameSound::Stop();
     CAnim2DSequence::OnDetach();
 };
@@ -389,33 +390,10 @@ void CNexusMenuSequence::OnMove(bool bRet, const void* pReturnValue)
 
     case ANIMSTEP_DRAW:
         {
-            if (m_bChaosCarousel && !m_bSpinning && !m_bJoining)
+            if (m_bChaosCarousel)
             {
-                int32 controller = CGameData::Attribute().GetVirtualPad();
-                if (m_bInInfo)
-                {
-                    if (CController::GetDigitalTrigger(controller, CController::DIGITAL_CANCEL))
-                        m_bClosingInfo = true;
-                }
-                else if (CController::GetDigitalTrigger(controller, CController::DIGITAL_LRIGHT))
-                {
-                    // Right brings Flash slot (f+1)%4 to front; its texture is already (t+1)%5.
-                    m_iFlashSlot = (m_iFlashSlot + 1) % 4;
-                    m_iLogicalTourney = (m_iLogicalTourney + 1) % 5;
-                    m_bSpinning = true;
-                    UpdateFrontPrizeText();
-                }
-                else if (CController::GetDigitalTrigger(controller, CController::DIGITAL_LLEFT))
-                {
-                    // Pre-stage hidden Back slot to the tournament emerging on the Left!
-                    int32 backSlot = (m_iFlashSlot + 2) % 4;
-                    int32 incomingTourney = (m_iLogicalTourney + 3) % 5;
-                    ApplyFlashSlotVisual(backSlot, incomingTourney);
-                    m_iFlashSlot = (m_iFlashSlot + 3) % 4;
-                    m_iLogicalTourney = (m_iLogicalTourney + 4) % 5;
-                    m_bSpinning = true;
-                    UpdateFrontPrizeText();
-                };
+                HideFlashCarouselObjects();
+                UpdateChaosCarousel();
             };
 
             MessageProc();
@@ -487,6 +465,19 @@ void CNexusMenuSequence::OnDraw(void) const
 {
     CAnim2DSequence::OnDraw();
 
+    if (m_bChaosCarousel && IsDrawing())
+    {
+        if (CSystem2D::BeginScene())
+        {
+            CSystem2D::PushRenderState();
+            DrawFiveFlagCarousel();
+            if (m_bInInfo)
+                DrawInfoOverlay();
+            CSystem2D::PopRenderState();
+            CSystem2D::EndScene();
+        };
+    };
+
 #if defined(TARGET_PC)
     if (CPCModFeatures::IsNexusChaosEnabled() && !m_bChaosCarousel)
     {
@@ -548,19 +539,12 @@ void CNexusMenuSequence::BeginFadeIn(void)
     };
 
     ReplaceText();
-
-    for (int32 i = 0; i < 4; ++i)
-    {
-        m_anFlagBrush[i] = Animation2D().CollectBrushesByTexture(
-            s_apszTournamentFlagTexName[i], m_apFlagBrush[i], COUNT_OF(m_apFlagBrush[i]));
-        m_anLabelBrush[i] = Animation2D().CollectBrushesByTexture(
-            s_apszTournamentLabelTexName[i], m_apLabelBrush[i], COUNT_OF(m_apLabelBrush[i]));
-    };
-
     ReplaceTexture();
-    InitChaosCarousel();
 
+    // Call base first so CAnimation2D::Start() initializes the scene and UTF-16 strings.
     CAnim2DSequence::BeginFadeIn();
+
+    InitChaosCarousel();
 };
 
 
@@ -770,43 +754,22 @@ void CNexusMenuSequence::MessageProc(void)
     m_nexusmenu = NEXUSMENU_NONE;
 
     int32 controller = CGameData::Attribute().GetVirtualPad();
-    if (!m_bChaosCarousel &&
-        CController::GetDigitalTrigger(controller, CController::DIGITAL_SELECT)
+    if (!m_bChaosCarousel)
+    {
+        if (CController::GetDigitalTrigger(controller, CController::DIGITAL_SELECT)
 #if defined(TARGET_PC)
-        && CPCModFeatures::IsNexusChaosEnabled()
+            && CPCModFeatures::IsNexusChaosEnabled()
 #endif /* defined(TARGET_PC) */
-       )
-    {
-        CMenuSound::PlaySE(CMenuSound::SOUND_ID_OK);
-        m_nexusmenu = NEXUSMENU_ROGUE_NEXUS;
-        bResult = true;
-    }
-    else if (Animation2D().CheckMessageGetURL("Exit"))
-    {
-        m_nexusmenu = NEXUSMENU_EXIT;
-        bResult = true;
-    }
-    else if (Animation2D().CheckMessageGetURL("OkKitty") ||
-             Animation2D().CheckMessageGetURL("OkMons") ||
-             Animation2D().CheckMessageGetURL("OkFoot") ||
-             Animation2D().CheckMessageGetURL("OkNexus"))
-    {
-        if (m_bChaosCarousel)
+           )
         {
-            if (m_iLogicalTourney == 4)
-            {
-                m_bJoining = true;
-                PressFlashKeyRaw(true);
-            }
-            else if (CGameData::Record().Nexus().GetTournamentState(GAMETYPES::NEXUSID(m_iLogicalTourney)) != CNexusRecord::STATE_NONE)
-            {
-                m_bJoining = true;
-                PressFlashKeyRaw(true);
-            }
-            else
-            {
-                PressFlashKeyRaw(false);
-            };
+            CMenuSound::PlaySE(CMenuSound::SOUND_ID_OK);
+            m_nexusmenu = NEXUSMENU_ROGUE_NEXUS;
+            bResult = true;
+        }
+        else if (Animation2D().CheckMessageGetURL("Exit"))
+        {
+            m_nexusmenu = NEXUSMENU_EXIT;
+            bResult = true;
         }
         else if (Animation2D().CheckMessageGetURL("OkKitty"))
             PressFlashKeyByNexusState(GAMETYPES::NEXUSID_KITTY_OPEN);
@@ -814,58 +777,16 @@ void CNexusMenuSequence::MessageProc(void)
             PressFlashKeyByNexusState(GAMETYPES::NEXUSID_MONSTER_OPEN);
         else if (Animation2D().CheckMessageGetURL("OkFoot"))
             PressFlashKeyByNexusState(GAMETYPES::NEXUSID_FOOT_COMBAT);
-        else
+        else if (Animation2D().CheckMessageGetURL("OkNexus"))
             PressFlashKeyByNexusState(GAMETYPES::NEXUSID_BATTLE_NEXUS);
-    }
-    else if (Animation2D().CheckMessageGetURL("MenuKitty") ||
-             Animation2D().CheckMessageGetURL("MenuMons") ||
-             Animation2D().CheckMessageGetURL("MenuFoot") ||
-             Animation2D().CheckMessageGetURL("MenuNexus"))
-    {
-        if (m_bChaosCarousel)
-        {
-            if ((m_iLogicalTourney == 4) || (m_iFlashSlot != m_iLogicalTourney))
-            {
-                PressFlashKeyRaw(false);
-            }
-            else if (CGameData::Record().Nexus().GetTournamentState(GAMETYPES::NEXUSID(m_iLogicalTourney)) != CNexusRecord::STATE_NONE)
-            {
-                m_bInInfo = true;
-                m_bOpeningInfo = true;
-                PressFlashKeyRaw(true);
-            }
-            else
-            {
-                PressFlashKeyRaw(false);
-            };
-        }
         else if (Animation2D().CheckMessageGetURL("MenuKitty"))
             PressFlashKeyByNexusState(GAMETYPES::NEXUSID_KITTY_OPEN);
         else if (Animation2D().CheckMessageGetURL("MenuMons"))
             PressFlashKeyByNexusState(GAMETYPES::NEXUSID_MONSTER_OPEN);
         else if (Animation2D().CheckMessageGetURL("MenuFoot"))
             PressFlashKeyByNexusState(GAMETYPES::NEXUSID_FOOT_COMBAT);
-        else
+        else if (Animation2D().CheckMessageGetURL("MenuNexus"))
             PressFlashKeyByNexusState(GAMETYPES::NEXUSID_BATTLE_NEXUS);
-    }
-    else if (Animation2D().CheckMessageGetURL("Kitty") ||
-             Animation2D().CheckMessageGetURL("Mons") ||
-             Animation2D().CheckMessageGetURL("Foot") ||
-             Animation2D().CheckMessageGetURL("Nexus"))
-    {
-        if (m_bChaosCarousel)
-        {
-            static const NEXUSMENU s_aMap[5] =
-            {
-                NEXUSMENU_KITTY_OPEN,
-                NEXUSMENU_MONSTER_OPEN,
-                NEXUSMENU_FOOT_COMBAT,
-                NEXUSMENU_BATTLE_NEXUS,
-                NEXUSMENU_ROGUE_NEXUS,
-            };
-            m_nexusmenu = s_aMap[(m_iLogicalTourney >= 0 && m_iLogicalTourney < 5) ? m_iLogicalTourney : 0];
-            bResult = true;
-        }
         else if (Animation2D().CheckMessageGetURL("Kitty"))
         {
             m_nexusmenu = NEXUSMENU_KITTY_OPEN;
@@ -881,44 +802,20 @@ void CNexusMenuSequence::MessageProc(void)
             m_nexusmenu = NEXUSMENU_FOOT_COMBAT;
             bResult = true;
         }
-        else
+        else if (Animation2D().CheckMessageGetURL("Nexus"))
         {
             m_nexusmenu = NEXUSMENU_BATTLE_NEXUS;
             bResult = true;
-        };
-    }
-    else if (Animation2D().CheckMessageGetURL("AnimeStart"))
-    {
-        m_bSpinning = true;
-        CMenuController::KeyLock(CController::DIGITAL_OK);
-        CMenuController::KeyLock(CController::DIGITAL_CANCEL);
-        if (m_bChaosCarousel)
-        {
-            CMenuController::KeyLock(CController::DIGITAL_LLEFT);
-            CMenuController::KeyLock(CController::DIGITAL_LRIGHT);
-        };
-    }
-    else if (Animation2D().CheckMessageGetURL("AnimeEnd"))
-    {
-        m_bSpinning = false;
-        if (m_bOpeningInfo)
-        {
-            m_bOpeningInfo = false;
-            m_bInInfo = true;
         }
-        else if (m_bClosingInfo)
+        else if (Animation2D().CheckMessageGetURL("AnimeStart"))
         {
-            m_bClosingInfo = false;
-            m_bInInfo = false;
-        };
-        CMenuController::KeyUnlock(CController::DIGITAL_OK);
-        CMenuController::KeyUnlock(CController::DIGITAL_CANCEL);
-        if (m_bChaosCarousel)
+            CMenuController::KeyLock(CController::DIGITAL_OK);
+            CMenuController::KeyLock(CController::DIGITAL_CANCEL);
+        }
+        else if (Animation2D().CheckMessageGetURL("AnimeEnd"))
         {
-            CMenuController::KeyUnlock(CController::DIGITAL_LLEFT);
-            CMenuController::KeyUnlock(CController::DIGITAL_LRIGHT);
-            if (!m_bInInfo && !m_bJoining)
-                SyncAllCarouselSlots();
+            CMenuController::KeyUnlock(CController::DIGITAL_OK);
+            CMenuController::KeyUnlock(CController::DIGITAL_CANCEL);
         };
     };
 
@@ -948,16 +845,123 @@ void CNexusMenuSequence::PressFlashKeyRaw(bool bUnlocked)
 };
 
 
+static void DrawSolidRect2D(float vx, float vy, float vw, float vh, uint8 r, uint8 g, uint8 b, uint8 a)
+{
+    float x0 = vx;
+    float y0 = vy;
+    float x1 = vx + vw;
+    float y1 = vy + vh;
+    CSprite::GetRealScreenPos(&x0, &y0);
+    CSprite::GetRealScreenPos(&x1, &y1);
+
+    RwUInt32 color = RWRGBALONG(r, g, b, a);
+    RwIm2DVertex verts[4];
+    float recipZ = 1.0f / RwCameraGetNearClipPlane(RwCameraGetCurrentCamera());
+
+    RwIm2DVertexSetScreenX(&verts[0], x0);
+    RwIm2DVertexSetScreenY(&verts[0], y0);
+    RwIm2DVertexSetScreenZ(&verts[0], RwIm2DGetNearScreenZ());
+    RwIm2DVertexSetRecipCameraZ(&verts[0], recipZ);
+    RwIm2DVertexSetIntRGBA(&verts[0], r, g, b, a);
+    RwIm2DVertexSetU(&verts[0], 0.0f, recipZ);
+    RwIm2DVertexSetV(&verts[0], 0.0f, recipZ);
+
+    RwIm2DVertexSetScreenX(&verts[1], x1);
+    RwIm2DVertexSetScreenY(&verts[1], y0);
+    RwIm2DVertexSetScreenZ(&verts[1], RwIm2DGetNearScreenZ());
+    RwIm2DVertexSetRecipCameraZ(&verts[1], recipZ);
+    RwIm2DVertexSetIntRGBA(&verts[1], r, g, b, a);
+    RwIm2DVertexSetU(&verts[1], 1.0f, recipZ);
+    RwIm2DVertexSetV(&verts[1], 0.0f, recipZ);
+
+    RwIm2DVertexSetScreenX(&verts[2], x0);
+    RwIm2DVertexSetScreenY(&verts[2], y1);
+    RwIm2DVertexSetScreenZ(&verts[2], RwIm2DGetNearScreenZ());
+    RwIm2DVertexSetRecipCameraZ(&verts[2], recipZ);
+    RwIm2DVertexSetIntRGBA(&verts[2], r, g, b, a);
+    RwIm2DVertexSetU(&verts[2], 0.0f, recipZ);
+    RwIm2DVertexSetV(&verts[2], 1.0f, recipZ);
+
+    RwIm2DVertexSetScreenX(&verts[3], x1);
+    RwIm2DVertexSetScreenY(&verts[3], y1);
+    RwIm2DVertexSetScreenZ(&verts[3], RwIm2DGetNearScreenZ());
+    RwIm2DVertexSetRecipCameraZ(&verts[3], recipZ);
+    RwIm2DVertexSetIntRGBA(&verts[3], r, g, b, a);
+    RwIm2DVertexSetU(&verts[3], 1.0f, recipZ);
+    RwIm2DVertexSetV(&verts[3], 1.0f, recipZ);
+
+    (void)color;
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, reinterpret_cast<void*>(TRUE));
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(FALSE));
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(FALSE));
+    RwIm2DRenderPrimitive(rwPRIMTYPETRISTRIP, verts, 4);
+};
+
+
+static void DrawSolidTri2D(float ax, float ay, float bx, float by, float cx, float cy, uint8 r, uint8 g, uint8 b, uint8 a)
+{
+    CSprite::GetRealScreenPos(&ax, &ay);
+    CSprite::GetRealScreenPos(&bx, &by);
+    CSprite::GetRealScreenPos(&cx, &cy);
+
+    RwIm2DVertex verts[3];
+    float recipZ = 1.0f / RwCameraGetNearClipPlane(RwCameraGetCurrentCamera());
+
+    RwIm2DVertexSetScreenX(&verts[0], ax);
+    RwIm2DVertexSetScreenY(&verts[0], ay);
+    RwIm2DVertexSetScreenZ(&verts[0], RwIm2DGetNearScreenZ());
+    RwIm2DVertexSetRecipCameraZ(&verts[0], recipZ);
+    RwIm2DVertexSetIntRGBA(&verts[0], r, g, b, a);
+    RwIm2DVertexSetU(&verts[0], 0.0f, recipZ);
+    RwIm2DVertexSetV(&verts[0], 0.0f, recipZ);
+
+    RwIm2DVertexSetScreenX(&verts[1], bx);
+    RwIm2DVertexSetScreenY(&verts[1], by);
+    RwIm2DVertexSetScreenZ(&verts[1], RwIm2DGetNearScreenZ());
+    RwIm2DVertexSetRecipCameraZ(&verts[1], recipZ);
+    RwIm2DVertexSetIntRGBA(&verts[1], r, g, b, a);
+    RwIm2DVertexSetU(&verts[1], 0.0f, recipZ);
+    RwIm2DVertexSetV(&verts[1], 0.0f, recipZ);
+
+    RwIm2DVertexSetScreenX(&verts[2], cx);
+    RwIm2DVertexSetScreenY(&verts[2], cy);
+    RwIm2DVertexSetScreenZ(&verts[2], RwIm2DGetNearScreenZ());
+    RwIm2DVertexSetRecipCameraZ(&verts[2], recipZ);
+    RwIm2DVertexSetIntRGBA(&verts[2], r, g, b, a);
+    RwIm2DVertexSetU(&verts[2], 0.0f, recipZ);
+    RwIm2DVertexSetV(&verts[2], 0.0f, recipZ);
+
+    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
+    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, reinterpret_cast<void*>(TRUE));
+    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(FALSE));
+    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(FALSE));
+    RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, verts, 3);
+};
+
+
+void CNexusMenuSequence::HideFlashCarouselObjects(void) const
+{
+    for (int32 i = 0; i < 4; ++i)
+    {
+        Animation2D().SetObjectsVisibleByTexture(s_apszTournamentFlagTexName[i], false);
+        Animation2D().SetObjectsVisibleByTexture(s_apszTournamentLabelTexName[i], false);
+    };
+    Animation2D().SetObjectsVisibleByTexture("bt_flag_monster_fu", false);
+    Animation2D().SetObjectsVisibleByTexture("bt_flag_foot_fu", false);
+    Animation2D().SetObjectsVisibleByTexture("bt_flag_battle_fu", false);
+};
+
+
 void CNexusMenuSequence::InitChaosCarousel(void)
 {
     m_bChaosCarousel = false;
-    m_bSpinning = false;
     m_bInInfo = false;
-    m_bOpeningInfo = false;
-    m_bClosingInfo = false;
-    m_bJoining = false;
-    m_iFlashSlot = 0;
+    m_bExiting = false;
     m_iLogicalTourney = 0;
+    m_fDisplayAngle = 0.0f;
+    m_fTargetAngle = 0.0f;
+    m_fArrowPulse = 0.0f;
 
 #if defined(TARGET_PC)
     if (!CPCModFeatures::IsNexusChaosEnabled())
@@ -969,12 +973,6 @@ void CNexusMenuSequence::InitChaosCarousel(void)
     RwTexture* pChaosFlag = CTextureManager::GetRwTexture("bt_flag_chaos");
     if (!pChaosFlag)
         return;
-
-    for (int32 i = 0; i < 4; ++i)
-    {
-        if (m_anFlagBrush[i] <= 0)
-            return;
-    };
 
     m_apTourneyFlagTex[0] = CTextureManager::GetRwTexture(s_apszTournamentFlagTexName[0]);
     m_apTourneyFlagTex[1] = (CGameData::Record().Nexus().GetTournamentState(GAMETYPES::NEXUSID_MONSTER_OPEN) == CNexusRecord::STATE_NONE)
@@ -995,27 +993,113 @@ void CNexusMenuSequence::InitChaosCarousel(void)
         m_apTourneyLabelTex[4] = m_apTourneyLabelTex[3];
 
     m_bChaosCarousel = true;
-    SyncAllCarouselSlots();
+
+    HideFlashCarouselObjects();
+
+    // Lock Flash input handlers so only our 5-flag pentagon carousel drives navigation.
+    CMenuController::KeyLock(CController::DIGITAL_LLEFT);
+    CMenuController::KeyLock(CController::DIGITAL_LRIGHT);
+    CMenuController::KeyLock(CController::DIGITAL_OK);
+    CMenuController::KeyLock(CController::DIGITAL_CANCEL);
+    CMenuController::KeyLock(IPadFunctionMask(IPad::FUNCTION_GUARD));
+
+    UpdateFrontPrizeText();
 };
 
 
-void CNexusMenuSequence::ApplyFlashSlotVisual(int32 iFlashSlot, int32 iLogicalTourney)
+void CNexusMenuSequence::UpdateChaosCarousel(void)
 {
-    if (iFlashSlot < 0 || iFlashSlot >= 4 || iLogicalTourney < 0 || iLogicalTourney >= 5)
+    if (m_bExiting)
         return;
 
-    RwTexture* pFlag = m_apTourneyFlagTex[iLogicalTourney];
-    if (pFlag)
+    float dt = CScreen::TimerStride();
+    m_fArrowPulse += dt * 4.5f;
+
+    float diff = m_fTargetAngle - m_fDisplayAngle;
+    if (std::fabs(diff) < 0.002f)
     {
-        for (int32 i = 0; i < m_anFlagBrush[iFlashSlot]; ++i)
-            CAnimation2D::SetBrushTexture(m_apFlagBrush[iFlashSlot][i], pFlag);
+        m_fDisplayAngle = m_fTargetAngle;
+    }
+    else
+    {
+        float step = dt * 13.0f;
+        if (step > 1.0f)
+            step = 1.0f;
+        m_fDisplayAngle += diff * step;
     };
 
-    RwTexture* pLabel = m_apTourneyLabelTex[iLogicalTourney];
-    if (pLabel)
+    int32 controller = CGameData::Attribute().GetVirtualPad();
+
+    if (m_bInInfo)
     {
-        for (int32 i = 0; i < m_anLabelBrush[iFlashSlot]; ++i)
-            CAnimation2D::SetBrushTexture(m_apLabelBrush[iFlashSlot][i], pLabel);
+        if (CController::GetDigitalTrigger(controller, CController::DIGITAL_CANCEL) ||
+            CController::GetDigitalTrigger(controller, CController::DIGITAL_OK) ||
+            CController::GetDigitalTrigger(controller, IPadFunctionMask(IPad::FUNCTION_GUARD)))
+        {
+            CMenuSound::PlaySE(CMenuSound::SOUND_ID_CANCEL);
+            m_bInInfo = false;
+        };
+        return;
+    };
+
+    if (CController::GetDigitalTrigger(controller, CController::DIGITAL_LRIGHT))
+    {
+        m_iLogicalTourney = (m_iLogicalTourney + 1) % 5;
+        m_fTargetAngle += 1.0f;
+        CMenuSound::PlaySE(CMenuSound::SOUND_ID_SELECT);
+        UpdateFrontPrizeText();
+    }
+    else if (CController::GetDigitalTrigger(controller, CController::DIGITAL_LLEFT))
+    {
+        m_iLogicalTourney = (m_iLogicalTourney + 4) % 5;
+        m_fTargetAngle -= 1.0f;
+        CMenuSound::PlaySE(CMenuSound::SOUND_ID_SELECT);
+        UpdateFrontPrizeText();
+    }
+    else if (CController::GetDigitalTrigger(controller, CController::DIGITAL_OK))
+    {
+        bool bUnlocked = (m_iLogicalTourney == 4) ||
+            (CGameData::Record().Nexus().GetTournamentState(GAMETYPES::NEXUSID(m_iLogicalTourney)) != CNexusRecord::STATE_NONE);
+        if (bUnlocked)
+        {
+            static const NEXUSMENU s_aMap[5] =
+            {
+                NEXUSMENU_KITTY_OPEN,
+                NEXUSMENU_MONSTER_OPEN,
+                NEXUSMENU_FOOT_COMBAT,
+                NEXUSMENU_BATTLE_NEXUS,
+                NEXUSMENU_ROGUE_NEXUS,
+            };
+            CMenuSound::PlaySE(CMenuSound::SOUND_ID_OK);
+            m_nexusmenu = s_aMap[m_iLogicalTourney];
+            m_bExiting = true;
+            BeginFadeOut();
+        }
+        else
+        {
+            CMenuSound::PlaySE(CMenuSound::SOUND_ID_CANCEL);
+        };
+    }
+    else if (CController::GetDigitalTrigger(controller, IPadFunctionMask(IPad::FUNCTION_GUARD)))
+    {
+        bool bUnlocked = (m_iLogicalTourney == 4) ||
+            (CGameData::Record().Nexus().GetTournamentState(GAMETYPES::NEXUSID(m_iLogicalTourney)) != CNexusRecord::STATE_NONE);
+        if (bUnlocked)
+        {
+            CMenuSound::PlaySE(CMenuSound::SOUND_ID_OK);
+            m_bInInfo = true;
+        }
+        else
+        {
+            CMenuSound::PlaySE(CMenuSound::SOUND_ID_CANCEL);
+        };
+    }
+    else if (CController::GetDigitalTrigger(controller, CController::DIGITAL_CANCEL))
+    {
+        CMenuSound::PlaySE(CMenuSound::SOUND_ID_CANCEL);
+        m_nexusmenu = NEXUSMENU_EXIT;
+        m_bExiting = true;
+        BeginFadeOut();
     };
 };
 
@@ -1025,48 +1109,203 @@ void CNexusMenuSequence::UpdateFrontPrizeText(void)
     if (!m_bChaosCarousel)
         return;
 
-    const int32 s = m_iFlashSlot;
-    const int32 t = m_iLogicalTourney;
-    if (t == 4)
+    // Keep Flash's own baked prize string objects cleared so they never fight our overlay.
+    for (int32 i = 0; i < 4; ++i)
     {
-        CAnimation2D::SetStringObjectDirect(m_apPrizeObj[s][0], UTEXT("10 Random Rounds"));
-        CAnimation2D::SetStringObjectDirect(m_apPrizeObj[s][1], UTEXT("Dynamic Bosses"));
-        return;
-    };
-
-    static const GAMETEXT s_aOpen[4][2] =
-    {
-        { GAMETEXT_PRIZE_CRY, GAMETEXT_AT_SEARCH },
-        { GAMETEXT_PRIZE_CRY, GAMETEXT_EMPTY },
-        { GAMETEXT_PRIZE_CRY, GAMETEXT_PRIZE_ANTIQ },
-        { GAMETEXT_PRIZE_CRY, GAMETEXT_PRIZE_ANTIQ },
-    };
-    int32 state = CGameData::Record().Nexus().GetTournamentState(GAMETYPES::NEXUSID(t));
-    if (state == CNexusRecord::STATE_NONE)
-    {
-        CAnimation2D::SetStringObjectDirect(m_apPrizeObj[s][0], UTEXT(""));
-        CAnimation2D::SetStringObjectDirect(m_apPrizeObj[s][1], UTEXT(""));
-    }
-    else if (state == CNexusRecord::STATE_CLEAR)
-    {
-        CAnimation2D::SetStringObjectDirect(m_apPrizeObj[s][0], CGameText::GetText(GAMETEXT_PRIZE_DEKU));
-        CAnimation2D::SetStringObjectDirect(m_apPrizeObj[s][1], UTEXT(""));
-    }
-    else
-    {
-        CAnimation2D::SetStringObjectDirect(m_apPrizeObj[s][0], CGameText::GetText(s_aOpen[t][0]));
-        CAnimation2D::SetStringObjectDirect(m_apPrizeObj[s][1], CGameText::GetText(s_aOpen[t][1]));
+        CAnimation2D::SetStringObjectDirect(m_apPrizeObj[i][0], UTEXT(""));
+        CAnimation2D::SetStringObjectDirect(m_apPrizeObj[i][1], UTEXT(""));
     };
 };
 
 
-void CNexusMenuSequence::SyncAllCarouselSlots(void)
+void CNexusMenuSequence::DrawFiveFlagCarousel(void) const
 {
-    const int32 f = m_iFlashSlot;
-    const int32 t = m_iLogicalTourney;
-    ApplyFlashSlotVisual(f, t);                       // Front
-    ApplyFlashSlotVisual((f + 1) % 4, (t + 1) % 5);   // Right
-    ApplyFlashSlotVisual((f + 2) % 4, (t + 2) % 5);   // Back (hidden)
-    ApplyFlashSlotVisual((f + 3) % 4, (t + 4) % 5);   // Left (Nexus Chaos at start!)
-    UpdateFrontPrizeText();
+    static const float kTwoPi = 6.28318530718f;
+
+    struct FlagDrawItem
+    {
+        int32 idx;
+        float x;
+        float y;
+        float scale;
+        float depth;
+        uint8 shade;
+    };
+
+    FlagDrawItem items[5];
+    for (int32 i = 0; i < 5; ++i)
+    {
+        float rel = static_cast<float>(i) - m_fDisplayAngle;
+        float rad = rel * (kTwoPi / 5.0f);
+        float depth = std::cos(rad);
+        float tDepth = (depth + 1.0f) * 0.5f;
+
+        items[i].idx = i;
+        items[i].depth = depth;
+        items[i].x = std::sin(rad) * 192.0f;
+        items[i].scale = 0.66f + 0.34f * tDepth;
+        items[i].y = 19.0f - (1.0f - tDepth) * 26.0f;
+        items[i].shade = static_cast<uint8>(120.0f + 135.0f * tDepth);
+    };
+
+    // Sort back-to-front by depth ascending.
+    for (int32 i = 1; i < 5; ++i)
+    {
+        FlagDrawItem key = items[i];
+        int32 j = i - 1;
+        while (j >= 0 && items[j].depth > key.depth)
+        {
+            items[j + 1] = items[j];
+            --j;
+        };
+        items[j + 1] = key;
+    };
+
+    CSprite sprite;
+    sprite.SetZ(0.0f);
+    for (int32 i = 0; i < 5; ++i)
+    {
+        const FlagDrawItem& it = items[i];
+        if (m_apTourneyFlagTex[it.idx])
+        {
+            sprite.SetTexture(m_apTourneyFlagTex[it.idx]);
+            sprite.SetRGBA(it.shade, it.shade, it.shade, 255);
+            sprite.SetPositionAndSize(it.x, it.y, 157.0f * it.scale, 314.0f * it.scale);
+            sprite.Draw();
+        };
+        if (m_apTourneyLabelTex[it.idx])
+        {
+            sprite.SetTexture(m_apTourneyLabelTex[it.idx]);
+            sprite.SetRGBA(it.shade, it.shade, it.shade, 255);
+            sprite.SetPositionAndSize(it.x, it.y + 44.0f * it.scale, 157.0f * it.scale, 78.5f * it.scale);
+            sprite.Draw();
+        };
+    };
+
+    // Pulsing yellow < / > arrows with black outline at x=±108, y=104.
+    float pulse = std::sin(m_fArrowPulse) * 3.0f;
+    float lx = -108.0f - pulse;
+    float rx =  108.0f + pulse;
+    float ay =  104.0f;
+
+    DrawSolidTri2D(lx - 13.0f, ay, lx + 9.0f, ay - 13.0f, lx + 9.0f, ay + 13.0f, 0, 0, 0, 255);
+    DrawSolidTri2D(lx - 9.0f,  ay, lx + 6.0f, ay - 9.0f,  lx + 6.0f, ay + 9.0f,  255, 224, 32, 255);
+
+    DrawSolidTri2D(rx + 13.0f, ay, rx - 9.0f, ay - 13.0f, rx - 9.0f, ay + 13.0f, 0, 0, 0, 255);
+    DrawSolidTri2D(rx + 9.0f,  ay, rx - 6.0f, ay - 9.0f,  rx - 6.0f, ay + 9.0f,  255, 224, 32, 255);
+
+    // Crisp Prize label + text inside a dark semi-transparent bottom-left strip.
+    DrawSolidRect2D(-296.0f, 126.0f, 272.0f, 44.0f, 0, 0, 0, 165);
+
+    CGameFont::SetHeightScaled(1.6f);
+    CGameFont::SetRGBA(255, 220, 80, 255);
+    CGameFont::Show(UTEXT("Prize"), -284.0f, 144.0f);
+
+    const wchar* pwszLine1 = UTEXT("");
+    const wchar* pwszLine2 = UTEXT("");
+    if (m_iLogicalTourney == 4)
+    {
+        pwszLine1 = UTEXT("10 Random Rounds");
+        pwszLine2 = UTEXT("Dynamic Bosses");
+    }
+    else
+    {
+        static const GAMETEXT s_aOpen[4][2] =
+        {
+            { GAMETEXT_PRIZE_CRY, GAMETEXT_AT_SEARCH },
+            { GAMETEXT_PRIZE_CRY, GAMETEXT_EMPTY },
+            { GAMETEXT_PRIZE_CRY, GAMETEXT_PRIZE_ANTIQ },
+            { GAMETEXT_PRIZE_CRY, GAMETEXT_PRIZE_ANTIQ },
+        };
+        int32 state = CGameData::Record().Nexus().GetTournamentState(GAMETYPES::NEXUSID(m_iLogicalTourney));
+        if (state == CNexusRecord::STATE_CLEAR)
+        {
+            pwszLine1 = CGameText::GetText(GAMETEXT_PRIZE_DEKU);
+        }
+        else if (state != CNexusRecord::STATE_NONE)
+        {
+            pwszLine1 = CGameText::GetText(s_aOpen[m_iLogicalTourney][0]);
+            pwszLine2 = CGameText::GetText(s_aOpen[m_iLogicalTourney][1]);
+        }
+        else
+        {
+            pwszLine1 = UTEXT("Locked");
+        };
+    };
+
+    CGameFont::SetHeightScaled(1.35f);
+    CGameFont::SetRGBA(255, 255, 255, 255);
+    CGameFont::Show(pwszLine1, -214.0f, 143.0f);
+    if (pwszLine2 && pwszLine2[0] != UCHAR('\0'))
+        CGameFont::Show(pwszLine2, -214.0f, 163.0f);
+};
+
+
+void CNexusMenuSequence::DrawInfoOverlay(void) const
+{
+    DrawSolidRect2D(-250.0f, -135.0f, 500.0f, 270.0f, 10, 18, 28, 232);
+    DrawSolidRect2D(-250.0f, -135.0f, 500.0f, 3.0f, 80, 225, 255, 255);
+    DrawSolidRect2D(-250.0f,  132.0f, 500.0f, 3.0f, 80, 225, 255, 255);
+
+    static const wchar* s_apwszTitles[5] =
+    {
+        UTEXT("OPEN BRAWL"),
+        UTEXT("MONSTER OPEN"),
+        UTEXT("FOOT FIGHT"),
+        UTEXT("BATTLE NEXUS"),
+        UTEXT("NEXUS CHAOS"),
+    };
+
+    CGameFont::SetHeightScaled(2.0f);
+    CGameFont::SetRGBA(80, 235, 255, 255);
+    CGameFont::Show(s_apwszTitles[m_iLogicalTourney], -228.0f, -104.0f);
+
+    if (m_iLogicalTourney == 4)
+    {
+        CGameFont::SetHeightScaled(1.5f);
+        CGameFont::SetRGBA(255, 255, 255, 255);
+        CGameFont::Show(UTEXT("- 10 randomized arena rounds per run"), -228.0f, -54.0f);
+        CGameFont::Show(UTEXT("- Dynamic boss & mob combinations"), -228.0f, -24.0f);
+        CGameFont::Show(UTEXT("- Always unlocked for instant replay"), -228.0f, 6.0f);
+    }
+    else
+    {
+        GAMETYPES::NEXUSID idNexus = GAMETYPES::NEXUSID(m_iLogicalTourney);
+        CGameTime totalTime = CGameData::Record().Nexus().GetTournamentClearTime(idNexus);
+        char szTime[64];
+        std::sprintf(szTime, "Total Clear Time: %02d:%02d:%02d",
+                     totalTime.GetHour(), totalTime.GetMinute(), totalTime.GetSecond());
+        wchar wszTime[64];
+        CGameFont::ConvertToUnicode(wszTime, szTime);
+
+        CGameFont::SetHeightScaled(1.4f);
+        CGameFont::SetRGBA(255, 220, 80, 255);
+        CGameFont::Show(wszTime, -228.0f, -72.0f);
+
+        int32 maxPlayed = CGameData::Record().Nexus().GetTournamentPlayedStage(idNexus);
+        CGameFont::SetHeightScaled(1.15f);
+        CGameFont::SetRGBA(235, 235, 235, 255);
+        for (int32 r = 0; r < GAMETYPES::STAGE_MAX; ++r)
+        {
+            int32 col = r / 5;
+            int32 row = r % 5;
+            float px = -228.0f + col * 240.0f;
+            float py = -42.0f + row * 28.0f;
+            int32 wins = CGameData::Record().Nexus().GetStageClearCount(idNexus, r);
+            int32 plays = CGameData::Record().Nexus().GetStagePlayCount(idNexus, r);
+            char szLine[96];
+            std::sprintf(szLine, "R%02d: %d/%d", r + 1, wins, plays);
+            wchar wszLine[96];
+            CGameFont::ConvertToUnicode(wszLine, szLine);
+            CGameFont::Show(wszLine, px, py);
+            if (r < maxPlayed)
+                CGameFont::Show(CNexusInfo::GetTeamName(idNexus, r), px + 88.0f, py);
+            else
+                CGameFont::Show(UTEXT("???"), px + 88.0f, py);
+        };
+    };
+
+    CGameFont::SetHeightScaled(1.4f);
+    CGameFont::SetRGBA(255, 220, 80, 255);
+    CGameFont::Show(UTEXT("Jump -> BACK"), 110.0f, 118.0f);
 };

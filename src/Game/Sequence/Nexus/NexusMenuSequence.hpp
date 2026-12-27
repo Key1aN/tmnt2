@@ -42,25 +42,22 @@ public:
 
 private:
     void InitChaosCarousel(void);
-    void ApplyFlashSlotVisual(int32 iFlashSlot, int32 iLogicalTourney);
-    void SyncAllCarouselSlots(void);
+    void HideFlashCarouselObjects(void) const;
+    void UpdateChaosCarousel(void);
     void UpdateFrontPrizeText(void);
+    void DrawFiveFlagCarousel(void) const;
+    void DrawInfoOverlay(void) const;
     void PressFlashKeyRaw(bool bUnlocked);
 
 private:
     NEXUSMENU   m_nexusmenu;
     bool        m_bChaosCarousel;
-    bool        m_bSpinning;
     bool        m_bInInfo;
-    bool        m_bOpeningInfo;
-    bool        m_bClosingInfo;
-    bool        m_bJoining;
-    int32       m_iFlashSlot;
+    bool        m_bExiting;
     int32       m_iLogicalTourney;
-    Rt2dBrush*  m_apFlagBrush[4][16];
-    int32       m_anFlagBrush[4];
-    Rt2dBrush*  m_apLabelBrush[4][16];
-    int32       m_anLabelBrush[4];
+    float       m_fDisplayAngle;
+    float       m_fTargetAngle;
+    float       m_fArrowPulse;
     Rt2dObject* m_apPrizeObj[4][2];
     RwTexture*  m_apTourneyFlagTex[5];
     RwTexture*  m_apTourneyLabelTex[5];
