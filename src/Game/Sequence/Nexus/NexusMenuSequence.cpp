@@ -396,8 +396,8 @@ void CNexusMenuSequence::OnMove(bool bRet, const void* pReturnValue)
         {
             if (m_bChaosCarousel)
                 UpdateChaosCarousel();
-
-            MessageProc();
+            else
+                MessageProc();
         }
         break;
 
@@ -757,6 +757,9 @@ void CNexusMenuSequence::ReplaceTexture(void)
 
 void CNexusMenuSequence::MessageProc(void)
 {
+    if (m_bChaosCarousel)
+        return;
+
     bool bResult = false;
     
     m_nexusmenu = NEXUSMENU_NONE;
@@ -1243,34 +1246,39 @@ void CNexusMenuSequence::DrawFiveFlagCarousel(void) const
 
     bool bTwoLines = (pwszLine2 && pwszLine2[0] != UCHAR('\0'));
 
+    CGameFont::SetHeightScaled(1.55f);
+    float prizeW = CGameFont::GetStringWidth(UTEXT("Prize"));
+
     CGameFont::SetHeightScaled(1.30f);
     float w1 = (pwszLine1 && pwszLine1[0] != UCHAR('\0')) ? CGameFont::GetStringWidth(pwszLine1) : 0.0f;
     float w2 = bTwoLines ? CGameFont::GetStringWidth(pwszLine2) : 0.0f;
     float maxTextW = (w1 > w2) ? w1 : w2;
 
+    const float padX = 14.0f;
+    const float gapX = 14.0f;
     float boxX = -296.0f;
-    float boxW = 96.0f + maxTextW + 22.0f;
-    if (boxW < 240.0f)
-        boxW = 240.0f;
-    float boxY = bTwoLines ? 122.0f : 132.0f;
-    float boxH = bTwoLines ? 50.0f : 34.0f;
+    float boxW = padX + prizeW + gapX + maxTextW + padX;
+    float boxMidY = 148.0f;
+    float boxH = bTwoLines ? 46.0f : 30.0f;
+    float boxY = boxMidY - boxH * 0.5f;
 
     DrawSolidRect2D(boxX, boxY, boxW, boxH, 0, 0, 0, 180);
 
     CGameFont::SetHeightScaled(1.55f);
     CGameFont::SetRGBA(255, 220, 80, 255);
-    CGameFont::Show(UTEXT("Prize"), -284.0f, bTwoLines ? 152.0f : 154.0f);
+    CGameFont::Show(UTEXT("Prize"), boxX + padX, boxMidY - 2.0f);
 
+    float textColX = boxX + padX + prizeW + gapX;
     CGameFont::SetHeightScaled(1.30f);
     CGameFont::SetRGBA(255, 255, 255, 255);
     if (bTwoLines)
     {
-        CGameFont::Show(pwszLine1, -210.0f, 142.0f);
-        CGameFont::Show(pwszLine2, -210.0f, 161.0f);
+        CGameFont::Show(pwszLine1, textColX + (maxTextW - w1) * 0.5f, boxMidY - 8.0f - 2.65f);
+        CGameFont::Show(pwszLine2, textColX + (maxTextW - w2) * 0.5f, boxMidY + 8.0f - 2.65f);
     }
     else
     {
-        CGameFont::Show(pwszLine1, -210.0f, 153.0f);
+        CGameFont::Show(pwszLine1, textColX + (maxTextW - w1) * 0.5f, boxMidY - 2.65f);
     };
 };
 
