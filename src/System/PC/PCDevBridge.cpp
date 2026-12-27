@@ -143,11 +143,13 @@ namespace
     bool              s_bPendingBootStage = false;
     STAGEID::VALUE    s_bootStageId = STAGEID::ID_NONE;
     PLAYERID::VALUE   s_bootCharId = PLAYERID::ID_LEO;
+    GAMETYPES::COSTUME s_bootCostume = GAMETYPES::COSTUME_NONE;
 
     bool              s_bPendingWarp = false;
     bool              s_bWarpToCombatLab = false;
     STAGEID::VALUE    s_warpStageId = STAGEID::ID_NONE;
     PLAYERID::VALUE   s_warpCharId = PLAYERID::ID_LEO;
+    GAMETYPES::COSTUME s_warpCostume = GAMETYPES::COSTUME_NONE;
 
     LIVEMOD_INSTANCE  s_liveMod;
     SCREENSHOT_REQ    s_screenshot;
@@ -376,6 +378,20 @@ namespace
         char low[64];
         ToLowerCopy(raw, low, sizeof(low));
 
+        // Friendly boss aliases.
+        if (std::strcmp(low, "drako") == 0 || std::strcmp(low, "dorako") == 0) return STAGEID::ID_ST60X_D10;
+        if (std::strcmp(low, "karai") == 0) return STAGEID::ID_ST57NB;
+        if (std::strcmp(low, "leatherhead") == 0) return STAGEID::ID_ST42NB;
+        if (std::strcmp(low, "shredder") == 0 || std::strcmp(low, "ultimateshredder") == 0) return STAGEID::ID_ST58OB2;
+        if (std::strcmp(low, "shredder1") == 0) return STAGEID::ID_ST58OB1;
+        if (std::strcmp(low, "hun") == 0) return STAGEID::ID_ST56NB;
+        if (std::strcmp(low, "slashuur") == 0) return STAGEID::ID_ST50NB;
+        if (std::strcmp(low, "usagi") == 0) return STAGEID::ID_ST60X_D09;
+        if (std::strcmp(low, "splinter") == 0) return STAGEID::ID_ST60X_D07;
+        if (std::strcmp(low, "traximus") == 0) return STAGEID::ID_ST30NB;
+        if (std::strcmp(low, "spasmosaur") == 0) return STAGEID::ID_ST31NB;
+        if (std::strcmp(low, "ultimateninja") == 0) return STAGEID::ID_ST44NB;
+
         char normalized[64];
         if (low[0] == 'm' && std::isdigit(static_cast<unsigned char>(low[1])))
             std::snprintf(normalized, sizeof(normalized), "st%s", low + 1);
@@ -406,10 +422,21 @@ namespace
         return "none";
     }
 
-    PLAYERID::VALUE ParsePlayerId(const char* raw)
+    PLAYERID::VALUE ParsePlayerId(const char* raw, GAMETYPES::COSTUME* pOutCostume)
     {
+        if (pOutCostume)
+            *pOutCostume = GAMETYPES::COSTUME_NONE;
+
         char low[32];
         ToLowerCopy(raw, low, sizeof(low));
+        if (std::strcmp(low, "shredder") == 0 ||
+            std::strcmp(low, "ultimateshredder") == 0 ||
+            std::strcmp(low, "megashredder") == 0)
+        {
+            if (pOutCostume)
+                *pOutCostume = GAMETYPES::COSTUME_SHREDDER;
+            return PLAYERID::ID_LEO;
+        }
         if (std::strcmp(low, "leo") == 0 || std::strcmp(low, "leonardo") == 0) return PLAYERID::ID_LEO;
         if (std::strcmp(low, "rap") == 0 || std::strcmp(low, "raph") == 0 || std::strcmp(low, "raphael") == 0) return PLAYERID::ID_RAP;
         if (std::strcmp(low, "mic") == 0 || std::strcmp(low, "mikey") == 0 || std::strcmp(low, "michelangelo") == 0) return PLAYERID::ID_MIC;
@@ -421,14 +448,27 @@ namespace
         return PLAYERID::ID_LEO;
     }
 
-    void ApplyStagePlayParam(STAGEID::VALUE stageId, PLAYERID::VALUE charId)
+    GAMETYPES::COSTUME ParseCostume(const char* raw, GAMETYPES::COSTUME fallback)
+    {
+        if (!raw || !raw[0])
+            return fallback;
+        char low[32];
+        ToLowerCopy(raw, low, sizeof(low));
+        if (std::strcmp(low, "none") == 0) return GAMETYPES::COSTUME_NONE;
+        if (std::strcmp(low, "samurai") == 0) return GAMETYPES::COSTUME_SAMURAI;
+        if (std::strcmp(low, "nexus") == 0) return GAMETYPES::COSTUME_NEXUS;
+        if (std::strcmp(low, "shredder") == 0) return GAMETYPES::COSTUME_SHREDDER;
+        return fallback;
+    }
+
+    void ApplyStagePlayParam(STAGEID::VALUE stageId, PLAYERID::VALUE charId, GAMETYPES::COSTUME costume)
     {
         CGamePlayParam& pp = CGameData::PlayParam();
         pp.Clear();
         pp.SetAreaPlaymode(CGamePlayParam::AREAPLAYMODE_ONE_STAGE);
         pp.SetStage(stageId);
         pp.ClearPlayer();
-        pp.AddPlayerCharacter(0, charId, GAMETYPES::COSTUME_NONE);
+        pp.AddPlayerCharacter(0, charId, costume);
         pp.InitForArea();
         pp.InitForStage();
         CGameData::ClearNewGameFlag();
@@ -989,7 +1029,7 @@ namespace
 
         if (std::strcmp(p, "/stage/warp") == 0)
         {
-            char stageStr[64], charStr[64];
+            char stageStr[64], charStr[64], costumeStr[64];
             if (!GetQueryParam(pReq->query, "stage", stageStr, sizeof(stageStr)))
             {
                 SetResp(pResp, 400, "{\"ok\":false,\"error\":\"missing stage param\"}");
@@ -1002,23 +1042,28 @@ namespace
                 return;
             }
             PLAYERID::VALUE charId = PLAYERID::ID_LEO;
+            GAMETYPES::COSTUME costume = GAMETYPES::COSTUME_NONE;
             if (GetQueryParam(pReq->query, "char", charStr, sizeof(charStr)) && charStr[0])
-                charId = ParsePlayerId(charStr);
+                charId = ParsePlayerId(charStr, &costume);
             else if (CGameStage::GetCurrent() && CGameProperty::GetPlayerNum() > 0 && CGameProperty::Player(0))
                 charId = CGameProperty::Player(0)->GetCurrentCharacterID();
+            if (GetQueryParam(pReq->query, "costume", costumeStr, sizeof(costumeStr)) && costumeStr[0])
+                costume = ParseCostume(costumeStr, costume);
 
             s_bPendingWarp = true;
             s_bWarpToCombatLab = false;
             s_warpStageId = stageId;
             s_warpCharId = charId;
+            s_warpCostume = costume;
 
             if (CCombatLab::IsPlaying())
                 CCombatLab::RequestExit();
             else if (CGameStage::GetCurrent())
                 CGameStage::GetCurrent()->NotifyGameOver();
 
-            jw.AppendFmt("{\"ok\":true,\"stageId\":%d,\"stageName\":\"%s\"}",
-                         static_cast<int>(stageId), StageIdToName(stageId));
+            jw.AppendFmt("{\"ok\":true,\"stageId\":%d,\"stageName\":\"%s\",\"charId\":%d,\"costume\":%d}",
+                         static_cast<int>(stageId), StageIdToName(stageId),
+                         static_cast<int>(charId), static_cast<int>(costume));
             return;
         }
 
@@ -1303,8 +1348,14 @@ namespace
             s_bPendingBootStage = true;
             const char* pszChar = nullptr;
             if (CConfigure::CheckArgValue("devchar", &pszChar) && pszChar && pszChar[0])
-                s_bootCharId = ParsePlayerId(pszChar);
-            CPCCrashReporter::Breadcrumb("DEVBRIDGE boot_stage=%s char=%d", StageIdToName(id), static_cast<int>(s_bootCharId));
+                s_bootCharId = ParsePlayerId(pszChar, &s_bootCostume);
+            const char* pszCostume = nullptr;
+            if (CConfigure::CheckArgValue("devcostume", &pszCostume) && pszCostume && pszCostume[0])
+                s_bootCostume = ParseCostume(pszCostume, s_bootCostume);
+            CPCCrashReporter::Breadcrumb("DEVBRIDGE boot_stage=%s char=%d costume=%d",
+                                         StageIdToName(id),
+                                         static_cast<int>(s_bootCharId),
+                                         static_cast<int>(s_bootCostume));
         }
     }
 
@@ -1555,7 +1606,7 @@ namespace
     if (!s_bPendingBootStage)
         return false;
     s_bPendingBootStage = false;
-    ApplyStagePlayParam(s_bootStageId, s_bootCharId);
+    ApplyStagePlayParam(s_bootStageId, s_bootCharId, s_bootCostume);
     return true;
 }
 
@@ -1567,7 +1618,7 @@ namespace
     if (pbToCombatLab)
         *pbToCombatLab = s_bWarpToCombatLab;
     if (!s_bWarpToCombatLab)
-        ApplyStagePlayParam(s_warpStageId, s_warpCharId);
+        ApplyStagePlayParam(s_warpStageId, s_warpCharId, s_warpCostume);
     return true;
 }
 
