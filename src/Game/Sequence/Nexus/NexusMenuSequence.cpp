@@ -24,6 +24,7 @@
 #endif /* defined(TARGET_PC) */
 
 #include <cmath>
+#include "rt2d.h"
 
 
 static const char* s_apszTournamentFlagTexName[] =
@@ -337,9 +338,12 @@ CNexusMenuSequence::CNexusMenuSequence(void)
 , m_fDisplayAngle(0.0f)
 , m_fTargetAngle(0.0f)
 , m_fArrowPulse(0.0f)
+, m_pPrizeHeaderObj(nullptr)
 , m_apPrizeObj()
 , m_apTourneyFlagTex()
 , m_apTourneyLabelTex()
+, m_pArrowLeftTex(nullptr)
+, m_pArrowRightTex(nullptr)
 {
     ;
 };
@@ -391,10 +395,7 @@ void CNexusMenuSequence::OnMove(bool bRet, const void* pReturnValue)
     case ANIMSTEP_DRAW:
         {
             if (m_bChaosCarousel)
-            {
-                HideFlashCarouselObjects();
                 UpdateChaosCarousel();
-            };
 
             MessageProc();
         }
@@ -458,11 +459,17 @@ void CNexusMenuSequence::OnMove(bool bRet, const void* pReturnValue)
     };
 
     CAnim2DSequence::OnMove(bRet, pReturnValue);
+
+    if (m_bChaosCarousel && AnimStep() == ANIMSTEP_DRAW)
+        HideFlashCarouselObjects();
 };
 
 
 void CNexusMenuSequence::OnDraw(void) const
 {
+    if (m_bChaosCarousel)
+        HideFlashCarouselObjects();
+
     CAnim2DSequence::OnDraw();
 
     if (m_bChaosCarousel && IsDrawing())
@@ -532,6 +539,7 @@ void CNexusMenuSequence::BeginFadeIn(void)
         { "b_prize1", "b_prize2" },
     };
 
+    m_pPrizeHeaderObj = Animation2D().FindStringObject("Prize");
     for (int32 i = 0; i < 4; ++i)
     {
         m_apPrizeObj[i][0] = Animation2D().FindStringObject(s_apszPrizeNames[i][0]);
@@ -899,47 +907,6 @@ static void DrawSolidRect2D(float vx, float vy, float vw, float vh, uint8 r, uin
 };
 
 
-static void DrawSolidTri2D(float ax, float ay, float bx, float by, float cx, float cy, uint8 r, uint8 g, uint8 b, uint8 a)
-{
-    CSprite::GetRealScreenPos(&ax, &ay);
-    CSprite::GetRealScreenPos(&bx, &by);
-    CSprite::GetRealScreenPos(&cx, &cy);
-
-    RwIm2DVertex verts[3];
-    float recipZ = 1.0f / RwCameraGetNearClipPlane(RwCameraGetCurrentCamera());
-
-    RwIm2DVertexSetScreenX(&verts[0], ax);
-    RwIm2DVertexSetScreenY(&verts[0], ay);
-    RwIm2DVertexSetScreenZ(&verts[0], RwIm2DGetNearScreenZ());
-    RwIm2DVertexSetRecipCameraZ(&verts[0], recipZ);
-    RwIm2DVertexSetIntRGBA(&verts[0], r, g, b, a);
-    RwIm2DVertexSetU(&verts[0], 0.0f, recipZ);
-    RwIm2DVertexSetV(&verts[0], 0.0f, recipZ);
-
-    RwIm2DVertexSetScreenX(&verts[1], bx);
-    RwIm2DVertexSetScreenY(&verts[1], by);
-    RwIm2DVertexSetScreenZ(&verts[1], RwIm2DGetNearScreenZ());
-    RwIm2DVertexSetRecipCameraZ(&verts[1], recipZ);
-    RwIm2DVertexSetIntRGBA(&verts[1], r, g, b, a);
-    RwIm2DVertexSetU(&verts[1], 0.0f, recipZ);
-    RwIm2DVertexSetV(&verts[1], 0.0f, recipZ);
-
-    RwIm2DVertexSetScreenX(&verts[2], cx);
-    RwIm2DVertexSetScreenY(&verts[2], cy);
-    RwIm2DVertexSetScreenZ(&verts[2], RwIm2DGetNearScreenZ());
-    RwIm2DVertexSetRecipCameraZ(&verts[2], recipZ);
-    RwIm2DVertexSetIntRGBA(&verts[2], r, g, b, a);
-    RwIm2DVertexSetU(&verts[2], 0.0f, recipZ);
-    RwIm2DVertexSetV(&verts[2], 0.0f, recipZ);
-
-    RwRenderStateSet(rwRENDERSTATETEXTURERASTER, nullptr);
-    RwRenderStateSet(rwRENDERSTATEVERTEXALPHAENABLE, reinterpret_cast<void*>(TRUE));
-    RwRenderStateSet(rwRENDERSTATEZTESTENABLE, reinterpret_cast<void*>(FALSE));
-    RwRenderStateSet(rwRENDERSTATEZWRITEENABLE, reinterpret_cast<void*>(FALSE));
-    RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, verts, 3);
-};
-
-
 void CNexusMenuSequence::HideFlashCarouselObjects(void) const
 {
     for (int32 i = 0; i < 4; ++i)
@@ -950,6 +917,21 @@ void CNexusMenuSequence::HideFlashCarouselObjects(void) const
     Animation2D().SetObjectsVisibleByTexture("bt_flag_monster_fu", false);
     Animation2D().SetObjectsVisibleByTexture("bt_flag_foot_fu", false);
     Animation2D().SetObjectsVisibleByTexture("bt_flag_battle_fu", false);
+    Animation2D().SetObjectsVisibleByTexture("nexusmenu_090", false);
+    Animation2D().SetObjectsVisibleByTexture("nexusmenu_128", false);
+    Animation2D().SetObjectsVisibleByTexture("nexusmenu_129", false);
+    Animation2D().SetObjectsVisibleByTexture("nexusmenu_132", false);
+    Animation2D().SetObjectsVisibleByTexture("nexusmenu_133", false);
+
+    if (m_pPrizeHeaderObj)
+        Rt2dObjectSetVisible(m_pPrizeHeaderObj, FALSE);
+    for (int32 i = 0; i < 4; ++i)
+    {
+        if (m_apPrizeObj[i][0])
+            Rt2dObjectSetVisible(m_apPrizeObj[i][0], FALSE);
+        if (m_apPrizeObj[i][1])
+            Rt2dObjectSetVisible(m_apPrizeObj[i][1], FALSE);
+    };
 };
 
 
@@ -991,6 +973,9 @@ void CNexusMenuSequence::InitChaosCarousel(void)
     m_apTourneyLabelTex[4] = CTextureManager::GetRwTexture("bt_label_chaos");
     if (!m_apTourneyLabelTex[4])
         m_apTourneyLabelTex[4] = m_apTourneyLabelTex[3];
+
+    m_pArrowLeftTex = CTextureManager::GetRwTexture("nexusmenu_133");
+    m_pArrowRightTex = CTextureManager::GetRwTexture("nexusmenu_132");
 
     m_bChaosCarousel = true;
 
@@ -1110,6 +1095,8 @@ void CNexusMenuSequence::UpdateFrontPrizeText(void)
         return;
 
     // Keep Flash's own baked prize string objects cleared so they never fight our overlay.
+    if (m_pPrizeHeaderObj)
+        CAnimation2D::SetStringObjectDirect(m_pPrizeHeaderObj, UTEXT(""));
     for (int32 i = 0; i < 4; ++i)
     {
         CAnimation2D::SetStringObjectDirect(m_apPrizeObj[i][0], UTEXT(""));
@@ -1142,10 +1129,10 @@ void CNexusMenuSequence::DrawFiveFlagCarousel(void) const
 
         items[i].idx = i;
         items[i].depth = depth;
-        items[i].x = std::sin(rad) * 192.0f;
-        items[i].scale = 0.66f + 0.34f * tDepth;
-        items[i].y = 19.0f - (1.0f - tDepth) * 26.0f;
-        items[i].shade = static_cast<uint8>(120.0f + 135.0f * tDepth);
+        items[i].x = std::sin(rad) * 172.0f;
+        items[i].scale = 0.69f + 0.31f * tDepth;
+        items[i].y = 22.0f - (1.0f - tDepth) * 24.0f;
+        items[i].shade = static_cast<uint8>(125.0f + 130.0f * tDepth);
     };
 
     // Sort back-to-front by depth ascending.
@@ -1161,6 +1148,21 @@ void CNexusMenuSequence::DrawFiveFlagCarousel(void) const
         items[j + 1] = key;
     };
 
+    struct LabelTune
+    {
+        float scaleMul;
+        float offX;
+        float offY;
+    };
+    static const LabelTune s_aLabelTune[5] =
+    {
+        { 1.24f, -6.0f, 58.0f }, // 0: Open Brawl      (88x55)
+        { 1.05f,  0.0f, 56.0f }, // 1: Monster Open    (109x71)
+        { 1.24f, 10.0f, 58.0f }, // 2: Foot Fight      (74x54)
+        { 0.78f,  3.0f, 58.0f }, // 3: Battle Nexus    (169x92)
+        { 1.08f,  0.0f, 56.0f }, // 4: Nexus Chaos     (104x69)
+    };
+
     CSprite sprite;
     sprite.SetZ(0.0f);
     for (int32 i = 0; i < 5; ++i)
@@ -1170,32 +1172,42 @@ void CNexusMenuSequence::DrawFiveFlagCarousel(void) const
         {
             sprite.SetTexture(m_apTourneyFlagTex[it.idx]);
             sprite.SetRGBA(it.shade, it.shade, it.shade, 255);
-            sprite.SetPositionAndSize(it.x, it.y, 157.0f * it.scale, 314.0f * it.scale);
+            sprite.SetPositionAndSize(it.x, it.y, 196.0f * it.scale, 392.0f * it.scale);
             sprite.Draw();
         };
         if (m_apTourneyLabelTex[it.idx])
         {
+            const LabelTune& tune = s_aLabelTune[it.idx];
             sprite.SetTexture(m_apTourneyLabelTex[it.idx]);
             sprite.SetRGBA(it.shade, it.shade, it.shade, 255);
-            sprite.SetPositionAndSize(it.x, it.y + 44.0f * it.scale, 157.0f * it.scale, 78.5f * it.scale);
+            sprite.SetPositionAndSize(
+                it.x + tune.offX * it.scale,
+                it.y + tune.offY * it.scale,
+                196.0f * tune.scaleMul * it.scale,
+                98.0f * tune.scaleMul * it.scale);
             sprite.Draw();
         };
     };
 
-    // Pulsing yellow < / > arrows with black outline at x=±108, y=104.
+    // Single authentic retail < / > arrows on top.
     float pulse = std::sin(m_fArrowPulse) * 3.0f;
-    float lx = -108.0f - pulse;
-    float rx =  108.0f + pulse;
-    float ay =  104.0f;
-
-    DrawSolidTri2D(lx - 13.0f, ay, lx + 9.0f, ay - 13.0f, lx + 9.0f, ay + 13.0f, 0, 0, 0, 255);
-    DrawSolidTri2D(lx - 9.0f,  ay, lx + 6.0f, ay - 9.0f,  lx + 6.0f, ay + 9.0f,  255, 224, 32, 255);
-
-    DrawSolidTri2D(rx + 13.0f, ay, rx - 9.0f, ay - 13.0f, rx - 9.0f, ay + 13.0f, 0, 0, 0, 255);
-    DrawSolidTri2D(rx + 9.0f,  ay, rx - 6.0f, ay - 9.0f,  rx - 6.0f, ay + 9.0f,  255, 224, 32, 255);
+    if (m_pArrowLeftTex)
+    {
+        sprite.SetTexture(m_pArrowLeftTex);
+        sprite.SetRGBA(255, 255, 255, 255);
+        sprite.SetPositionAndSize(-116.0f - pulse, 104.0f, 32.0f, 32.0f);
+        sprite.Draw();
+    };
+    if (m_pArrowRightTex)
+    {
+        sprite.SetTexture(m_pArrowRightTex);
+        sprite.SetRGBA(255, 255, 255, 255);
+        sprite.SetPositionAndSize(116.0f + pulse, 104.0f, 32.0f, 32.0f);
+        sprite.Draw();
+    };
 
     // Crisp Prize label + text inside a dark semi-transparent bottom-left strip.
-    DrawSolidRect2D(-296.0f, 126.0f, 272.0f, 44.0f, 0, 0, 0, 165);
+    DrawSolidRect2D(-296.0f, 128.0f, 272.0f, 40.0f, 0, 0, 0, 165);
 
     CGameFont::SetHeightScaled(1.6f);
     CGameFont::SetRGBA(255, 220, 80, 255);

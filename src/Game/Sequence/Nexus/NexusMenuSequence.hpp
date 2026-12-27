@@ -58,7 +58,10 @@ private:
     float       m_fDisplayAngle;
     float       m_fTargetAngle;
     float       m_fArrowPulse;
+    Rt2dObject* m_pPrizeHeaderObj;
     Rt2dObject* m_apPrizeObj[4][2];
     RwTexture*  m_apTourneyFlagTex[5];
     RwTexture*  m_apTourneyLabelTex[5];
+    RwTexture*  m_pArrowLeftTex;
+    RwTexture*  m_pArrowRightTex;
 };
