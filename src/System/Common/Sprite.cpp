@@ -91,6 +91,14 @@ CSprite::CSprite(void)
 , m_fRotate(0.0f)
 , m_pTexture(nullptr)
 , m_bCameraCheckFlag(false)
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+, m_fVirtX(0.0f)
+, m_fVirtY(0.0f)
+, m_fVirtW(0.0f)
+, m_fVirtH(0.0f)
+, m_bHasVirtPos(false)
+, m_bHasVirtSize(false)
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 {
 #ifdef TMNT2_BUILD_EU
     for (int32 i = 0; i < COUNT_OF(m_aColor); ++i)
@@ -191,6 +199,9 @@ void CSprite::SetTextureAndResize(RwTexture* pTexture)
     
     m_fW = static_cast<float>(RwRasterGetWidth(pRwRaster));
     m_fH = static_cast<float>(RwRasterGetHeight(pRwRaster));
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    m_bHasVirtSize = false;
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 };
 
 
@@ -222,6 +233,12 @@ void CSprite::SetPositionAndSize(float x, float y, float w, float h)
     ASSERT(m_fVirtualScreenH != 0.0f);
 
 #if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    m_fVirtX = x;
+    m_fVirtY = y;
+    m_fVirtW = w;
+    m_fVirtH = h;
+    m_bHasVirtPos = true;
+    m_bHasVirtSize = true;
     if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
     {
         CHudLayout::TransformVirtualPos(x, y, &m_fX, &m_fY);
@@ -245,6 +262,10 @@ void CSprite::SetPositionAndSizeRealScreen(float x, float y, float w, float h)
 
     m_fW = w;
     m_fH = h;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    m_bHasVirtPos = false;
+    m_bHasVirtSize = false;
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 };
 
 
@@ -254,6 +275,9 @@ void CSprite::Resize(float w, float h)
     ASSERT(m_fVirtualScreenH != 0.0f);
 
 #if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    m_fVirtW = w;
+    m_fVirtH = h;
+    m_bHasVirtSize = true;
     if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
     {
         CHudLayout::TransformVirtualSize(w, h, &m_fW, &m_fH);
@@ -274,6 +298,12 @@ void CSprite::ResizeStrict(float w, float h)
     ASSERT(m_fVirtualScreenW != 0.0f);
     ASSERT(m_fVirtualScreenH != 0.0f);
 
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    m_fVirtW = w;
+    m_fVirtH = h;
+    m_bHasVirtSize = true;
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
     float scaleW = static_cast<float>(CScreen::Width()) / m_fVirtualScreenW;
     float scaleH = static_cast<float>(CScreen::Height()) / m_fVirtualScreenH;
 
@@ -288,6 +318,9 @@ void CSprite::ResizeRealScreen(float w, float h)
 {
     m_fW = w;
     m_fH = h;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    m_bHasVirtSize = false;
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 };
 
 
@@ -297,6 +330,9 @@ void CSprite::Move(float x, float y)
     ASSERT(m_fVirtualScreenH != 0.0f);
 
 #if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    m_fVirtX = x;
+    m_fVirtY = y;
+    m_bHasVirtPos = true;
     if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
     {
         CHudLayout::TransformVirtualPos(x, y, &m_fX, &m_fY);
@@ -316,10 +352,24 @@ void CSprite::Draw(void) const
 
     RwIm2DVertex aVertices[4];
 
-    float x0 = m_fX - (m_fOffsetX * m_fW);
-    float y0 = m_fY - (m_fOffsetY * m_fH);
-    float x1 = x0 + m_fW;
-    float y1 = y0 + m_fH;
+    float drawX = m_fX;
+    float drawY = m_fY;
+    float drawW = m_fW;
+    float drawH = m_fH;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
+    {
+        if (m_bHasVirtPos)
+            CHudLayout::TransformVirtualPos(m_fVirtX, m_fVirtY, &drawX, &drawY);
+        if (m_bHasVirtSize)
+            CHudLayout::TransformVirtualSize(m_fVirtW, m_fVirtH, &drawW, &drawH);
+    };
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
+    float x0 = drawX - (m_fOffsetX * drawW);
+    float y0 = drawY - (m_fOffsetY * drawH);
+    float x1 = x0 + drawW;
+    float y1 = y0 + drawH;
 
 #if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
     if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
@@ -376,10 +426,24 @@ void CSprite::DrawRotate(void) const
 
     RwIm2DVertex aVertices[4];
 
-    float x0 = m_fX - (m_fOffsetX * m_fW);
-    float y0 = m_fY - (m_fOffsetY * m_fH);
-    float x1 = x0 + m_fW;
-    float y1 = y0 + m_fH;
+    float drawX = m_fX;
+    float drawY = m_fY;
+    float drawW = m_fW;
+    float drawH = m_fH;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
+    {
+        if (m_bHasVirtPos)
+            CHudLayout::TransformVirtualPos(m_fVirtX, m_fVirtY, &drawX, &drawY);
+        if (m_bHasVirtSize)
+            CHudLayout::TransformVirtualSize(m_fVirtW, m_fVirtH, &drawW, &drawH);
+    };
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
+    float x0 = drawX - (m_fOffsetX * drawW);
+    float y0 = drawY - (m_fOffsetY * drawH);
+    float x1 = x0 + drawW;
+    float y1 = y0 + drawH;
 
 #if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
     if (CHudLayout::GetActiveScope() != CHudLayout::ELEM_NONE)
@@ -407,11 +471,11 @@ void CSprite::DrawRotate(void) const
 
     for (int32 i = 0; i < COUNT_OF(aVertices); ++i)
     {
-        float tmp_x = xy_vertex[i].x - (x0 + (m_fW * 0.5f));
-        float tmp_y = xy_vertex[i].y - (y0 + (m_fH * 0.5f));
+        float tmp_x = xy_vertex[i].x - (x0 + (drawW * 0.5f));
+        float tmp_y = xy_vertex[i].y - (y0 + (drawH * 0.5f));
 
-        float x = CosFloat(m_fRotate) * (tmp_x) - SinFloat(m_fRotate) * (tmp_y) + (x0 + (m_fW * 0.5f));
-        float y = SinFloat(m_fRotate) * (tmp_x) + CosFloat(m_fRotate) * (tmp_y) + (y0 + (m_fH * 0.5f));
+        float x = CosFloat(m_fRotate) * (tmp_x) - SinFloat(m_fRotate) * (tmp_y) + (x0 + (drawW * 0.5f));
+        float y = SinFloat(m_fRotate) * (tmp_x) + CosFloat(m_fRotate) * (tmp_y) + (y0 + (drawH * 0.5f));
 
 #ifdef TMNT2_BUILD_EU
         RwRGBA color = m_aColor[i];

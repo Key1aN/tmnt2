@@ -22,6 +22,9 @@
 
 #if defined(TARGET_PC)
 #include "System/PC/PCModFeatures.hpp"
+#if defined(TMNT2_DEBUG_TOOLS)
+#include "Game/Component/Gauge/HudLayout.hpp"
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 #endif /* defined(TARGET_PC) */
 
 
@@ -1075,90 +1078,96 @@ void COptions::Draw(void)
 {
     CSystem2D::PushRenderState();
 
+    bool bDrawPanelSprites = true;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    bDrawPanelSprites = CHudLayout::PushScope(CHudLayout::ELEM_OPTIONS_PANEL);
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
+    if (bDrawPanelSprites)
+    {
 #ifdef TMNT2_BUILD_EU
-    if (m_bExtExitPipe)
-    {
-        if (m_aOptionBase[1].Flag)
-            m_aOptionBase[1].Sprite.Draw();
-        
-        if (m_aOptionBase[2].Flag)
-            m_aOptionBase[2].Sprite.Draw();
-        
-        if (m_aOptionBase[0].Flag)
-            m_aOptionBase[0].Sprite.Draw();
-    }
-    else
-    {
+        if (m_bExtExitPipe)
+        {
+            if (m_aOptionBase[1].Flag)
+                m_aOptionBase[1].Sprite.Draw();
+
+            if (m_aOptionBase[2].Flag)
+                m_aOptionBase[2].Sprite.Draw();
+
+            if (m_aOptionBase[0].Flag)
+                m_aOptionBase[0].Sprite.Draw();
+        }
+        else
+        {
+            for (int32 i = 0; i < COUNT_OF(m_aOptionBase); ++i)
+            {
+                if (m_aOptionBase[i].Flag)
+                    m_aOptionBase[i].Sprite.Draw();
+            };
+        };
+#else /* TMNT2_BUILD_EU */
         for (int32 i = 0; i < COUNT_OF(m_aOptionBase); ++i)
         {
             if (m_aOptionBase[i].Flag)
                 m_aOptionBase[i].Sprite.Draw();
         };
-    };
-#else /* TMNT2_BUILD_EU */
-    for (int32 i = 0; i < COUNT_OF(m_aOptionBase); ++i)
-    {
-        if (m_aOptionBase[i].Flag)
-            m_aOptionBase[i].Sprite.Draw();
-    };
 #endif /* TMNT2_BUILD_EU */
-    
-    if (m_SelectPad.Flag)
-        m_SelectPad.Sprite.Draw();
 
-    for (int32 i = 0; i < COUNT_OF(m_Switch); i += 2)
-    {
-        //
-        //  Left
-        //
-        if (m_Switch[i + 0].Flag)
-            m_Switch[i + 0].Sprite.Draw();
+        if (m_SelectPad.Flag)
+            m_SelectPad.Sprite.Draw();
 
-        //
-        //  Right
-        //
-        if (m_Switch[i + 1].Flag)
-            m_Switch[i + 1].Sprite.Draw();
-    };
-
-    for (int32 i = 0; i < COUNT_OF(m_Volume); ++i)
-    {
-        for (int32 j = 0; j < COUNT_OF(m_Volume[0]); ++j)
+        for (int32 i = 0; i < COUNT_OF(m_Switch); i += 2)
         {
-            if (m_Volume[i][j].Flag)
-                m_Volume[i][j].Sprite.Draw();
+            if (m_Switch[i + 0].Flag)
+                m_Switch[i + 0].Sprite.Draw();
+
+            if (m_Switch[i + 1].Flag)
+                m_Switch[i + 1].Sprite.Draw();
         };
+
+        for (int32 i = 0; i < COUNT_OF(m_Volume); ++i)
+        {
+            for (int32 j = 0; j < COUNT_OF(m_Volume[0]); ++j)
+            {
+                if (m_Volume[i][j].Flag)
+                    m_Volume[i][j].Sprite.Draw();
+            };
+        };
+
+        for (int32 i = 0; i < COUNT_OF(m_Resolution); ++i)
+        {
+            if (m_Resolution[i].Flag)
+                m_Resolution[i].Sprite.Draw();
+        };
+
+        if (m_PasswordObj[0].Flag)
+            m_PasswordObj[0].Sprite.Draw();
+
+        for (int32 i = 0; i < (COUNT_OF(m_PasswordFrame) / 2); ++i)
+        {
+            if (m_PasswordFrame[i].Flag)
+                m_PasswordFrame[i].Sprite.Draw();
+
+            if (m_PasswordFrame[i + 7].Flag)
+                m_PasswordFrame[i + 7].Sprite.Draw();
+        };
+
+        if (m_PasswordObj[1].Flag)
+            m_PasswordObj[1].Sprite.Draw();
+
+        if (m_PasswordObj[2].Flag)
+            m_PasswordObj[2].Sprite.Draw();
+
+        if (m_ConfigCur.Flag)
+            m_ConfigCur.Sprite.Draw();
+
+        if (m_Cursor.Flag)
+            m_Cursor.Sprite.DrawRotate();
+
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+        CHudLayout::PopScope();
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
     };
-
-    for (int32 i = 0; i < COUNT_OF(m_Resolution); ++i)
-    {
-        if (m_Resolution[i].Flag)
-            m_Resolution[i].Sprite.Draw();
-    };
-
-    if (m_PasswordObj[0].Flag)
-        m_PasswordObj[0].Sprite.Draw();
-
-    for (int32 i = 0; i < (COUNT_OF(m_PasswordFrame) / 2); ++i)
-    {
-        if (m_PasswordFrame[i].Flag)
-            m_PasswordFrame[i].Sprite.Draw();
-
-        if (m_PasswordFrame[i + 7].Flag)
-            m_PasswordFrame[i + 7].Sprite.Draw();
-    };
-
-    if (m_PasswordObj[1].Flag)
-        m_PasswordObj[1].Sprite.Draw();
-
-    if (m_PasswordObj[2].Flag)
-        m_PasswordObj[2].Sprite.Draw();
-
-    if (m_ConfigCur.Flag)
-        m_ConfigCur.Sprite.Draw();
-
-    if (m_Cursor.Flag)
-        m_Cursor.Sprite.DrawRotate();
 
     if (m_InfoBar.Flag)
         m_InfoBar.Sprite.Draw();
@@ -1167,139 +1176,217 @@ void COptions::Draw(void)
 
     if (m_WindowTitle.Flag)
     {
-        CGameFont::SetHeightScaled(m_WindowTitle.Height);
-        CGameFont::SetRGBA(m_WindowTitle.Color);
-        CGameFont::Show(CGameText::GetText(m_WindowTitle.TextId),
-                        m_WindowTitle.ScreenPos.x,
-                        m_WindowTitle.ScreenPos.y);
+        bool bDrawTitle = true;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+        bDrawTitle = CHudLayout::PushFontScope(CHudLayout::ELEM_OPTIONS_TITLE);
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+        if (bDrawTitle)
+        {
+            const wchar* pwszTitle = CGameText::GetText(m_WindowTitle.TextId);
+            CGameFont::SetHeightScaled(m_WindowTitle.Height);
+            CGameFont::SetRGBA(m_WindowTitle.Color);
+            CGameFont::Show(pwszTitle,
+                            m_WindowTitle.ScreenPos.x,
+                            m_WindowTitle.ScreenPos.y);
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+            float tw = CGameFont::GetStringWidth(pwszTitle);
+            float th = CGameFont::GetHeight();
+            CHudLayout::RecordVirtualRect(CHudLayout::ELEM_OPTIONS_TITLE,
+                                          m_WindowTitle.ScreenPos.x - 4.0f,
+                                          m_WindowTitle.ScreenPos.y - 4.0f,
+                                          m_WindowTitle.ScreenPos.x + tw + 4.0f,
+                                          m_WindowTitle.ScreenPos.y + th + 4.0f);
+            CHudLayout::PopFontScope();
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+        };
     };
 
-    for (int32 i = 0; i < COUNT_OF(m_Index); ++i)
+    bool bDrawPanelText = true;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    bDrawPanelText = CHudLayout::PushFontScope(CHudLayout::ELEM_OPTIONS_PANEL);
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
+    if (bDrawPanelText)
     {
-        if (m_Index[i].Flag)
+        for (int32 i = 0; i < COUNT_OF(m_Index); ++i)
         {
-            CGameFont::SetHeightScaled(m_Index[i].Height);
-            CGameFont::SetRGBA(m_Index[i].Color);
-
-            if (IsLineBlocked(i))
-                CGameFont::SetRGBA(ToDisabledColor(m_Index[i].Color));
-
-            if (m_Index[i].TextId != GAMETEXT_EMPTY)
+            if (m_Index[i].Flag)
             {
-                CGameFont::Show(CGameText::GetText(m_Index[i].TextId),
-                                m_Index[i].ScreenPos.x,
-                                m_Index[i].ScreenPos.y);
-            }
-            else
-            {
-                if (m_Index[i].Text) {
-                    CGameFont::Show(m_Index[i].Text,
+                CGameFont::SetHeightScaled(m_Index[i].Height);
+                CGameFont::SetRGBA(m_Index[i].Color);
+
+                if (IsLineBlocked(i))
+                    CGameFont::SetRGBA(ToDisabledColor(m_Index[i].Color));
+
+                if (m_Index[i].TextId != GAMETEXT_EMPTY)
+                {
+                    CGameFont::Show(CGameText::GetText(m_Index[i].TextId),
                                     m_Index[i].ScreenPos.x,
                                     m_Index[i].ScreenPos.y);
+                }
+                else
+                {
+                    if (m_Index[i].Text)
+                    {
+                        CGameFont::Show(m_Index[i].Text,
+                                        m_Index[i].ScreenPos.x,
+                                        m_Index[i].ScreenPos.y);
+                    };
                 };
             };
         };
-    };
 
-    for (int32 i = 0; i < COUNT_OF(m_OnOff); ++i)
-    {
-        if (m_OnOff[i].Flag)
+        for (int32 i = 0; i < COUNT_OF(m_OnOff); ++i)
         {
-            CGameFont::SetHeightScaled(m_OnOff[i].Height);
-            CGameFont::SetRGBA(m_OnOff[i].Color);
+            if (m_OnOff[i].Flag)
+            {
+                CGameFont::SetHeightScaled(m_OnOff[i].Height);
+                CGameFont::SetRGBA(m_OnOff[i].Color);
 
-            if (m_OnOff[i].TextId != GAMETEXT_EMPTY)
-            {
-                CGameFont::Show(CGameText::GetText(m_OnOff[i].TextId),
-                                m_OnOff[i].ScreenPos.x,
-                                m_OnOff[i].ScreenPos.y);
-            }
-            else if (m_OnOff[i].Text)
-            {
-                CGameFont::Show(m_OnOff[i].Text,
-                                m_OnOff[i].ScreenPos.x,
-                                m_OnOff[i].ScreenPos.y);
+                if (m_OnOff[i].TextId != GAMETEXT_EMPTY)
+                {
+                    CGameFont::Show(CGameText::GetText(m_OnOff[i].TextId),
+                                    m_OnOff[i].ScreenPos.x,
+                                    m_OnOff[i].ScreenPos.y);
+                }
+                else if (m_OnOff[i].Text)
+                {
+                    CGameFont::Show(m_OnOff[i].Text,
+                                    m_OnOff[i].ScreenPos.x,
+                                    m_OnOff[i].ScreenPos.y);
+                };
             };
         };
-    };
 
-    for (int32 i = 0; i < COUNT_OF(m_KeyboardFont); ++i)
-    {
-        if (m_KeyboardFont[i].Flag)
+        for (int32 i = 0; i < COUNT_OF(m_KeyboardFont); ++i)
         {
-            CGameFont::SetHeightScaled(m_KeyboardFont[i].Height);
-            CGameFont::SetRGBA(m_KeyboardFont[i].Color);
-            CGameFont::Show(m_KeyboardFont[i].Text,
-                            m_KeyboardFont[i].ScreenPos.x,
-                            m_KeyboardFont[i].ScreenPos.y);
+            if (m_KeyboardFont[i].Flag)
+            {
+                CGameFont::SetHeightScaled(m_KeyboardFont[i].Height);
+                CGameFont::SetRGBA(m_KeyboardFont[i].Color);
+                CGameFont::Show(m_KeyboardFont[i].Text,
+                                m_KeyboardFont[i].ScreenPos.x,
+                                m_KeyboardFont[i].ScreenPos.y);
+            };
         };
-    };
 
-    if (m_PasswordOk.Flag)
-    {
-        CGameFont::SetHeightScaled(m_PasswordOk.Height);
-        CGameFont::SetRGBA(m_PasswordOk.Color);
-        CGameFont::Show(CGameText::GetText(m_PasswordOk.TextId),
-                        m_PasswordOk.ScreenPos.x,
-                        m_PasswordOk.ScreenPos.y);
-    };
+        if (m_PasswordOk.Flag)
+        {
+            CGameFont::SetHeightScaled(m_PasswordOk.Height);
+            CGameFont::SetRGBA(m_PasswordOk.Color);
+            CGameFont::Show(CGameText::GetText(m_PasswordOk.TextId),
+                            m_PasswordOk.ScreenPos.x,
+                            m_PasswordOk.ScreenPos.y);
+        };
 
 #ifdef TMNT2_FEATURE_DISPLAYRESO
-    if (m_ResolutionFont.Flag)
-    {
-        CGameFont::SetHeightScaled(m_ResolutionFont.Height);
-        CGameFont::SetRGBA(m_ResolutionFont.Color);
-        CGameFont::Show(m_ResolutionFont.Text,
-                        m_ResolutionFont.ScreenPos.x,
-                        m_ResolutionFont.ScreenPos.y);
-    };
+        if (m_ResolutionFont.Flag)
+        {
+            CGameFont::SetHeightScaled(m_ResolutionFont.Height);
+            CGameFont::SetRGBA(m_ResolutionFont.Color);
+            CGameFont::Show(m_ResolutionFont.Text,
+                            m_ResolutionFont.ScreenPos.x,
+                            m_ResolutionFont.ScreenPos.y);
+        };
 #endif /* TMNT2_FEATURE_DISPLAYRESO */
 
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+        CHudLayout::PopFontScope();
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+    };
+
 #ifdef TMNT2_BUILD_EU
-    CSystem2D::PushRenderState();
-
-    CGameFont::SetHeightScaled(2.0f);
-    CGameFont::SetRGBA(255, 255, 255, 255);
-
-    const wchar* pwszText = CGameText::GetText(GAMETEXT_EU_HELP_7);
-
-    if (CGameFont::GetStringWidth(pwszText) >= 500.0f)
+    bool bDrawFooter = true;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    bDrawFooter = CHudLayout::PushFontScope(CHudLayout::ELEM_OPTIONS_FOOTER);
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+    if (bDrawFooter)
     {
-        Rt2dBBox bbox;
-        bbox.x = -272.0f;
-        bbox.y = -230.0f;
-        bbox.w =  500.0f;
-        bbox.h =   60.0f;
+        CSystem2D::PushRenderState();
 
-        CGameFont::Flow(pwszText, &bbox);
-    }
-    else
-    {
-        CGameFont::Show(pwszText, -272.0f, 190.0f);
+        CGameFont::SetHeightScaled(2.0f);
+        CGameFont::SetRGBA(255, 255, 255, 255);
+
+        const wchar* pwszText = CGameText::GetText(GAMETEXT_EU_HELP_7);
+
+        if (CGameFont::GetStringWidth(pwszText) >= 500.0f)
+        {
+            Rt2dBBox bbox;
+            bbox.x = -272.0f;
+            bbox.y = -230.0f;
+            bbox.w =  500.0f;
+            bbox.h =   60.0f;
+
+            CGameFont::Flow(pwszText, &bbox);
+        }
+        else
+        {
+            CGameFont::Show(pwszText, -272.0f, 190.0f);
+        };
+
+        CSystem2D::PopRenderState();
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+        CHudLayout::PopFontScope();
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
     };
-
-    CSystem2D::PopRenderState();
 #else /* TMNT2_BUILD_EU */
-    if (m_HelpOK.Flag)
-    {       
-        CGameFont::SetHeightScaled(m_HelpOK.Height);
-        CGameFont::SetRGBA(m_HelpOK.Color);
-        CGameFont::Show(CGameText::GetText(m_HelpOK.TextId),
-                        m_HelpOK.ScreenPos.x,
-                        m_HelpOK.ScreenPos.y);
-    };
-
-    if (m_HelpCANCEL.Flag)
+    if (m_HelpOK.Flag || m_HelpCANCEL.Flag)
     {
-        CGameFont::SetHeightScaled(m_HelpCANCEL.Height);
-        CGameFont::SetRGBA(m_HelpCANCEL.Color);
-        CGameFont::Show(CGameText::GetText(m_HelpCANCEL.TextId),
-                        m_HelpCANCEL.ScreenPos.x,
-                        m_HelpCANCEL.ScreenPos.y);
+        bool bDrawFooter = true;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+        bDrawFooter = CHudLayout::PushFontScope(CHudLayout::ELEM_OPTIONS_FOOTER);
+        float fMinX = 1e6f, fMinY = 1e6f, fMaxX = -1e6f, fMaxY = -1e6f;
+        bool bHasFooterRect = false;
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+        if (bDrawFooter)
+        {
+            if (m_HelpOK.Flag)
+            {
+                const wchar* pwszOk = CGameText::GetText(m_HelpOK.TextId);
+                CGameFont::SetHeightScaled(m_HelpOK.Height);
+                CGameFont::SetRGBA(m_HelpOK.Color);
+                CGameFont::Show(pwszOk,
+                                m_HelpOK.ScreenPos.x,
+                                m_HelpOK.ScreenPos.y);
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+                float fw = CGameFont::GetStringWidth(pwszOk);
+                float fh = CGameFont::GetHeight();
+                if (m_HelpOK.ScreenPos.x < fMinX) fMinX = m_HelpOK.ScreenPos.x;
+                if (m_HelpOK.ScreenPos.y < fMinY) fMinY = m_HelpOK.ScreenPos.y;
+                if (m_HelpOK.ScreenPos.x + fw > fMaxX) fMaxX = m_HelpOK.ScreenPos.x + fw;
+                if (m_HelpOK.ScreenPos.y + fh > fMaxY) fMaxY = m_HelpOK.ScreenPos.y + fh;
+                bHasFooterRect = true;
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+            };
+
+            if (m_HelpCANCEL.Flag)
+            {
+                const wchar* pwszCancel = CGameText::GetText(m_HelpCANCEL.TextId);
+                CGameFont::SetHeightScaled(m_HelpCANCEL.Height);
+                CGameFont::SetRGBA(m_HelpCANCEL.Color);
+                CGameFont::Show(pwszCancel,
+                                m_HelpCANCEL.ScreenPos.x,
+                                m_HelpCANCEL.ScreenPos.y);
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+                float fw = CGameFont::GetStringWidth(pwszCancel);
+                float fh = CGameFont::GetHeight();
+                if (m_HelpCANCEL.ScreenPos.x < fMinX) fMinX = m_HelpCANCEL.ScreenPos.x;
+                if (m_HelpCANCEL.ScreenPos.y < fMinY) fMinY = m_HelpCANCEL.ScreenPos.y;
+                if (m_HelpCANCEL.ScreenPos.x + fw > fMaxX) fMaxX = m_HelpCANCEL.ScreenPos.x + fw;
+                if (m_HelpCANCEL.ScreenPos.y + fh > fMaxY) fMaxY = m_HelpCANCEL.ScreenPos.y + fh;
+                bHasFooterRect = true;
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+            };
+
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+            if (bHasFooterRect)
+                CHudLayout::RecordVirtualRect(CHudLayout::ELEM_OPTIONS_FOOTER, fMinX - 4.0f, fMinY - 4.0f, fMaxX + 4.0f, fMaxY + 4.0f);
+            CHudLayout::PopFontScope();
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+        };
     };
 #endif /* TMNT2_BUILD_EU */
 };
-
 
 void COptions::Initialize(void)
 {

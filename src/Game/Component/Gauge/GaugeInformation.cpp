@@ -1105,21 +1105,16 @@ void CGaugeInformation_Container::BossGaugeDrawSub(int32 no)
     CSystem2D::PushRenderState();
     
 #if defined(TMNT2_DEBUG_TOOLS)
-    if (CHudLayout::IsEnabled())
+    if (CHudLayout::PushFontScope(CHudLayout::ELEM_BOSS_HP))
     {
-        const CHudLayout::CONFIG& cfg = CHudLayout::Config(CHudLayout::ELEM_BOSS_HP);
-        float px = 0.0f, py = 0.0f;
-        CHudLayout::TransformVirtualPos(268.0f, 175.0f - fOfsY, &px, &py);
-        float rtX = (px / static_cast<float>(CScreen::Width())) * 640.0f - 320.0f;
-        float rtY = (py / static_cast<float>(CScreen::Height())) * 480.0f - 240.0f;
-        CGameFont::SetHeightScaled(2.0f * cfg.m_fScale);
+        CGameFont::SetHeightScaled(2.0f);
         CGameFont::SetRGBA(255, 255, 255, 255);
         CGameFont::Show(pwszEnemyName,
-                        rtX - CGameFont::GetStringWidth(pwszEnemyName),
-                        rtY);
-    }
-    else
-#endif /* defined(TMNT2_DEBUG_TOOLS) */
+                        268.0f - CGameFont::GetStringWidth(pwszEnemyName),
+                        175.0f - fOfsY);
+        CHudLayout::PopFontScope();
+    };
+#else
     {
         CGameFont::SetHeightScaled(2.0f);
         CGameFont::SetRGBA(255, 255, 255, 255);
@@ -1127,6 +1122,7 @@ void CGaugeInformation_Container::BossGaugeDrawSub(int32 no)
                         268.0f - CGameFont::GetStringWidth(pwszEnemyName),
                         175.0f - fOfsY);
     };
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
                     
     CSystem2D::PopRenderState();
 

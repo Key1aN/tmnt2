@@ -212,6 +212,32 @@ namespace
     };
 
 
+    static bool IsHudMenuSequence(int32 label)
+    {
+        return (label == PROCLABEL_SEQ_TITLE) || (label == PROCLABEL_SEQ_OPTIONS);
+    };
+
+
+    static bool IsHudEditorSequence(int32 label)
+    {
+        return IsGameplaySequence(label) || IsHudMenuSequence(label);
+    };
+
+
+    static bool IsElementForSequence(CHudLayout::ELEMENT elem, int32 label)
+    {
+        if (label == PROCLABEL_SEQ_TITLE)
+            return (elem == CHudLayout::ELEM_TITLE_MENU);
+        if (label == PROCLABEL_SEQ_OPTIONS)
+        {
+            return (elem == CHudLayout::ELEM_OPTIONS_PANEL) ||
+                   (elem == CHudLayout::ELEM_OPTIONS_TITLE) ||
+                   (elem == CHudLayout::ELEM_OPTIONS_FOOTER);
+        };
+        return (elem >= CHudLayout::ELEM_PLAYER_HP) && (elem <= CHudLayout::ELEM_PARRY_DEBUG);
+    };
+
+
     static const char* DifficultyName(GAMETYPES::DIFFICULTY difficulty)
     {
         switch (difficulty)
@@ -974,7 +1000,8 @@ public:
             return;
         };
 
-        if (CHudLayout::IsEditorOpen() && !bAvailable)
+        bool bHudSeq = IsHudEditorSequence(currentLabel);
+        if (CHudLayout::IsEditorOpen() && !bHudSeq)
         {
             CHudLayout::SetEditorOpen(false);
             if (m_bHudEditorPaused && (m_iPausedLabel != PROCESSTYPES::LABEL_EOL))
@@ -985,7 +1012,7 @@ public:
             };
         };
 
-        if (CHudLayout::IsAvailable() && CPCSpecific::IsKeyTrigger(DIK_F10) && (bAvailable || CHudLayout::IsEditorOpen()))
+        if (CHudLayout::IsAvailable() && CPCSpecific::IsKeyTrigger(DIK_F10) && (bHudSeq || CHudLayout::IsEditorOpen()))
         {
             if (CHudLayout::IsEditorOpen())
                 CHudLayout::SetEditorOpen(false);
@@ -998,7 +1025,7 @@ public:
         };
 
         // Sync pause state with HUD Editor (handles both F10 and live POST /hud/editor).
-        if (CHudLayout::IsEditorOpen() && bAvailable)
+        if (CHudLayout::IsEditorOpen() && bHudSeq)
         {
             bool bWantPause = CHudLayout::IsEditorPauseEnabled();
             if (bWantPause && !m_bHudEditorPaused && !m_bOpen)
@@ -1280,6 +1307,24 @@ public:
         if (!IsGameplaySequence(currentLabel))
         {
 #if defined(TMNT2_IMGUI)
+            if (IsHudMenuSequence(currentLabel) && CHudLayout::IsEditorOpen())
+            {
+                bool bOpenedScene = false;
+                if (!CCamera::CameraCurrent())
+                    bOpenedScene = CSystem2D::BeginScene();
+                if (CCamera::CameraCurrent())
+                {
+                    if (!DrawHudEditorImGui(currentLabel))
+                        CPCDebugImGui::MarkHidden();
+                }
+                else
+                {
+                    CPCDebugImGui::MarkHidden();
+                };
+                if (bOpenedScene)
+                    CSystem2D::EndScene();
+                return;
+            };
             CPCDebugImGui::MarkHidden();
 #endif
             return;
@@ -1341,7 +1386,7 @@ public:
         else if (CHudLayout::IsEditorOpen())
         {
 #if defined(TMNT2_IMGUI)
-            if (!DrawHudEditorImGui())
+            if (!DrawHudEditorImGui(currentLabel))
                 CPCDebugImGui::MarkHidden();
 #endif
         }
@@ -5928,16 +5973,66 @@ private:
     };
 
 
-    void DrawOverhaulText(const char* pszText, float px, float py, float pixelHeight, const RwRGBA& color, bool bCenter) const
+    float MeasureOverhaulTextWidth(const char* pszText, float pixelHeight, bool bUnstretch) const
     {
-        // Pixel position -> the font's virtual screen space.
+        if (!pszText || !pszText[0] || !CGameFont::IsOpen())
+            return 0.0f;
+
         float sw = static_cast<float>(CScreen::Width());
         float sh = static_cast<float>(CScreen::Height());
+        if (bUnstretch)
+        {
+            float ox = 0.0f, oy = 0.0f, ow = 0.0f, oh = 0.0f;
+            Rt2dDeviceGetMetric(&ox, &oy, &ow, &oh);
+            Rt2dDeviceSetMetric(0.0f, 0.0f, sw, sh);
+            float w = CGameFont::GetStringWidth(pszText, pixelHeight);
+            Rt2dDeviceSetMetric(ox, oy, ow, oh);
+            return w;
+        };
+        float height = pixelHeight * (CSprite::m_fVirtualScreenH / sh);
+        return CGameFont::GetStringWidth(pszText, height) * (sw / CSprite::m_fVirtualScreenW);
+    };
+
+
+    void DrawOverhaulText(const char* pszText, float px, float py, float pixelHeight, const RwRGBA& color,
+                          bool bCenter, bool bUnstretch = true, bool bRightAlign = false) const
+    {
+        float sw = static_cast<float>(CScreen::Width());
+        float sh = static_cast<float>(CScreen::Height());
+
+        if (bUnstretch)
+        {
+            float ox = 0.0f, oy = 0.0f, ow = 0.0f, oh = 0.0f;
+            Rt2dDeviceGetMetric(&ox, &oy, &ow, &oh);
+            Rt2dDeviceSetMetric(0.0f, 0.0f, sw, sh);
+
+            float strW = CGameFont::GetStringWidth(pszText, pixelHeight);
+            float x = px;
+            if (bCenter)
+                x -= (strW * 0.5f);
+            else if (bRightAlign)
+                x -= strW;
+
+            float shadow = MaxF(0.8f, pixelHeight * 0.08f);
+            CGameFont::SetHeight(pixelHeight);
+            CGameFont::SetRGBA(0x00, 0x00, 0x00, 0xE0);
+            CGameFont::Show(pszText, x + shadow, py + shadow);
+            CGameFont::SetRGBA(color.red, color.green, color.blue, color.alpha);
+            CGameFont::Show(pszText, x, py);
+
+            Rt2dDeviceSetMetric(ox, oy, ow, oh);
+            return;
+        };
+
+        // Pixel position -> the font's virtual screen space.
         float height = pixelHeight * (CSprite::m_fVirtualScreenH / sh);
         float vx = CSprite::m_fVirtualScreenX + ((px / sw) * CSprite::m_fVirtualScreenW);
         float vy = CSprite::m_fVirtualScreenY + ((py / sh) * CSprite::m_fVirtualScreenH);
+        float strW = CGameFont::GetStringWidth(pszText, height);
         if (bCenter)
-            vx -= (CGameFont::GetStringWidth(pszText, height) * 0.5f);
+            vx -= (strW * 0.5f);
+        else if (bRightAlign)
+            vx -= strW;
 
         float shadow = MaxF(0.6f, height * 0.07f);
         CGameFont::SetHeight(height);
@@ -6058,16 +6153,19 @@ private:
             char m_szText[160];
             float m_fX;
             float m_fY;
+            float m_fHeight;
             RwRGBA m_color;
+            bool m_bUnstretch;
+            bool m_bRightAlign;
         };
 
         HUDTEXT aText[80];
         int32 nText = 0;
 
-        const float barW = 110.0f * scale;
-        const float barH = 6.0f * scale;
         const float textH = 11.0f * scale;
+        const float debugH = 8.5f * scale;
         const float blockY = sh * 0.705f;
+        const bool bUseHudLayout = CHudLayout::IsEnabled();
 
         for (int32 no = 0; no < GAMETYPES::PLAYERS_MAX; ++no)
         {
@@ -6083,72 +6181,115 @@ private:
             float x = (sw * 0.035f) + (static_cast<float>(column) * sw * 0.24f);
             float y = blockY;
 
-            const bool bUseHudLayout = CHudLayout::IsEnabled();
             const float colOffset4x3 = static_cast<float>(column) * 154.0f;
 
-            if ((hud.m_fPosture >= 0.0f) && (!bUseHudLayout || CHudLayout::Config(CHudLayout::ELEM_POSTURE).m_bVisible || CHudLayout::IsEditorOpen()))
+            if (hud.m_fPosture >= 0.0f)
             {
-                float px = x, py = y, pScale = scale;
-                if (bUseHudLayout)
-                {
-                    CHudLayout::ComputeCustomElementPos(CHudLayout::ELEM_POSTURE,
-                                                        22.4f + colOffset4x3, 338.4f,
-                                                        110.0f, 6.0f, &px, &py, &pScale);
-                };
-                float pBarW = 110.0f * pScale;
-                float pBarH = 6.0f * pScale;
-
                 RwRGBA fill = { 0xFF, 0xA0, 0x20, 0xF0 };
                 if (hud.m_bPostureBroken)
                     fill = { 0xFF, 0x30, 0x28, 0xF0 };
-                OverhaulBar(s_batch, px, py, pBarW, pBarH, hud.m_fPosture, fill);
-                if (column == 0)
-                    CHudLayout::RecordScreenRect(CHudLayout::ELEM_POSTURE, px, py - (3.0f * pScale), px + pBarW + (78.0f * pScale), py + pBarH + (3.0f * pScale));
 
-                if (nText < COUNT_OF(aText))
+                if (!bUseHudLayout || CHudLayout::Config(CHudLayout::ELEM_POSTURE_BAR).m_bVisible)
                 {
+                    float px = x, py = y, pScale = scale;
+                    if (bUseHudLayout)
+                    {
+                        CHudLayout::ComputeCustomElementPos(CHudLayout::ELEM_POSTURE_BAR,
+                                                            22.4f + colOffset4x3, 338.4f,
+                                                            110.0f, 6.0f, &px, &py, &pScale);
+                    };
+                    float pBarW = 110.0f * pScale;
+                    float pBarH = 6.0f * pScale;
+                    OverhaulBar(s_batch, px, py, pBarW, pBarH, hud.m_fPosture, fill);
+                    if (column == 0)
+                        CHudLayout::RecordScreenRect(CHudLayout::ELEM_POSTURE_BAR, px, py, px + pBarW, py + pBarH);
+                    y = py + pBarH + (6.0f * pScale);
+                };
+
+                if ((nText < COUNT_OF(aText)) && (!bUseHudLayout || CHudLayout::Config(CHudLayout::ELEM_POSTURE_TEXT).m_bVisible))
+                {
+                    float tx = x + (116.0f * scale), ty = blockY - (3.0f * scale), tScale = scale;
+                    bool bUnstretch = true;
+                    if (bUseHudLayout)
+                    {
+                        const CHudLayout::CONFIG& tc = CHudLayout::Config(CHudLayout::ELEM_POSTURE_TEXT);
+                        bUnstretch = tc.m_bUnstretch;
+                        CHudLayout::ComputeCustomElementPos(CHudLayout::ELEM_POSTURE_TEXT,
+                                                            138.4f + colOffset4x3, 335.4f,
+                                                            80.0f, 12.0f, &tx, &ty, &tScale);
+                    };
+                    float lineH = 11.0f * tScale;
                     HUDTEXT& t = aText[nText++];
                     std::snprintf(t.m_szText, sizeof(t.m_szText), "%s",
                                   hud.m_bPostureBroken ? "POSTURE BROKEN - ATTACK!" : "POSTURE");
-                    t.m_fX = px + pBarW + (6.0f * pScale);
-                    t.m_fY = py - (3.0f * pScale);
+                    t.m_fX = tx;
+                    t.m_fY = ty;
+                    t.m_fHeight = lineH;
                     t.m_color = fill;
                     t.m_color.alpha = 0xFF;
-                };
+                    t.m_bUnstretch = bUnstretch;
+                    t.m_bRightAlign = false;
 
-                y = py + pBarH + (6.0f * pScale);
+                    if (column == 0)
+                    {
+                        float tw = MeasureOverhaulTextWidth(t.m_szText, lineH, bUnstretch);
+                        CHudLayout::RecordScreenRect(CHudLayout::ELEM_POSTURE_TEXT, tx, ty, tx + MaxF(tw, 40.0f), ty + lineH);
+                    };
+                };
             };
 
-            if ((hud.m_fBurst >= 0.0f) && (!bUseHudLayout || CHudLayout::Config(CHudLayout::ELEM_COMBO_BREAK).m_bVisible || CHudLayout::IsEditorOpen()))
+            if (hud.m_fBurst >= 0.0f)
             {
-                float bx = x, by = y, bScale = scale;
-                if (bUseHudLayout)
-                {
-                    CHudLayout::ComputeCustomElementPos(CHudLayout::ELEM_COMBO_BREAK,
-                                                        22.4f + colOffset4x3, 350.4f,
-                                                        110.0f, 6.0f, &bx, &by, &bScale);
-                };
-                float bBarW = 110.0f * bScale;
-                float bBarH = 6.0f * bScale;
-
                 RwRGBA fill = { 0xC0, 0x60, 0xFF, 0xF0 };
                 if (hud.m_bBurstReady)
                     fill = { 0xFF, 0xFF, 0xFF, 0xFF };
-                OverhaulBar(s_batch, bx, by, bBarW, bBarH, hud.m_fBurst, fill);
-                if (column == 0)
-                    CHudLayout::RecordScreenRect(CHudLayout::ELEM_COMBO_BREAK, bx, by - (3.0f * bScale), bx + bBarW + (95.0f * bScale), by + bBarH + (3.0f * bScale));
 
-                if (nText < COUNT_OF(aText))
+                if (!bUseHudLayout || CHudLayout::Config(CHudLayout::ELEM_COMBO_BREAK_BAR).m_bVisible)
                 {
+                    float bx = x, by = y, bScale = scale;
+                    if (bUseHudLayout)
+                    {
+                        CHudLayout::ComputeCustomElementPos(CHudLayout::ELEM_COMBO_BREAK_BAR,
+                                                            22.4f + colOffset4x3, 350.4f,
+                                                            110.0f, 6.0f, &bx, &by, &bScale);
+                    };
+                    float bBarW = 110.0f * bScale;
+                    float bBarH = 6.0f * bScale;
+                    OverhaulBar(s_batch, bx, by, bBarW, bBarH, hud.m_fBurst, fill);
+                    if (column == 0)
+                        CHudLayout::RecordScreenRect(CHudLayout::ELEM_COMBO_BREAK_BAR, bx, by, bx + bBarW, by + bBarH);
+                    y = by + bBarH + (6.0f * bScale);
+                };
+
+                if ((nText < COUNT_OF(aText)) && (!bUseHudLayout || CHudLayout::Config(CHudLayout::ELEM_COMBO_BREAK_TEXT).m_bVisible))
+                {
+                    float tx = x + (116.0f * scale), ty = y - (15.0f * scale), tScale = scale;
+                    bool bUnstretch = true;
+                    if (bUseHudLayout)
+                    {
+                        const CHudLayout::CONFIG& tc = CHudLayout::Config(CHudLayout::ELEM_COMBO_BREAK_TEXT);
+                        bUnstretch = tc.m_bUnstretch;
+                        CHudLayout::ComputeCustomElementPos(CHudLayout::ELEM_COMBO_BREAK_TEXT,
+                                                            138.4f + colOffset4x3, 347.4f,
+                                                            95.0f, 12.0f, &tx, &ty, &tScale);
+                    };
+                    float lineH = 11.0f * tScale;
                     HUDTEXT& t = aText[nText++];
                     std::snprintf(t.m_szText, sizeof(t.m_szText), "%s",
                                   hud.m_bBurstReady ? "BREAK READY: GUARD + JUMP" : "COMBO BREAK");
-                    t.m_fX = bx + bBarW + (6.0f * bScale);
-                    t.m_fY = by - (3.0f * bScale);
+                    t.m_fX = tx;
+                    t.m_fY = ty;
+                    t.m_fHeight = lineH;
                     t.m_color = { 0xE0, 0xB0, 0xFF, 0xFF };
-                };
+                    t.m_bUnstretch = bUnstretch;
+                    t.m_bRightAlign = false;
 
-                y = by + bBarH + (6.0f * bScale);
+                    if (column == 0)
+                    {
+                        float tw = MeasureOverhaulTextWidth(t.m_szText, lineH, bUnstretch);
+                        CHudLayout::RecordScreenRect(CHudLayout::ELEM_COMBO_BREAK_TEXT, tx, ty, tx + MaxF(tw, 50.0f), ty + lineH);
+                    };
+                };
             };
 
             if ((hud.m_iCrystal >= 0) && (nText < COUNT_OF(aText)))
@@ -6167,7 +6308,10 @@ private:
                 std::snprintf(t.m_szText, sizeof(t.m_szText), "PARRY %s  %.1fs", s_apszCrystal[c], MaxF(0.0f, hud.m_fCrystalTime));
                 t.m_fX = x;
                 t.m_fY = y;
+                t.m_fHeight = textH;
                 t.m_color = s_aCrystalColor[c];
+                t.m_bUnstretch = true;
+                t.m_bRightAlign = false;
                 y += textH + (2.0f * scale);
             };
 
@@ -6177,14 +6321,16 @@ private:
                 std::snprintf(t.m_szText, sizeof(t.m_szText), "LOCK-ON");
                 t.m_fX = x;
                 t.m_fY = y;
+                t.m_fHeight = textH;
                 t.m_color = { 0xFF, 0xD8, 0x30, 0xFF };
+                t.m_bUnstretch = true;
+                t.m_bRightAlign = false;
             };
         };
 
         // ---- live impact/parry timing diagnostics ----
         // These values come from the same authored hit times and guard state
         // used by the mechanics, so visual contact is never reported as impact.
-        const float debugH = 8.5f * scale;
         int32 attackDebugNum = CCombatOverhaul::GetAttackDebugNum();
         for (int32 i = 0; (i < attackDebugNum) && (nText < COUNT_OF(aText)); ++i)
         {
@@ -6207,30 +6353,56 @@ private:
                           (dbg.m_bSlowdownActive ? "YES" : "NO"));
             t.m_fX = (nx * sw) + (8.0f * scale);
             t.m_fY = (ny * sh) - (22.0f * scale);
+            t.m_fHeight = debugH;
             t.m_color = (dbg.m_bSlowdownActive ?
                          RwRGBA{ 0xFF, 0xD0, 0x40, 0xFF } :
                          RwRGBA{ 0x80, 0xE8, 0xFF, 0xFF });
+            t.m_bUnstretch = true;
+            t.m_bRightAlign = false;
         };
 
-        float parryY = sh * 0.22f;
-        for (int32 no = 0; (no < GAMETYPES::PLAYERS_MAX) && (nText < COUNT_OF(aText)); ++no)
+        if (!bUseHudLayout || CHudLayout::Config(CHudLayout::ELEM_PARRY_DEBUG).m_bVisible)
         {
-            CCombatOverhaul::PARRYDEBUG dbg;
-            if (!CCombatOverhaul::GetParryDebug(no, dbg))
-                continue;
+            float rx = sw - (16.0f * scale);
+            float parryY = sh * 0.22f;
+            float pScale = scale;
+            bool bParryUnstretch = true;
+            if (bUseHudLayout)
+            {
+                const CHudLayout::CONFIG& pc = CHudLayout::Config(CHudLayout::ELEM_PARRY_DEBUG);
+                bParryUnstretch = pc.m_bUnstretch;
+                CHudLayout::ComputeCustomElementPos(CHudLayout::ELEM_PARRY_DEBUG,
+                                                    624.0f, 105.6f,
+                                                    200.0f, 12.0f, &rx, &parryY, &pScale);
+            };
+            float pLineH = 8.5f * pScale;
 
-            const char* pszState = (dbg.m_bActive ? "ACTIVE" :
-                                    (dbg.m_bRecovering ? "MISS RECOVERY" : "READY"));
-            HUDTEXT& t = aText[nText++];
-            std::snprintf(t.m_szText, sizeof(t.m_szText),
-                          "P%d PARRY %s  t %.3f  window %.3f  recovery %.3f",
-                          no + 1, pszState, dbg.m_fElapsed, dbg.m_fWindow, dbg.m_fRecovery);
-            t.m_fX = sw * 0.73f;
-            t.m_fY = parryY;
-            t.m_color = (dbg.m_bActive ? RwRGBA{ 0x70, 0xFF, 0x90, 0xFF } :
-                         (dbg.m_bRecovering ? RwRGBA{ 0xFF, 0x60, 0x48, 0xFF } :
-                          RwRGBA{ 0xC0, 0xC8, 0xD0, 0xD0 }));
-            parryY += debugH + (2.0f * scale);
+            for (int32 no = 0; (no < GAMETYPES::PLAYERS_MAX) && (nText < COUNT_OF(aText)); ++no)
+            {
+                CCombatOverhaul::PARRYDEBUG dbg;
+                if (!CCombatOverhaul::GetParryDebug(no, dbg))
+                    continue;
+
+                const char* pszState = (dbg.m_bActive ? "ACTIVE" :
+                                        (dbg.m_bRecovering ? "MISS RECOVERY" : "READY"));
+                HUDTEXT& t = aText[nText++];
+                std::snprintf(t.m_szText, sizeof(t.m_szText),
+                              "P%d PARRY %s  t %.3f  window %.3f  recovery %.3f",
+                              no + 1, pszState, dbg.m_fElapsed, dbg.m_fWindow, dbg.m_fRecovery);
+                t.m_fX = rx;
+                t.m_fY = parryY;
+                t.m_fHeight = pLineH;
+                t.m_color = (dbg.m_bActive ? RwRGBA{ 0x70, 0xFF, 0x90, 0xFF } :
+                             (dbg.m_bRecovering ? RwRGBA{ 0xFF, 0x60, 0x48, 0xFF } :
+                              RwRGBA{ 0xC0, 0xC8, 0xD0, 0xD0 }));
+                t.m_bUnstretch = bParryUnstretch;
+                t.m_bRightAlign = true;
+
+                float tw = MeasureOverhaulTextWidth(t.m_szText, pLineH, bParryUnstretch);
+                CHudLayout::RecordScreenRect(CHudLayout::ELEM_PARRY_DEBUG,
+                                             rx - MaxF(tw, 80.0f), parryY, rx, parryY + pLineH);
+                parryY += pLineH + (2.0f * pScale);
+            };
         };
 
         // ---- BEFORE / AFTER badge ----
@@ -6265,10 +6437,9 @@ private:
 
             for (int32 i = 0; i < nText; ++i)
             {
-                const bool bDebug = ((aText[i].m_szText[0] == 'A') ||
-                                     (aText[i].m_szText[0] == 'P' && aText[i].m_szText[1] >= '1' && aText[i].m_szText[1] <= '4'));
                 DrawOverhaulText(aText[i].m_szText, aText[i].m_fX, aText[i].m_fY,
-                                 (bDebug ? debugH : textH), aText[i].m_color, false);
+                                 aText[i].m_fHeight, aText[i].m_color, false,
+                                 aText[i].m_bUnstretch, aText[i].m_bRightAlign);
             };
 
             if (bBadge)
@@ -6881,7 +7052,7 @@ private:
     bool m_bAIZoneLabels;
     mutable int32 m_iLastMenuBottom;
     mutable int32 m_iLastMenuRight;
-    bool DrawHudEditorImGui(void) const
+    bool DrawHudEditorImGui(int32 currentLabel) const
     {
 #if defined(TMNT2_IMGUI)
         if (!CPCDebugImGui::BeginFrame(1.0f))
@@ -6895,16 +7066,35 @@ private:
         const float syToClient = (sh > 0.0f) ? (io.DisplaySize.y / sh) : 1.0f;
 
         static int32 s_iDragging = -1;
-        static char s_szStatus[96] = "Drag any HUD box with Left Mouse";
+        static char s_szStatus[96] = "Drag any box with Left Mouse";
+
+        // Auto-select first element relevant to the current screen.
+        CHudLayout::ELEMENT selected = CHudLayout::GetSelectedElement();
+        if (!IsElementForSequence(selected, currentLabel))
+        {
+            for (int32 i = 0; i < CHudLayout::ELEM_NUM; ++i)
+            {
+                CHudLayout::ELEMENT candidate = static_cast<CHudLayout::ELEMENT>(i);
+                if (IsElementForSequence(candidate, currentLabel))
+                {
+                    CHudLayout::SetSelectedElement(candidate);
+                    selected = candidate;
+                    break;
+                };
+            };
+        };
 
         ImDrawList* pDraw = ImGui::GetBackgroundDrawList();
-        const CHudLayout::ELEMENT selected = CHudLayout::GetSelectedElement();
 
         for (int32 i = 0; i < CHudLayout::ELEM_NUM; ++i)
         {
             CHudLayout::ELEMENT elem = static_cast<CHudLayout::ELEMENT>(i);
+            if (!IsElementForSequence(elem, currentLabel))
+                continue;
+
+            const bool bVisible = CHudLayout::Config(elem).m_bVisible;
             float x0 = 0.0f, y0 = 0.0f, x1 = 0.0f, y1 = 0.0f;
-            bool bMeasured = CHudLayout::GetMeasuredBounds(elem, &x0, &y0, &x1, &y1);
+            bool bMeasured = bVisible && CHudLayout::GetMeasuredBounds(elem, &x0, &y0, &x1, &y1);
             if (!bMeasured)
                 CHudLayout::GetFallbackPreviewRect(elem, &x0, &y0, &x1, &y1);
 
@@ -6916,13 +7106,17 @@ private:
             if ((cy1 - cy0) < 18.0f) { cy1 = cy0 + 18.0f; }
 
             bool bSel = (elem == selected);
-            ImU32 colFill = bSel ? IM_COL32(40, 220, 255, 55) : IM_COL32(255, 220, 80, 32);
-            ImU32 colLine = bSel ? IM_COL32(40, 240, 255, 235) : IM_COL32(255, 220, 80, 175);
+            ImU32 colFill = !bVisible ? IM_COL32(120, 120, 120, 28)
+                          : (bSel ? IM_COL32(40, 220, 255, 55) : IM_COL32(255, 220, 80, 32));
+            ImU32 colLine = !bVisible ? IM_COL32(170, 170, 170, 160)
+                          : (bSel ? IM_COL32(40, 240, 255, 235) : IM_COL32(255, 220, 80, 175));
             pDraw->AddRectFilled(ImVec2(cx0, cy0), ImVec2(cx1, cy1), colFill, 3.0f);
             pDraw->AddRect(ImVec2(cx0, cy0), ImVec2(cx1, cy1), colLine, 3.0f, 0, bSel ? 2.5f : 1.5f);
 
             char label[96];
-            std::snprintf(label, sizeof(label), "%s%s", CHudLayout::GetElementName(elem), bMeasured ? "" : " (preview)");
+            std::snprintf(label, sizeof(label), "%s%s",
+                          CHudLayout::GetElementName(elem),
+                          !bVisible ? " (hidden)" : (bMeasured ? "" : " (preview)"));
             pDraw->AddText(ImVec2(cx0 + 4.0f, (cy0 > 18.0f) ? (cy0 - 16.0f) : (cy0 + 2.0f)), colLine, label);
 
             // Interactive drag handle overlay
@@ -6965,29 +7159,39 @@ private:
             };
         };
 
+        const char* pszScreen = (currentLabel == PROCLABEL_SEQ_TITLE) ? "Title Screen"
+                              : ((currentLabel == PROCLABEL_SEQ_OPTIONS) ? "Options Screen" : "Gameplay");
+
         // Compact floating control panel
-        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f - 170.0f, 28.0f), ImGuiCond_FirstUseEver);
-        ImGui::SetNextWindowSize(ImVec2(340.0f, 0.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(ImVec2(io.DisplaySize.x * 0.5f - 180.0f, 24.0f), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(360.0f, 0.0f), ImGuiCond_FirstUseEver);
         if (ImGui::Begin("HUD Layout Editor (F10)", nullptr, ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_AlwaysAutoResize))
         {
+            ImGui::TextDisabled("Screen: %s", pszScreen);
             bool bEnabled = CHudLayout::IsEnabled();
             if (ImGui::Checkbox("Enable Custom HUD Layout", &bEnabled))
                 CHudLayout::SetEnabled(bEnabled);
 
             bool bPause = CHudLayout::IsEditorPauseEnabled();
-            if (ImGui::Checkbox("Pause Game While Editing", &bPause))
+            if (ImGui::Checkbox("Pause While Editing", &bPause))
                 CHudLayout::SetEditorPauseEnabled(bPause);
 
             ImGui::Separator();
+            int32 shownCount = 0;
             for (int32 i = 0; i < CHudLayout::ELEM_NUM; ++i)
             {
-                if (i > 0 && (i != 3))
+                CHudLayout::ELEMENT elem = static_cast<CHudLayout::ELEMENT>(i);
+                if (!IsElementForSequence(elem, currentLabel))
+                    continue;
+                if (shownCount > 0 && (shownCount % 2) != 0)
                     ImGui::SameLine();
-                bool bSel = (static_cast<CHudLayout::ELEMENT>(i) == CHudLayout::GetSelectedElement());
+                ++shownCount;
+
+                bool bSel = (elem == CHudLayout::GetSelectedElement());
                 if (bSel)
                     ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.15f, 0.55f, 0.72f, 1.0f));
-                if (ImGui::Button(CHudLayout::GetElementName(static_cast<CHudLayout::ELEMENT>(i))))
-                    CHudLayout::SetSelectedElement(static_cast<CHudLayout::ELEMENT>(i));
+                if (ImGui::Button(CHudLayout::GetElementName(elem), ImVec2(162.0f, 0.0f)))
+                    CHudLayout::SetSelectedElement(elem);
                 if (bSel)
                     ImGui::PopStyleColor();
             };

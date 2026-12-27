@@ -65,4 +65,12 @@ private:
     float       m_fRotate;
     RwTexture*  m_pTexture;
     bool        m_bCameraCheckFlag;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+    float       m_fVirtX;
+    float       m_fVirtY;
+    float       m_fVirtW;
+    float       m_fVirtH;
+    bool        m_bHasVirtPos;
+    bool        m_bHasVirtSize;
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 };

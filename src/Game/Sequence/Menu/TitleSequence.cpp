@@ -18,6 +18,10 @@
 #include "System/Common/System2D.hpp"
 #include "System/Common/SystemText.hpp"
 
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+#include "Game/Component/Gauge/HudLayout.hpp"
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
 #ifdef TARGET_WEB
 #include "System/Web/WebSpecific.hpp"
 #endif /* TARGET_WEB */
@@ -182,45 +186,67 @@ void CTitleSequence::OnDraw(void) const
         const float fHeight = 20.0f;
         float x = 0.0f;
         float y = fOffsetY;
+        bool bDrawMenu = true;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+        bDrawMenu = CHudLayout::PushFontScope(CHudLayout::ELEM_TITLE_MENU);
+        float minX = 1e6f, maxX = -1e6f;
+        bool bHasRect = false;
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 
-        for (int32 i = 0; i < COUNT_OF(m_aMenuItemInfoTable); ++i)
+        if (bDrawMenu)
         {
-            const MENUITEMINFO* pMenuItemInfo = &m_aMenuItemInfoTable[i];
-
-            if (!pMenuItemInfo->m_bVisible)
-                continue;
-
-            CGameFont::SetHeight(fHeight);
-
-            if (m_iCurrentSelect == i)
+            for (int32 i = 0; i < COUNT_OF(m_aMenuItemInfoTable); ++i)
             {
-                RwUInt8 rb = static_cast<RwUInt8>( 127.0f - (Math::Cos(m_fTimer * 4.0f) * 127.0f) );
+                const MENUITEMINFO* pMenuItemInfo = &m_aMenuItemInfoTable[i];
 
-                RwRGBA color;
-                color.red = rb;
-                color.green = 255;
-                color.blue = rb;
-                color.alpha = 255;
+                if (!pMenuItemInfo->m_bVisible)
+                    continue;
 
-                CGameFont::SetRGBA(color);
-            }
-            else if (pMenuItemInfo->m_bEnabled)
-            {
-                CGameFont::SetRGBA(255, 255, 0, 255);
-            }
-            else
-            {
-                CGameFont::SetRGBA(96, 96, 0, 255);
+                CGameFont::SetHeight(fHeight);
+
+                if (m_iCurrentSelect == i)
+                {
+                    RwUInt8 rb = static_cast<RwUInt8>( 127.0f - (Math::Cos(m_fTimer * 4.0f) * 127.0f) );
+
+                    RwRGBA color;
+                    color.red = rb;
+                    color.green = 255;
+                    color.blue = rb;
+                    color.alpha = 255;
+
+                    CGameFont::SetRGBA(color);
+                }
+                else if (pMenuItemInfo->m_bEnabled)
+                {
+                    CGameFont::SetRGBA(255, 255, 0, 255);
+                }
+                else
+                {
+                    CGameFont::SetRGBA(96, 96, 0, 255);
+                };
+
+                const wchar* pwszText = CGameText::GetText(pMenuItemInfo->m_textId);
+                float strW = CGameFont::GetStringWidth(pwszText, fHeight);
+                x = strW * -0.5f;
+
+                CGameFont::SetHeight(fHeight);
+                CGameFont::Show(pwszText, x, y);
+
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+                if (x < minX) minX = x;
+                if ((x + strW) > maxX) maxX = x + strW;
+                bHasRect = true;
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
+                y += fHeight;
+                y += 10.0f;
             };
 
-            const wchar* pwszText = CGameText::GetText(pMenuItemInfo->m_textId);
-            x = CGameFont::GetStringWidth(pwszText, fHeight) * -0.5f;
-
-            CGameFont::SetHeight(fHeight);
-            CGameFont::Show(pwszText, x, y);
-
-            y += fHeight;
-            y += 10.0f;
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+            if (bHasRect)
+                CHudLayout::RecordVirtualRect(CHudLayout::ELEM_TITLE_MENU, minX - 8.0f, fOffsetY - 6.0f, maxX + 8.0f, y - 6.0f);
+            CHudLayout::PopFontScope();
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
         };
 
         CSystem2D::EndScene();
