@@ -25,6 +25,12 @@ public:
     /* Called once per frame on the main thread after CGraphicsDevice::RenderEnd(). */
     static void PostRenderTick(void);
 
+    /* True when the localhost Dev Bridge server is active (-devbridge). */
+    static bool IsActive(void);
+
+    /* Services queued HTTP commands and screenshot requests while the window is unfocused. */
+    static void ServiceUnfocused(void);
+
     /* Loose-file override hook called by CAdxFileAccess::Open(). */
     static bool TryReadOverrideFile(const char* pszLogicalPath, uint8** ppOutBuff, uint32* pOutSize);
 

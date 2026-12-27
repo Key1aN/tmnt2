@@ -32,10 +32,10 @@ $objDir = Join-Path $outDir "obj"
 New-Item -ItemType Directory -Force -Path $objDir | Out-Null
 
 if ($vsDevCmd) {
-    $cmdLine = "call `"$vsDevCmd`" -arch=x86 -no_logo && cl /nologo /LD /O2 /MT /W4 /GR- /std:c++11 /I`"$apiInc`" `"$srcPath`" /Fo:`"$objDir\\`" /Fe:`"$outPath`" /link /MACHINE:X86 /DEBUG"
+    $cmdLine = "call `"$vsDevCmd`" -arch=x86 -no_logo && cl /nologo /LD /O2 /MT /W4 /GR- /std:c++14 /I`"$apiInc`" `"$srcPath`" /Fo:`"$objDir\\`" /Fe:`"$outPath`" /link /MACHINE:X86 /DEBUG"
     & cmd.exe /c $cmdLine
 } elseif (Get-Command cl.exe -ErrorAction SilentlyContinue) {
-    & cl.exe /nologo /LD /O2 /MT /W4 /GR- /std:c++11 "/I$apiInc" "$srcPath" "/Fo:$objDir\" "/Fe:$outPath" /link /MACHINE:X86 /DEBUG
+    & cl.exe /nologo /LD /O2 /MT /W4 /GR- /std:c++14 "/I$apiInc" "$srcPath" "/Fo:$objDir\" "/Fe:$outPath" /link /MACHINE:X86 /DEBUG
 } else {
     throw "MSVC x86 compiler (cl.exe / VS 2022 Build Tools) not found. Run scripts\install_vs2022_buildtools_admin.ps1 first."
 }

@@ -9,6 +9,9 @@
 #if defined(TMNT2_IMGUI)
 #include "PCDebugImGui.hpp"
 #endif /* defined(TMNT2_IMGUI) */
+#if defined(TMNT2_DEBUG_TOOLS)
+#include "PCDevBridge.hpp"
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 
 static LRESULT CALLBACK WndProc(HWND hWnd, UINT uMsg, WPARAM wParam, LPARAM lParam)
@@ -213,7 +216,19 @@ bool CPCSystem::Run(void)
     }
     else
     {
+#if defined(TMNT2_DEBUG_TOOLS)
+        if (CPCDevBridge::IsActive())
+        {
+            CPCDevBridge::ServiceUnfocused();
+            MsgWaitForMultipleObjects(0, nullptr, FALSE, 16, QS_ALLINPUT);
+        }
+        else
+        {
+            WaitMessage();
+        };
+#else /* defined(TMNT2_DEBUG_TOOLS) */
         WaitMessage();
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
     };
 
     return true;

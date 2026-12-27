@@ -137,6 +137,7 @@ namespace
     unsigned int      s_overrideHitCount = 0;
 
     bool              s_bInitialized = false;
+    bool              s_bDirtyPaint = false;
     unsigned short    s_port = DEFAULT_PORT;
 
     bool              s_bPendingBootStage = false;
@@ -833,6 +834,7 @@ namespace
         if (std::strcmp(p, "/reload/graphics") == 0)
         {
             CEnhancedGraphics::ReloadIni();
+            s_bDirtyPaint = true;
             SetResp(pResp, 200, "{\"ok\":true,\"reloaded\":\"graphics\"}");
             return;
         }
@@ -840,6 +842,7 @@ namespace
         if (std::strcmp(p, "/reload/lighting") == 0)
         {
             CCoolLighting::ReloadIni();
+            s_bDirtyPaint = true;
             SetResp(pResp, 200, "{\"ok\":true,\"reloaded\":\"lighting\"}");
             return;
         }
@@ -855,6 +858,8 @@ namespace
             }
             char report[256] = {};
             bool ok = CEnhancedGraphics::ReloadShadersFromDirectory(dir, report, sizeof(report));
+            if (ok)
+                s_bDirtyPaint = true;
             pResp->statusCode = ok ? 200 : 400;
             jw.AppendFmt("{\"ok\":%s,\"dir\":\"", ok ? "true" : "false");
             jw.AppendEscaped(dir);
@@ -870,6 +875,7 @@ namespace
             if (GetQueryParam(pReq->query, "enabled", val, sizeof(val)))
             {
                 CEnhancedGraphics::SetEnhanced(std::atoi(val) != 0);
+                s_bDirtyPaint = true;
                 SetResp(pResp, 200, "{\"ok\":true}");
                 return;
             }
@@ -879,6 +885,7 @@ namespace
                 if (pr >= 0 && pr < CEnhancedGraphics::PRESET_NUM)
                 {
                     CEnhancedGraphics::SetPreset(static_cast<CEnhancedGraphics::PRESET>(pr));
+                    s_bDirtyPaint = true;
                     SetResp(pResp, 200, "{\"ok\":true}");
                     return;
                 }
@@ -891,6 +898,7 @@ namespace
                 if (k >= 0)
                 {
                     CEnhancedGraphics::SetKeyValue(k, static_cast<float>(std::atof(val)));
+                    s_bDirtyPaint = true;
                     SetResp(pResp, 200, "{\"ok\":true}");
                     return;
                 }
@@ -907,6 +915,7 @@ namespace
             if (GetQueryParam(pReq->query, "enabled", val, sizeof(val)))
             {
                 CCoolLighting::SetOn(std::atoi(val) != 0);
+                s_bDirtyPaint = true;
                 SetResp(pResp, 200, "{\"ok\":true}");
                 return;
             }
@@ -933,6 +942,7 @@ namespace
                 if (idx >= 0)
                 {
                     CCoolLighting::SetKeyValue(idx, static_cast<float>(std::atof(val)));
+                    s_bDirtyPaint = true;
                     SetResp(pResp, 200, "{\"ok\":true}");
                     return;
                 }
@@ -1391,6 +1401,70 @@ namespace
 
     if (s_liveMod.hModule && s_liveMod.pfnOnRender)
         s_liveMod.pfnOnRender(s_liveMod.pUserState);
+
+    bool doShot = false;
+    char outPath[PATH_CAP] = {};
+    HANDLE evt = nullptr;
+
+    EnterCriticalSection(&s_jobCs);
+    if (s_screenshot.pending)
+    {
+        doShot = true;
+        std::snprintf(outPath, sizeof(outPath), "%s", s_screenshot.outPath);
+        evt = s_screenshot.doneEvent;
+        s_screenshot.pending = false;
+    }
+    LeaveCriticalSection(&s_jobCs);
+
+    if (doShot && evt)
+    {
+        int w = 0, h = 0;
+        char err[128] = {};
+        bool ok = SaveWindowToBmp(outPath, &w, &h, err, sizeof(err));
+        s_screenshot.ok = ok;
+        s_screenshot.width = w;
+        s_screenshot.height = h;
+        std::snprintf(s_screenshot.error, sizeof(s_screenshot.error), "%s", err);
+        SetEvent(evt);
+    }
+}
+
+/*static*/ bool CPCDevBridge::IsActive(void)
+{
+    return s_bInitialized && CPCDevBridgeServer::IsRunning();
+}
+
+/*static*/ void CPCDevBridge::ServiceUnfocused(void)
+{
+    if (!s_bInitialized || !s_bCsInit)
+        return;
+
+    s_bDirtyPaint = false;
+
+    for (;;)
+    {
+        DEVBRIDGE_JOB* job = nullptr;
+        EnterCriticalSection(&s_jobCs);
+        if (s_jobCount > 0)
+        {
+            job = s_jobQueue[s_jobHead];
+            s_jobQueue[s_jobHead] = nullptr;
+            s_jobHead = (s_jobHead + 1) % static_cast<int>(MAX_JOB_QUEUE);
+            --s_jobCount;
+        }
+        LeaveCriticalSection(&s_jobCs);
+        if (!job)
+            break;
+
+        ExecuteJobOnMainThread(job->pRequest, job->pResponse);
+        SetEvent(job->doneEvent);
+    }
+
+    if (s_bDirtyPaint && CPCSpecific::m_hWnd)
+    {
+        s_bDirtyPaint = false;
+        InvalidateRect(CPCSpecific::m_hWnd, nullptr, FALSE);
+    }
 
     bool doShot = false;
     char outPath[PATH_CAP] = {};
