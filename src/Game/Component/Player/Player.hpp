@@ -29,6 +29,7 @@ public:
     virtual ~CPlayer(void);
     virtual void Run(void) override;
     virtual void SetCurrentCharacter(PLAYERID::VALUE idChr, bool bPlayChangeEffect);
+    virtual void SetCurrentCharacterByIndex(int32 nIndex, bool bPlayChangeEffect);
     void AddCharacter(PLAYERID::VALUE idChr, GAMETYPES::COSTUME costume);
     void GenerateItemEffect(ITEMID::VALUE idItem);
     int32 GetCharacterNum(void) const;
@@ -53,7 +54,7 @@ public:
 protected:
     int32 m_nNo;
     int32 m_nControllerNo;
-    CHARACTERINFO m_aCharacterInfo[GAMETYPES::CHARACTER_MAX];
+    CHARACTERINFO m_aCharacterInfo[GAMETYPES::ROSTER_MAX];
     int32 m_nNumCharacter;
     CHARACTERINFO* m_pCurrentCharacterInfo;
     bool m_bSleep;

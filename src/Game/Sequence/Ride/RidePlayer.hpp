@@ -17,6 +17,7 @@ public:
     CRidePlayer(const char* pszName, int32 nNo, int32 nControllerNo);
     virtual ~CRidePlayer(void);
     virtual void SetCurrentCharacter(PLAYERID::VALUE idChr, bool bPlayChangeEffect) override;
+    virtual void SetCurrentCharacterByIndex(int32 nIndex, bool bPlayChangeEffect) override;
     void AddCharacter(PLAYERID::VALUE idChr, GAMETYPES::COSTUME costume);
     int32 GetScore(RIDETYPES::SCOREKIND scorekind);
 

@@ -247,13 +247,17 @@ void CGamePlayResult::InitForArea(void)
 
     int32 charaInfoNum = CGameData::PlayParam().GetCharaInfoNum();
     ASSERT(charaInfoNum >= 0);
-    ASSERT(charaInfoNum <= COUNT_OF(m_aPlayerID));
-    
-    for (int32 i = 0; i < charaInfoNum; ++i)
+    int32 copyNum = (charaInfoNum > COUNT_OF(m_aPlayerID)) ? COUNT_OF(m_aPlayerID) : charaInfoNum;
+
+    for (int32 i = 0; i < copyNum; ++i)
     {
         const CGamePlayParam::CHARAINFO& charaInfo = CGameData::PlayParam().CharaInfo(i);
         m_aPlayerID[i] = charaInfo.m_CharacterID;
     };
+
+    PLAYERID::VALUE fallbackId = (copyNum > 0) ? m_aPlayerID[0] : PLAYERID::ID_LEO;
+    for (int32 i = copyNum; i < COUNT_OF(m_aPlayerID); ++i)
+        m_aPlayerID[i] = fallbackId;
 
     int32 playerCtxNum = CGameData::PlayParam().GetPlayerNum();
     if (playerCtxNum > 0)
@@ -540,7 +544,8 @@ void CGamePlayResult::AddRideAction(PLAYERID::VALUE idPlayer, GAMETYPES::RIDEACT
     ASSERT(rideact < GAMETYPES::RIDEACT_MAX);
 
     int32 nIndex = IndexOfChara(idPlayer);
-    m_RideResult.AddRideAction(nIndex, rideact);
+    if (nIndex >= 0)
+        m_RideResult.AddRideAction(nIndex, rideact);
 };
 
 

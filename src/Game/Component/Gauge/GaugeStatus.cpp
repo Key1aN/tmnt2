@@ -324,7 +324,8 @@ float CGaugeStatus_Container::StatusWakuDispSub(int32 nPlayerNo, float fX, float
         StatusWakuDispSub_Parts(0, 1, fX, fY, 20.0f, 80.0f);
     
     float fBuffX = fX - 2.0f;
-    float store_x = afStoreX[pGamePlayer->GetCharacterNum() - 1];
+    int32 nIconNum = Clamp(pGamePlayer->GetCharacterNum(), 1, 4);
+    float store_x = afStoreX[nIconNum - 1];
 
     fX -= store_x;
 
@@ -422,7 +423,9 @@ void CGaugeStatus_Container::CharacterIconDisp(int32 nPlayerNo, IGamePlayer* pGa
 
     nStart -= 1;
 
-    for (int32 i = 0; i < nCharacterNum; ++i)
+    int32 nDisplayNum = (nCharacterNum > 4) ? 4 : nCharacterNum;
+
+    for (int32 i = 0; i < nDisplayNum; ++i)
     {
         switch (pGameplayer->GetCharacterID(nStart))
         {
@@ -451,16 +454,16 @@ void CGaugeStatus_Container::CharacterIconDisp(int32 nPlayerNo, IGamePlayer* pGa
             break;
         };
 
-        if (nCharacterNum - i - 1)
+        if (nDisplayNum - i - 1)
         {
             m_aSprite[7].Resize(16.0f, 16.0f);
-            m_aSprite[7].Move(fX - 40.0f - (nCharacterNum * 8.0f),
+            m_aSprite[7].Move(fX - 40.0f - (nDisplayNum * 8.0f),
                               fY + 12.0f);
         }
         else
         {
             m_aSprite[7].Resize(19.2f, 19.2f);
-            m_aSprite[7].Move(fX - 40.0f - (nCharacterNum * 8.0f),
+            m_aSprite[7].Move(fX - 40.0f - (nDisplayNum * 8.0f),
                               fY + 11.0f);
         };
         

@@ -94,7 +94,7 @@ private:
     STAGEID::VALUE m_StageID;
     int32 m_iStageIndex;
     int32 m_numCharaInfo;
-    CHARAINFO m_aCharaInfo[GAMETYPES::PLAYERS_MAX];
+    CHARAINFO m_aCharaInfo[GAMETYPES::ROSTER_MAX];
     int32 m_numPlayer;
     PLAYERCONTEXT m_aPlayerContext[GAMETYPES::PLAYERS_MAX];
     int32 m_numPrize;

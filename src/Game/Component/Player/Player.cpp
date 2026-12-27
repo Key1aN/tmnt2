@@ -118,6 +118,7 @@ void CPlayer::AddCharacter(PLAYERID::VALUE idChr, GAMETYPES::COSTUME costume)
     CHARACTERINFO* pCharacterInfo   = &m_aCharacterInfo[m_nNumCharacter];
     pCharacterInfo->m_pCharacter    = pPlayerChr;
     pCharacterInfo->m_pManipulator  = pPlayerManip;
+    pCharacterInfo->m_nIndex        = m_nNumCharacter;
 
     if (m_pCurrentCharacterInfo)
     {
@@ -147,6 +148,29 @@ void CPlayer::SetCurrentCharacter(PLAYERID::VALUE idChr, bool bPlayChangeEffect)
     SetAwakeCharacter(pCharacterInfo);
 
     pBeforeCharacter->OnDetach(pCharacterInfo->m_pCharacter);
+    pAfterCharacter->OnAttach(pBeforeCharacter, bPlayChangeEffect);
+
+    m_pCurrentCharacterInfo = pCharacterInfo;
+};
+
+
+void CPlayer::SetCurrentCharacterByIndex(int32 nIndex, bool bPlayChangeEffect)
+{
+    ASSERT(nIndex >= 0);
+    ASSERT(nIndex < m_nNumCharacter);
+    ASSERT(m_pCurrentCharacterInfo);
+
+    if ((nIndex < 0) || (nIndex >= m_nNumCharacter))
+        return;
+
+    CHARACTERINFO* pCharacterInfo = &m_aCharacterInfo[nIndex];
+    CPlayerCharacter* pBeforeCharacter = m_pCurrentCharacterInfo->m_pCharacter;
+    CPlayerCharacter* pAfterCharacter = pCharacterInfo->m_pCharacter;
+
+    SetSleepCharacter(m_pCurrentCharacterInfo);
+    SetAwakeCharacter(pCharacterInfo);
+
+    pBeforeCharacter->OnDetach(pAfterCharacter);
     pAfterCharacter->OnAttach(pBeforeCharacter, bPlayChangeEffect);
 
     m_pCurrentCharacterInfo = pCharacterInfo;
@@ -272,10 +296,12 @@ void CPlayer::ChangeNextCharacter(void)
 {
     ASSERT(m_pCurrentCharacterInfo);
     ASSERT(m_pCurrentCharacterInfo->m_pCharacter);
-    
-    PLAYERID::VALUE idChrNext = GetNextPlayerID(m_pCurrentCharacterInfo);
 
-    if (idChrNext != m_pCurrentCharacterInfo->m_pCharacter->GetID())
+    if (m_nNumCharacter <= 1)
+        return;
+
+    int32 nNextIndex = (m_pCurrentCharacterInfo->m_nIndex + 1) % m_nNumCharacter;
+    if (nNextIndex != m_pCurrentCharacterInfo->m_nIndex)
     {
 #if defined(TMNT2_DEBUG_TOOLS)
         // Instant switching outside the idle state: the turtle that leaves is
@@ -284,7 +310,7 @@ void CPlayer::ChangeNextCharacter(void)
             (m_pCurrentCharacterInfo->m_pCharacter->GetStatus() != PLAYERTYPES::STATUS_IDLE))
             m_pCurrentCharacterInfo->m_pCharacter->ForceIdle();
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
-        SetCurrentCharacter(idChrNext, true);
+        SetCurrentCharacterByIndex(nNextIndex, true);
         ASSERT(m_pCurrentCharacterInfo->m_pCharacter);
         CGameSound::PlaySE(SDCODE_SE(4118));
     };

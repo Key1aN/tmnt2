@@ -406,6 +406,9 @@ void CGameStage::AddPlayers(bool bBlink)
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
 
     int32 charainfoNum = CGameData::PlayParam().GetCharaInfoNum();
+    if ((CGameData::PlayParam().GetStageMode() == GAMETYPES::STAGEMODE_RIDE) &&
+        (charainfoNum > GAMETYPES::PLAYERS_MAX))
+        charainfoNum = GAMETYPES::PLAYERS_MAX;
     for (int32 i = 0; i < charainfoNum; ++i)
     {
         const CGamePlayParam::CHARAINFO& rCharaInfo = CGameData::PlayParam().CharaInfo(i);

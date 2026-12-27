@@ -11,6 +11,7 @@ namespace GAMETYPES
         ENEMY_MAX = 64,
         PLAYERS_MAX = 4,
         CHARACTER_MAX = 4,
+        ROSTER_MAX = 9,
         PRIZE_MAX = 4,
         STAGE_MAX = 10, // per area
         CRYSTAL_MAX = 30,

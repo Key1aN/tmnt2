@@ -64,6 +64,7 @@ void CRidePlayer::AddCharacter(PLAYERID::VALUE idChr, GAMETYPES::COSTUME costume
 
     CHARACTERINFO* pCharacterInfo = &m_aCharacterInfo[m_nNumCharacter];
     pCharacterInfo->m_pCharacter = pRideChr;
+    pCharacterInfo->m_nIndex = m_nNumCharacter;
 
     if (m_pCurrentCharacterInfo)
     {
@@ -86,6 +87,29 @@ void CRidePlayer::SetCurrentCharacter(PLAYERID::VALUE idChr, bool bPlayChangeEff
 
     ASSERT(m_pCurrentCharacterInfo);
 
+    CRideCharacter* pBeforeCharacter = static_cast<CRideCharacter*>(m_pCurrentCharacterInfo->m_pCharacter);
+    CRideCharacter* pAfterCharacter = static_cast<CRideCharacter*>(pCharacterInfo->m_pCharacter);
+
+    SetSleepCharacter(m_pCurrentCharacterInfo);
+    SetAwakeCharacter(pCharacterInfo);
+
+    pBeforeCharacter->OnDetach(pAfterCharacter);
+    pAfterCharacter->OnAttach(pBeforeCharacter, bPlayChangeEffect);
+
+    m_pCurrentCharacterInfo = pCharacterInfo;
+};
+
+
+void CRidePlayer::SetCurrentCharacterByIndex(int32 nIndex, bool bPlayChangeEffect)
+{
+    ASSERT(nIndex >= 0);
+    ASSERT(nIndex < m_nNumCharacter);
+    ASSERT(m_pCurrentCharacterInfo);
+
+    if ((nIndex < 0) || (nIndex >= m_nNumCharacter))
+        return;
+
+    CHARACTERINFO* pCharacterInfo = &m_aCharacterInfo[nIndex];
     CRideCharacter* pBeforeCharacter = static_cast<CRideCharacter*>(m_pCurrentCharacterInfo->m_pCharacter);
     CRideCharacter* pAfterCharacter = static_cast<CRideCharacter*>(pCharacterInfo->m_pCharacter);
 

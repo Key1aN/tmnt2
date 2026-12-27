@@ -20,6 +20,8 @@ CLoadRideStageSeqState::CLoadRideStageSeqState(STAGEID::VALUE idStage)
 void CLoadRideStageSeqState::LoadPlayers(void)
 {
     int32 nPlayerInfoNum = CGameData::PlayParam().GetCharaInfoNum();
+    if (nPlayerInfoNum > GAMETYPES::PLAYERS_MAX)
+        nPlayerInfoNum = GAMETYPES::PLAYERS_MAX;
     for (int32 i = 0; i < nPlayerInfoNum; ++i)
     {
         const CGamePlayParam::CHARAINFO& CharaInfo = CGameData::PlayParam().CharaInfo(i);

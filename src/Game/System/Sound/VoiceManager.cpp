@@ -55,7 +55,7 @@ public:
         ASSERT(pGameplayer != nullptr);
 
         int32 characterNum = pGameplayer->GetCharacterNum();
-        for (int32 j = 0; j < characterNum; ++j)
+        for (int32 j = 0; (j < characterNum) && (*count < GAMETYPES::ROSTER_MAX); ++j)
             pVoiceList[(*count)++].m_PlayerID = pGameplayer->GetCharacterID(j);
 
         pGameplayer->Release();
@@ -68,10 +68,12 @@ CVoiceChooseTool::MakeExistListFromVoiceList(int32* voiceListSize,
                                              PLAYERID::VALUE idPlayer,
                                              VOICELIST* pVoiceList)
 {
-    VOICELIST idExistPlayerArray[GAMETYPES::PLAYERS_MAX] = { { -1, PLAYERID::ID_INVALID },
-                                                             { -1, PLAYERID::ID_INVALID },
-                                                             { -1, PLAYERID::ID_INVALID },
-                                                             { -1, PLAYERID::ID_INVALID } };
+    VOICELIST idExistPlayerArray[GAMETYPES::ROSTER_MAX];
+    for (int32 i = 0; i < COUNT_OF(idExistPlayerArray); ++i)
+    {
+        idExistPlayerArray[i].m_nCode = -1;
+        idExistPlayerArray[i].m_PlayerID = PLAYERID::ID_INVALID;
+    };
     int32 numPlayerExist = 0;
 
     if (idPlayer == PLAYERID::ID_INVALID)

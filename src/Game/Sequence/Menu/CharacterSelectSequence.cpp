@@ -52,8 +52,8 @@ private:
         int32   m_iCharacterNum;
         int32   m_iPlayerNo;
         int32   m_iController;
-        PLAYERID::VALUE     m_aStackPlayerID[GAMETYPES::PLAYERS_MAX];
-        GAMETYPES::COSTUME  m_aStackCostume[GAMETYPES::PLAYERS_MAX];
+        PLAYERID::VALUE     m_aStackPlayerID[GAMETYPES::ROSTER_MAX];
+        GAMETYPES::COSTUME  m_aStackCostume[GAMETYPES::ROSTER_MAX];
 
         float   m_fAnimPressStartCnt;
         float   m_fAnimPressStartDuration;
@@ -116,6 +116,8 @@ public:
     bool IsCurrentSelectionTaken(int32 iPlayerNo) const;
     bool IsAlternativeEnabled(int32 iCursor, int32 iAlternative) const;
     void CycleAlternative(int32 iPlayerNo, int32 iDirection);
+    int32 GetMaxFreeRosterCount(void) const;
+    bool AreAllActivePlayersReady(void) const;
     int32 GetTotalCharNum(void) const;
     bool IsCostumeTaken(int32 i, GAMETYPES::COSTUME Costume) const;
     bool DecideCheck(void) const;
@@ -131,6 +133,7 @@ private:
     float               m_fTimer;
     bool                m_bDecideCheck;
     bool                m_bReturnCheck;
+    bool                m_bManualDecide;
     CSprite             m_sprite;
     PLAYERINFO          m_aPlayerInfo[GAMETYPES::PLAYERS_MAX];
     CHARACTERINFO       m_aCharacterInfo[PLAYERID::ID_MAX];
@@ -161,6 +164,7 @@ CPlayerSelectWorkPool::CPlayerSelectWorkPool(void)
 : m_fTimer(0.0f)
 , m_bDecideCheck(false)
 , m_bReturnCheck(false)
+, m_bManualDecide(false)
 , m_bTextureLoad(false)
 , m_nChrMax(0)
 {
@@ -210,6 +214,7 @@ void CPlayerSelectWorkPool::Attach(void)
     m_bTextureLoad = false;
     m_bDecideCheck = false;
     m_bReturnCheck = false;
+    m_bManualDecide = false;
     m_fTimer = 0.0f;
 };
 
@@ -261,10 +266,35 @@ void CPlayerSelectWorkPool::Move(void)
                 CGameSound::PlaySE(SDCODE_SE(4098));
             };
         }
+        else if (CController::GetDigitalTrigger(iController, CController::DIGITAL_START))
+        {
+#if defined(TARGET_PC)
+            if (CPCModFeatures::IsFreeCharacterSelectEnabled() &&
+                !m_bDecideCheck &&
+                AreAllActivePlayersReady())
+            {
+                m_bManualDecide = true;
+                CGameSound::PlaySE(SDCODE_SE(4098));
+            };
+#endif /* defined(TARGET_PC) */
+        }
         else if (CController::GetDigitalTrigger(iController, CController::DIGITAL_CANCEL))
         {
-            PopStackCharacter(i);
-            CGameSound::PlaySE(SDCODE_SE(4097));
+#if defined(TARGET_PC)
+            if (CPCModFeatures::IsFreeCharacterSelectEnabled() &&
+                m_bDecideCheck &&
+                m_bManualDecide)
+            {
+                m_bManualDecide = false;
+                CGameSound::PlaySE(SDCODE_SE(4097));
+            }
+            else
+#endif /* defined(TARGET_PC) */
+            {
+                m_bManualDecide = false;
+                PopStackCharacter(i);
+                CGameSound::PlaySE(SDCODE_SE(4097));
+            };
         }
         else if (CController::GetDigitalTrigger(iController, CController::DIGITAL_LLEFT))
         {
@@ -678,6 +708,94 @@ void CPlayerSelectWorkPool::DrawNames(int32 iPlayerNo)
 
 void CPlayerSelectWorkPool::DrawWakuSelect(int32 iPlayerNo)
 {
+    PLAYERINFO* pPlayerInfo = GetPlayerInfo(iPlayerNo);
+
+#if defined(TARGET_PC)
+    if (CPCModFeatures::IsFreeCharacterSelectEnabled())
+    {
+        static const char* s_apszShortName[PLAYERID::ID_MAX] =
+        {
+            "LEO", "RAP", "MIC", "DON", "SLA", "CAS", "KAR", "SPL",
+        };
+        static const RwRGBA s_aShortColor[PLAYERID::ID_MAX] =
+        {
+            {  80, 170, 255, 255 }, // LEO
+            { 255,  90,  90, 255 }, // RAP
+            { 255, 185,  60, 255 }, // MIC
+            { 195, 120, 255, 255 }, // DON
+            { 150, 220, 255, 255 }, // SLA
+            { 230, 230, 240, 255 }, // CAS
+            { 255, 150, 210, 255 }, // KAR
+            { 220, 195, 150, 255 }, // SPL
+        };
+
+        const float cardX = -205.0f + (iPlayerNo * 140.0f);
+        const int32 maxRoster = GetMaxFreeRosterCount();
+
+        // Compact dark backing strip so the 9-slot roster is crisp on top of every card
+        m_sprite.ResetUV();
+        m_sprite.SetTextureEmpty();
+        m_sprite.SetOffset(0.5f, 0.5f);
+        m_sprite.SetRGBA(8, 16, 20, 205);
+        m_sprite.Move(cardX, 98.0f);
+        m_sprite.Resize(112.0f, 118.0f);
+        m_sprite.Draw();
+
+        char szBuf[32];
+        std::snprintf(szBuf, sizeof(szBuf), "TEAM %d/%d", pPlayerInfo->m_iCharacterNum, maxRoster);
+        CGameFont::SetHeightScaled(0.95f);
+        CGameFont::SetRGBA(110, 240, 255, 255);
+        CGameFont::Show(szBuf, cardX - (CGameFont::GetStringWidth(szBuf) * 0.5f), 42.0f);
+
+        for (int32 slot = 0; slot < GAMETYPES::ROSTER_MAX; ++slot)
+        {
+            const int32 col = slot % 2;
+            const int32 row = slot / 2;
+            const float tx = cardX + (col == 0 ? -50.0f : 4.0f);
+            const float ty = 58.0f + (row * 16.0f);
+
+            CGameFont::SetHeightScaled(0.85f);
+            if (slot < pPlayerInfo->m_iCharacterNum)
+            {
+                const PLAYERID::VALUE pid = pPlayerInfo->m_aStackPlayerID[slot];
+                const bool bShred = (pPlayerInfo->m_aStackCostume[slot] == GAMETYPES::COSTUME_SHREDDER);
+                const char* pszShort = bShred ? "SHR" : ((pid >= 0 && pid < PLAYERID::ID_MAX) ? s_apszShortName[pid] : "???");
+                RwRGBA colText = bShred
+                    ? RwRGBA{ 255, 110, 110, 255 }
+                    : ((pid >= 0 && pid < PLAYERID::ID_MAX) ? s_aShortColor[pid] : RwRGBA{ 255, 255, 255, 255 });
+                if (slot == 0)
+                    colText = { 120, 255, 120, 255 };
+
+                std::snprintf(szBuf, sizeof(szBuf), "%d.%s", slot + 1, pszShort);
+                CGameFont::SetRGBA(colText);
+                CGameFont::Show(szBuf, tx, ty);
+            }
+            else
+            {
+                std::snprintf(szBuf, sizeof(szBuf), "%d.---", slot + 1);
+                CGameFont::SetRGBA(105, 115, 120, 210);
+                CGameFont::Show(szBuf, tx, ty);
+            };
+        };
+
+        CGameFont::SetHeightScaled(0.85f);
+        if (AreAllActivePlayersReady())
+        {
+            uint8 pulse = static_cast<uint8>(170.0f + 85.0f * Math::Sin(m_fTimer * 6.0f));
+            CGameFont::SetRGBA(110, 255, 110, pulse);
+            const char* pszGo = "START: GO!";
+            CGameFont::Show(pszGo, cardX - (CGameFont::GetStringWidth(pszGo) * 0.5f), 140.0f);
+        }
+        else
+        {
+            CGameFont::SetRGBA(210, 210, 120, 230);
+            const char* pszHint = "PICK 1-9";
+            CGameFont::Show(pszHint, cardX - (CGameFont::GetStringWidth(pszHint) * 0.5f), 140.0f);
+        };
+        return;
+    };
+#endif /* defined(TARGET_PC) */
+
     static const RwV2d s_aTurnAnchors[GAMETYPES::PLAYERS_MAX] =
     {
         { -214.0f,  50.0f   },
@@ -685,8 +803,6 @@ void CPlayerSelectWorkPool::DrawWakuSelect(int32 iPlayerNo)
         { -215.0f, 110.0f   },
         { -207.0f, 139.0f   },
     };
-
-    PLAYERINFO* pPlayerInfo = GetPlayerInfo(iPlayerNo);
 
     float fAnimCnt = pPlayerInfo->m_fAnimWakuSelCnt;
     float fAnimDuration = pPlayerInfo->m_fAnimWakuSelDuration;
@@ -987,7 +1103,10 @@ bool CPlayerSelectWorkPool::PushStackCharacter(int32 iPlayerNo)
     if (pPlayerInfo->m_iCharacterNum >= pPlayerInfo->m_iCharacterMax)
         return false;
 
-    if (pPlayerInfo->m_iCharacterMax == 2)
+    if (freeSelect && (GetTotalCharNum() >= GetMaxFreeRosterCount()))
+        return false;
+
+    if (!freeSelect && (pPlayerInfo->m_iCharacterMax == 2))
     {
         for (int32 i = 0; i < COUNT_OF(m_aPlayerInfo); ++i)
         {
@@ -1121,8 +1240,18 @@ void CPlayerSelectWorkPool::LimitCheck(void)
     iLockedCounter = Clamp(iLockedCounter, 0, static_cast<int32>(GAMETYPES::PLAYERS_MAX));
 
     int32 iSelectMax = GAMETYPES::PLAYERS_MAX;
+#if defined(TARGET_PC)
+    if (CPCModFeatures::IsFreeCharacterSelectEnabled())
+    {
+        int32 maxRoster = GetMaxFreeRosterCount();
+        iSelectMax = (iLockedCounter > 0) ? (maxRoster - (iLockedCounter - 1)) : maxRoster;
+        if (iSelectMax < 1)
+            iSelectMax = 1;
+    }
+    else
+#endif /* defined(TARGET_PC) */
     if (iLockedCounter)
-        iSelectMax = (GAMETYPES::PLAYERS_MAX - (iLockedCounter - 1));        
+        iSelectMax = (GAMETYPES::PLAYERS_MAX - (iLockedCounter - 1));
 
     for (int32 i = 0; i < COUNT_OF(m_aPlayerInfo); ++i)
     {
@@ -1279,6 +1408,37 @@ void CPlayerSelectWorkPool::CycleAlternative(int32 iPlayerNo, int32 iDirection)
 };
 
 
+int32 CPlayerSelectWorkPool::GetMaxFreeRosterCount(void) const
+{
+    int32 count = 0;
+    for (int32 c = 0; c < 4; ++c)
+    {
+        for (int32 alt = 0; alt <= 2; ++alt)
+        {
+            if (IsAlternativeEnabled(c, alt))
+                ++count;
+        };
+    };
+    return (count > GAMETYPES::ROSTER_MAX) ? GAMETYPES::ROSTER_MAX : count;
+};
+
+
+bool CPlayerSelectWorkPool::AreAllActivePlayersReady(void) const
+{
+    int32 activeCount = 0;
+    for (int32 i = 0; i < COUNT_OF(m_aPlayerInfo); ++i)
+    {
+        if (m_aPlayerInfo[i].m_state == PLAYERINFO::STATE_ACTIVE)
+        {
+            ++activeCount;
+            if (m_aPlayerInfo[i].m_iCharacterNum < 1)
+                return false;
+        };
+    };
+    return (activeCount > 0) && (GetTotalCharNum() >= 1);
+};
+
+
 int32 CPlayerSelectWorkPool::GetTotalCharNum(void) const
 {
     int32 iResult = 0;
@@ -1344,10 +1504,12 @@ bool CPlayerSelectWorkPool::IsCostumeTaken(int32 iCursor, GAMETYPES::COSTUME Cos
 
 bool CPlayerSelectWorkPool::DecideCheck(void) const
 {
-    int32 iTotalCharacterNum = 0;
+    int32 iTotalCharacterNum = GetTotalCharNum();
 
-    for (int32 i = 0; i < COUNT_OF(m_aPlayerInfo); ++i)
-        iTotalCharacterNum += m_aPlayerInfo[i].m_iCharacterNum;
+#if defined(TARGET_PC)
+    if (CPCModFeatures::IsFreeCharacterSelectEnabled())
+        return AreAllActivePlayersReady() && (m_bManualDecide || (iTotalCharacterNum >= GetMaxFreeRosterCount()));
+#endif /* defined(TARGET_PC) */
 
     return (iTotalCharacterNum >= m_nChrMax ? true : false);
 };
