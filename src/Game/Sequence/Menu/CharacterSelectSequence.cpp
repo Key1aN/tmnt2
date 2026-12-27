@@ -111,6 +111,8 @@ public:
     int32 GetRealCursor(int32 iPlayerNo) const;
     int32 GetVisualCursor(int32 iPlayerNo) const;
     bool IsShredderSelected(int32 iPlayerNo) const;
+    bool IsCharacterTaken(int32 iCursor, int32 iAlternative) const;
+    bool IsColumnFullyTaken(int32 iCursor) const;
     bool IsCurrentSelectionTaken(int32 iPlayerNo) const;
     bool IsAlternativeEnabled(int32 iCursor, int32 iAlternative) const;
     void CycleAlternative(int32 iPlayerNo, int32 iDirection);
@@ -250,7 +252,12 @@ void CPlayerSelectWorkPool::Move(void)
         {
             if (!m_bDecideCheck && PushStackCharacter(i))
             {
+#if defined(TARGET_PC)
+                if (!CPCModFeatures::IsFreeCharacterSelectEnabled())
+                    UnselectCharacterSearch(i);
+#else /* defined(TARGET_PC) */
                 UnselectCharacterSearch(i);
+#endif /* defined(TARGET_PC) */
                 CGameSound::PlaySE(SDCODE_SE(4098));
             };
         }
@@ -397,7 +404,14 @@ void CPlayerSelectWorkPool::DrawBg(int32 iPlayerNo, bool bCheckLock)
     {
         if (bCheckLock)
         {
-            if (!m_aCharacterInfo[pPlayerInfo->m_iCursor].m_bLocked)
+#if defined(TARGET_PC)
+            const bool bLocked = CPCModFeatures::IsFreeCharacterSelectEnabled()
+                ? IsCurrentSelectionTaken(iPlayerNo)
+                : m_aCharacterInfo[pPlayerInfo->m_iCursor].m_bLocked;
+#else /* defined(TARGET_PC) */
+            const bool bLocked = m_aCharacterInfo[pPlayerInfo->m_iCursor].m_bLocked;
+#endif /* defined(TARGET_PC) */
+            if (!bLocked)
                 return;
 
             m_sprite.SetTexture(m_pTextureBg[0]);
@@ -518,14 +532,26 @@ void CPlayerSelectWorkPool::DrawIcon(int32 iPlayerNo)
         m_sprite.SetTexture(m_pTextureIcon[i]);
         m_sprite.SetOffset(0.5f, 0.5f);
 
-        if (m_aCharacterInfo[i].m_bLocked)
-            m_sprite.SetRGBA(55, 55, 55, 255);
+#if defined(TARGET_PC)
+        if (CPCModFeatures::IsFreeCharacterSelectEnabled())
+        {
+            if (IsColumnFullyTaken(i))
+                m_sprite.SetRGBA(55, 55, 55, 255);
+            else
+                m_sprite.SetRGBA(255, 255, 255, 255);
+        }
         else
-            m_sprite.SetRGBA(255, 255, 255, 255);
+#endif /* defined(TARGET_PC) */
+        {
+            if (m_aCharacterInfo[i].m_bLocked)
+                m_sprite.SetRGBA(55, 55, 55, 255);
+            else
+                m_sprite.SetRGBA(255, 255, 255, 255);
 
-        int32 iOffset = (m_aPlayerInfo[iPlayerNo].m_iAlternative == 1 ? 4 : 0);
-        if (!m_aCharacterInfo[i + iOffset].m_bEnable)
-            m_sprite.SetRGBA(55, 55, 55, 255);        
+            int32 iOffset = (m_aPlayerInfo[iPlayerNo].m_iAlternative == 1 ? 4 : 0);
+            if (!m_aCharacterInfo[i + iOffset].m_bEnable)
+                m_sprite.SetRGBA(55, 55, 55, 255);
+        };
 
         m_sprite.Move((-213.0f + (iPlayerNo * 140.0f)) + i * 16.0f, -113.0f);
         m_sprite.Resize(16.0f, 16.0f);
@@ -737,7 +763,14 @@ void CPlayerSelectWorkPool::DrawIconEx(int32 iPlayerNo)
     static const float fVerOffset = 35.0f;
     static const float fHorOffset = 22.5f;
 
-    if (m_aCharacterInfo[m_aPlayerInfo[iPlayerNo].m_iCursor].m_bLocked)
+#if defined(TARGET_PC)
+    const bool bLocked = CPCModFeatures::IsFreeCharacterSelectEnabled()
+        ? IsCurrentSelectionTaken(iPlayerNo)
+        : m_aCharacterInfo[m_aPlayerInfo[iPlayerNo].m_iCursor].m_bLocked;
+#else /* defined(TARGET_PC) */
+    const bool bLocked = m_aCharacterInfo[m_aPlayerInfo[iPlayerNo].m_iCursor].m_bLocked;
+#endif /* defined(TARGET_PC) */
+    if (bLocked)
         return;
 
     int32 iCursor = GetRealCursor(iPlayerNo);
@@ -1161,11 +1194,11 @@ bool CPlayerSelectWorkPool::IsShredderSelected(int32 iPlayerNo) const
 };
 
 
-bool CPlayerSelectWorkPool::IsCurrentSelectionTaken(int32 iPlayerNo) const
+bool CPlayerSelectWorkPool::IsCharacterTaken(int32 iCursor, int32 iAlternative) const
 {
-    const bool selectingShredder = IsShredderSelected(iPlayerNo);
+    const bool selectingShredder = (iCursor == 0) && (iAlternative == 2) && IsAlternativeEnabled(0, 2);
     const PLAYERID::VALUE selectedId = (selectingShredder ? PLAYERID::ID_LEO :
-                                        GetCharacterID(GetRealCursor(iPlayerNo)));
+                                        GetCharacterID(iCursor + (iAlternative == 1 ? 4 : 0)));
 
     for (int32 i = 0; i < COUNT_OF(m_aPlayerInfo); ++i)
     {
@@ -1182,6 +1215,25 @@ bool CPlayerSelectWorkPool::IsCurrentSelectionTaken(int32 iPlayerNo) const
     };
 
     return false;
+};
+
+
+bool CPlayerSelectWorkPool::IsColumnFullyTaken(int32 iCursor) const
+{
+    for (int32 alt = 0; alt <= 2; ++alt)
+    {
+        if (IsAlternativeEnabled(iCursor, alt) && !IsCharacterTaken(iCursor, alt))
+            return false;
+    };
+
+    return true;
+};
+
+
+bool CPlayerSelectWorkPool::IsCurrentSelectionTaken(int32 iPlayerNo) const
+{
+    return IsCharacterTaken(m_aPlayerInfo[iPlayerNo].m_iCursor,
+                            m_aPlayerInfo[iPlayerNo].m_iAlternative);
 };
 
 
