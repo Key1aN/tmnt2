@@ -145,6 +145,8 @@ public:
     static void SetEnhanced(bool bEnhanced);
     static void SetPreset(PRESET preset);           /* clears all overrides */
     static int32 FindKey(const char* pszName);       /* -1 when unknown */
+    static int32 GetKeyCount(void);
+    static const char* GetKeyName(int32 key);
     static bool IsKeyBool(int32 key);
     static float GetKeyMin(int32 key);
     static float GetKeyMax(int32 key);

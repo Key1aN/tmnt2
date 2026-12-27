@@ -2516,6 +2516,20 @@ static void WaterFlowUpdate(float dt)
 };
 
 
+/*static*/ int32 CEnhancedGraphics::GetKeyCount(void)
+{
+    return static_cast<int32>(COUNT_OF(s_aKeyInfo));
+};
+
+
+/*static*/ const char* CEnhancedGraphics::GetKeyName(int32 key)
+{
+    if ((key < 0) || (key >= static_cast<int32>(COUNT_OF(s_aKeyInfo))))
+        return "";
+    return s_aKeyInfo[key].m_pszName;
+};
+
+
 /*static*/ bool CEnhancedGraphics::IsKeyBool(int32 key)
 {
     return (key >= 0) && (key < COUNT_OF(s_aKeyInfo)) && (s_aKeyInfo[key].m_type == KEY_BOOL);

@@ -94,6 +94,9 @@ public:
     virtual void OnLift(CCharacter::MSG_LIFT_INFO* pMsgLiftInfo);
     virtual void OnMissThrow(RwV3d* pvVelocity);
     virtual void OnThrow(RwV3d* pvVelocity);
+#if defined(TMNT2_DEBUG_TOOLS)
+    inline void ForceItem(int32 nItem) { m_nItem = nItem; };
+#endif /* defined(TMNT2_DEBUG_TOOLS) */
 
 protected:
     void init(void* pParam);

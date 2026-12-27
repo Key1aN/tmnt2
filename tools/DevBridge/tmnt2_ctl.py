@@ -80,6 +80,26 @@ def main() -> None:
     p_dll.add_argument("path", nargs="?", default="")
     sub.add_parser("unload-dll", help="Unload the active LiveMod DLL")
 
+    sub.add_parser("graphics-keys", help="List all Enhanced Graphics keys and live values")
+    sub.add_parser("lighting-keys", help="List all Cool Lighting keys and live values")
+
+    p_box = sub.add_parser("spawn-box", help="Spawn a breakable box/vase next to P1")
+    p_box.add_argument("item", nargs="?", default="red")
+
+    p_item = sub.add_parser("spawn-item", help="Spawn a loose item next to P1")
+    p_item.add_argument("item", nargs="?", default="red")
+
+    p_enemy = sub.add_parser("spawn-enemy", help="Spawn enemy(ies) in front of P1")
+    p_enemy.add_argument("id")
+    p_enemy.add_argument("count", nargs="?", default="1")
+
+    p_ps = sub.add_parser("player-set", help="Adjust P1 HP, god mode, or position")
+    p_ps.add_argument("--hp", default="")
+    p_ps.add_argument("--god", default="")
+    p_ps.add_argument("--x", default="")
+    p_ps.add_argument("--y", default="")
+    p_ps.add_argument("--z", default="")
+
     args = parser.parse_args()
     repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
@@ -134,6 +154,29 @@ def main() -> None:
         data = request(args.port, "POST", "/dll/reload", params)
     elif args.cmd == "unload-dll":
         data = request(args.port, "POST", "/dll/unload")
+    elif args.cmd == "graphics-keys":
+        data = request(args.port, "GET", "/graphics/keys")
+    elif args.cmd == "lighting-keys":
+        data = request(args.port, "GET", "/lighting/keys")
+    elif args.cmd == "spawn-box":
+        data = request(args.port, "POST", "/spawn/box", {"item": args.item})
+    elif args.cmd == "spawn-item":
+        data = request(args.port, "POST", "/spawn/item", {"item": args.item})
+    elif args.cmd == "spawn-enemy":
+        data = request(args.port, "POST", "/spawn/enemy", {"id": args.id, "count": args.count})
+    elif args.cmd == "player-set":
+        params = {}
+        if args.hp:
+            params["hp"] = args.hp
+        if args.god:
+            params["god"] = args.god
+        if args.x:
+            params["x"] = args.x
+        if args.y:
+            params["y"] = args.y
+        if args.z:
+            params["z"] = args.z
+        data = request(args.port, "POST", "/player/set", params)
     else:
         parser.error(f"Unknown command: {args.cmd}")
         return

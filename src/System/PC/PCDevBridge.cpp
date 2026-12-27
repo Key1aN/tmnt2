@@ -12,14 +12,22 @@
 #include "System/Common/Screen.hpp"
 
 #include "Game/Component/CombatLab/CombatLab.hpp"
+#include "Game/Component/Enemy/Enemy.hpp"
+#include "Game/Component/Enemy/EnemyID.hpp"
 #include "Game/Component/GameData/GameData.hpp"
 #include "Game/Component/GameMain/DebugDifficulty.hpp"
 #include "Game/Component/GameMain/GamePlayer.hpp"
 #include "Game/Component/GameMain/GameProperty.hpp"
 #include "Game/Component/GameMain/GameStage.hpp"
+#include "Game/Component/GameMain/ItemID.hpp"
 #include "Game/Component/GameMain/StageID.hpp"
+#include "Game/Component/Gimmick/GimmickManager.hpp"
+#include "Game/Component/Gimmick/GimmickParam.hpp"
+#include "Game/Component/Gimmick/ConcreteGimmick/ThrowingGimmick.hpp"
 #include "Game/Component/Player/PlayerID.hpp"
 #include "Game/System/Lighting/CoolLighting.hpp"
+#include "Game/System/Map/WorldMap.hpp"
+#include "Game/System/Model/ModelManager.hpp"
 
 #include <Windows.h>
 #ifdef GetObject
@@ -153,6 +161,9 @@ namespace
 
     LIVEMOD_INSTANCE  s_liveMod;
     SCREENSHOT_REQ    s_screenshot;
+    bool              s_bDevGodMode = false;
+    CGameStage*       s_pDevGodStage = nullptr;
+    unsigned int      s_spawnSeq = 1000u;
 
     struct JsonWriter
     {
@@ -459,6 +470,57 @@ namespace
         if (std::strcmp(low, "nexus") == 0) return GAMETYPES::COSTUME_NEXUS;
         if (std::strcmp(low, "shredder") == 0) return GAMETYPES::COSTUME_SHREDDER;
         return fallback;
+    }
+
+    ITEMID::VALUE ParseItemId(const char* raw)
+    {
+        if (!raw || !raw[0])
+            return ITEMID::ID_CRY_RED;
+        char low[32];
+        ToLowerCopy(raw, low, sizeof(low));
+        if (std::strcmp(low, "none") == 0 || std::strcmp(low, "empty") == 0) return ITEMID::ID_NONE;
+        if (std::strcmp(low, "soda") == 0 || std::strcmp(low, "heal") == 0 || std::strcmp(low, "small") == 0) return ITEMID::ID_HEAL_SMALL;
+        if (std::strcmp(low, "pizza") == 0 || std::strcmp(low, "full") == 0) return ITEMID::ID_HEAL_FULL;
+        if (std::strcmp(low, "shuriken") == 0 || std::strcmp(low, "missile") == 0) return ITEMID::ID_MISSILE;
+        if (std::strcmp(low, "red") == 0 || std::strcmp(low, "cry_red") == 0 || std::strcmp(low, "redcrystal") == 0) return ITEMID::ID_CRY_RED;
+        if (std::strcmp(low, "green") == 0 || std::strcmp(low, "cry_green") == 0 || std::strcmp(low, "greencrystal") == 0) return ITEMID::ID_CRY_GREEN;
+        if (std::strcmp(low, "white") == 0 || std::strcmp(low, "cry_white") == 0 || std::strcmp(low, "whitecrystal") == 0) return ITEMID::ID_CRY_WHITE;
+        if (std::strcmp(low, "orange") == 0 || std::strcmp(low, "cry_orange") == 0 || std::strcmp(low, "orangecrystal") == 0) return ITEMID::ID_CRY_ORANGE;
+        if (std::strcmp(low, "antique") == 0) return ITEMID::ID_ANTIQUE;
+        if (std::strcmp(low, "invincible") == 0) return ITEMID::ID_INVINCIBLE;
+        if (std::strcmp(low, "comeback") == 0) return ITEMID::ID_COMEBACK;
+        char* endPtr = nullptr;
+        long val = std::strtol(raw, &endPtr, 10);
+        if (endPtr && *endPtr == '\0' && val >= ITEMID::ID_NONE && val < ITEMID::ID_MAX)
+            return static_cast<ITEMID::VALUE>(val);
+        return ITEMID::ID_CRY_RED;
+    }
+
+    ENEMYID::VALUE ParseEnemyId(const char* raw)
+    {
+        if (!raw || !raw[0])
+            return ENEMYID::ID_DUMMY;
+        char low[48];
+        ToLowerCopy(raw, low, sizeof(low));
+        if (std::strcmp(low, "foot_sword") == 0 || std::strcmp(low, "foot") == 0) return ENEMYID::ID_FOOT_NINJA_SWORD;
+        if (std::strcmp(low, "foot_staff") == 0) return ENEMYID::ID_FOOT_NINJA_STAFF;
+        if (std::strcmp(low, "foot_archer") == 0) return ENEMYID::ID_FOOT_NINJA_ARCHER;
+        if (std::strcmp(low, "foot_tech") == 0) return ENEMYID::ID_FOOT_TECH_NINJA;
+        if (std::strcmp(low, "foot_sumo") == 0) return ENEMYID::ID_FOOT_SUMO_NINJA;
+        if (std::strcmp(low, "foot_mech") == 0) return ENEMYID::ID_FOOT_GUNNER_FOOT_MECH;
+        if (std::strcmp(low, "mouser") == 0) return ENEMYID::ID_MOUSER_ROBOT;
+        if (std::strcmp(low, "karai") == 0) return ENEMYID::ID_KARAI;
+        if (std::strcmp(low, "hun") == 0) return ENEMYID::ID_HUN_A;
+        if (std::strcmp(low, "hun_b") == 0) return ENEMYID::ID_HUN_B;
+        if (std::strcmp(low, "leatherhead") == 0) return ENEMYID::ID_LEATHER_HEAD;
+        if (std::strcmp(low, "drako") == 0 || std::strcmp(low, "dorako") == 0) return ENEMYID::ID_DORAKO;
+        if (std::strcmp(low, "slashuur") == 0) return ENEMYID::ID_SLASSHUR;
+        if (std::strcmp(low, "shredder") == 0) return ENEMYID::ID_ULTIMATE_SHREDDER;
+        char* endPtr = nullptr;
+        long val = std::strtol(raw, &endPtr, 10);
+        if (endPtr && *endPtr == '\0' && val > ENEMYID::ID_DUMMY && val < ENEMYID::ID_MAX)
+            return static_cast<ENEMYID::VALUE>(val);
+        return ENEMYID::ID_DUMMY;
     }
 
     void ApplyStagePlayParam(STAGEID::VALUE stageId, PLAYERID::VALUE charId, GAMETYPES::COSTUME costume)
@@ -1171,6 +1233,290 @@ namespace
         {
             UnloadLiveMod();
             SetResp(pResp, 200, "{\"ok\":true,\"loaded\":false}");
+            return;
+        }
+
+        if (std::strcmp(p, "/graphics/keys") == 0)
+        {
+            int32 cnt = CEnhancedGraphics::GetKeyCount();
+            jw.Append("{\"ok\":true,\"keys\":[");
+            for (int32 i = 0; i < cnt; ++i)
+            {
+                if (i > 0) jw.Append(",");
+                jw.Append("{\"name\":\"");
+                jw.AppendEscaped(CEnhancedGraphics::GetKeyName(i));
+                jw.AppendFmt("\",\"value\":%.4f,\"min\":%.4f,\"max\":%.4f,\"bool\":%s}",
+                             CEnhancedGraphics::GetKeyValue(i),
+                             CEnhancedGraphics::GetKeyMin(i),
+                             CEnhancedGraphics::GetKeyMax(i),
+                             CEnhancedGraphics::IsKeyBool(i) ? "true" : "false");
+            }
+            jw.Append("]}");
+            return;
+        }
+
+        if (std::strcmp(p, "/lighting/keys") == 0)
+        {
+            jw.Append("{\"ok\":true,\"keys\":[");
+            for (int i = 0; i < CCoolLighting::KEY_NUM; ++i)
+            {
+                if (i > 0) jw.Append(",");
+                jw.AppendFmt("{\"index\":%d,\"name\":\"", i);
+                jw.AppendEscaped(CCoolLighting::GetKeyName(i));
+                jw.AppendFmt("\",\"value\":%.4f,\"min\":%.4f,\"max\":%.4f,\"bool\":%s}",
+                             CCoolLighting::GetKeyValue(i),
+                             CCoolLighting::GetKeyMin(i),
+                             CCoolLighting::GetKeyMax(i),
+                             CCoolLighting::IsKeyBool(i) ? "true" : "false");
+            }
+            jw.Append("]}");
+            return;
+        }
+
+        if (std::strcmp(p, "/spawn/box") == 0)
+        {
+            CGameStage* pStage = CGameStage::GetCurrent();
+            if (!pStage || CGameProperty::GetPlayerNum() <= 0 || !CGameProperty::Player(0))
+            {
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"no active player\"}");
+                return;
+            }
+
+            char itemStr[64], val[64];
+            ITEMID::VALUE itemId = ITEMID::ID_CRY_RED;
+            if (GetQueryParam(pReq->query, "item", itemStr, sizeof(itemStr)) && itemStr[0])
+                itemId = ParseItemId(itemStr);
+
+            float dx = 2.0f, dy = 0.5f, dz = 0.0f;
+            if (GetQueryParam(pReq->query, "dx", val, sizeof(val))) dx = static_cast<float>(std::atof(val));
+            if (GetQueryParam(pReq->query, "dy", val, sizeof(val))) dy = static_cast<float>(std::atof(val));
+            if (GetQueryParam(pReq->query, "dz", val, sizeof(val))) dz = static_cast<float>(std::atof(val));
+
+            RwV3d pos = {};
+            CGameProperty::Player(0)->GetPosition(&pos);
+            pos.x += dx;
+            pos.y += dy;
+            pos.z += dz;
+
+            GIMMICKID::VALUE gid = GIMMICKID::ID_N_ITEM;
+            int32 subId = 0;
+            const char* kind = "item_direct";
+            bool bUseBox = false;
+
+            CModel* pProbe = CModelManager::CreateModel("box");
+            if (pProbe)
+            {
+                CModelManager::DestroyModel(pProbe);
+                gid = GIMMICKID::ID_N_ITEMBX;
+                subId = 0;
+                kind = "box";
+                bUseBox = true;
+            }
+            else
+            {
+                pProbe = CModelManager::CreateModel("vase");
+                if (pProbe)
+                {
+                    CModelManager::DestroyModel(pProbe);
+                    gid = GIMMICKID::ID_N_ITEMBX;
+                    subId = 1;
+                    kind = "vase";
+                    bUseBox = true;
+                }
+            }
+
+            if (!bUseBox && itemId == ITEMID::ID_NONE)
+            {
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"no box or vase model in stage\"}");
+                return;
+            }
+
+            GIMMICKPARAM::GIMMICK_ITEMBOX param = {};
+            param.m_id = gid;
+            param.m_subid = subId;
+            unsigned int seq = s_spawnSeq++;
+            std::snprintf(param.m_szName, sizeof(param.m_szName), "GMNITEMBX_%04u", 1000u + (seq % 8999u));
+            param.m_size = static_cast<int32>(sizeof(param));
+            param.m_vPosition = pos;
+            param.m_quat = { 0.0f, 0.0f, 0.0f, 1.0f };
+            // Pass ID_MISSILE initially so changeItemBySituation() never clears crystals,
+            // then force the requested itemId directly on the live CThrowingGimmick.
+            param.m_nItem = bUseBox ? ITEMID::ID_MISSILE : itemId;
+
+            CGimmick* pGimmick = CGimmickManager::Create(gid, subId, &param);
+            if (!pGimmick)
+            {
+                SetResp(pResp, 500, "{\"ok\":false,\"error\":\"CGimmickManager::Create failed\"}");
+                return;
+            }
+            if (bUseBox)
+                static_cast<CThrowingGimmick*>(pGimmick)->ForceItem(itemId);
+
+            jw.AppendFmt("{\"ok\":true,\"kind\":\"%s\",\"itemId\":%d,\"pos\":[%.2f,%.2f,%.2f],\"name\":\"%s\"}",
+                         kind, static_cast<int>(itemId), pos.x, pos.y, pos.z, param.m_szName);
+            return;
+        }
+
+        if (std::strcmp(p, "/spawn/item") == 0)
+        {
+            CGameStage* pStage = CGameStage::GetCurrent();
+            if (!pStage || CGameProperty::GetPlayerNum() <= 0 || !CGameProperty::Player(0))
+            {
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"no active player\"}");
+                return;
+            }
+            char itemStr[64], val[64];
+            ITEMID::VALUE itemId = ITEMID::ID_CRY_RED;
+            if (GetQueryParam(pReq->query, "item", itemStr, sizeof(itemStr)) && itemStr[0])
+                itemId = ParseItemId(itemStr);
+            if (itemId == ITEMID::ID_NONE)
+                itemId = ITEMID::ID_CRY_RED;
+
+            float dx = 2.0f, dy = 0.5f, dz = 0.0f;
+            if (GetQueryParam(pReq->query, "dx", val, sizeof(val))) dx = static_cast<float>(std::atof(val));
+            if (GetQueryParam(pReq->query, "dy", val, sizeof(val))) dy = static_cast<float>(std::atof(val));
+            if (GetQueryParam(pReq->query, "dz", val, sizeof(val))) dz = static_cast<float>(std::atof(val));
+
+            RwV3d pos = {};
+            CGameProperty::Player(0)->GetPosition(&pos);
+            pos.x += dx;
+            pos.y += dy;
+            pos.z += dz;
+
+            GIMMICKPARAM::GIMMICK_ITEMBOX param = {};
+            param.m_id = GIMMICKID::ID_N_ITEM;
+            param.m_subid = 0;
+            unsigned int seq = s_spawnSeq++;
+            std::snprintf(param.m_szName, sizeof(param.m_szName), "DEVITEM_%04u", 1000u + (seq % 8999u));
+            param.m_size = static_cast<int32>(sizeof(param));
+            param.m_vPosition = pos;
+            param.m_quat = { 0.0f, 0.0f, 0.0f, 1.0f };
+            param.m_nItem = itemId;
+
+            CGimmick* pGimmick = CGimmickManager::Create(GIMMICKID::ID_N_ITEM, 0, &param);
+            if (!pGimmick)
+            {
+                SetResp(pResp, 500, "{\"ok\":false,\"error\":\"CGimmickManager::Create failed\"}");
+                return;
+            }
+            jw.AppendFmt("{\"ok\":true,\"itemId\":%d,\"pos\":[%.2f,%.2f,%.2f]}",
+                         static_cast<int>(itemId), pos.x, pos.y, pos.z);
+            return;
+        }
+
+        if (std::strcmp(p, "/spawn/enemy") == 0)
+        {
+            CGameStage* pStage = CGameStage::GetCurrent();
+            if (!pStage || CGameProperty::GetPlayerNum() <= 0 || !CGameProperty::Player(0))
+            {
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"no active player\"}");
+                return;
+            }
+            char idStr[64], val[64];
+            if (!GetQueryParam(pReq->query, "id", idStr, sizeof(idStr)) || !idStr[0])
+            {
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"missing enemy id\"}");
+                return;
+            }
+            ENEMYID::VALUE idEnemy = ParseEnemyId(idStr);
+            if (idEnemy == ENEMYID::ID_DUMMY)
+            {
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"unknown enemy id\"}");
+                return;
+            }
+            int32 count = 1;
+            if (GetQueryParam(pReq->query, "count", val, sizeof(val)))
+                count = std::atoi(val);
+            if (count < 1) count = 1;
+            if (count > 6) count = 6;
+            float dist = 4.0f;
+            if (GetQueryParam(pReq->query, "dist", val, sizeof(val)))
+                dist = static_cast<float>(std::atof(val));
+
+            RwV3d origin = {};
+            CGameProperty::Player(0)->GetPosition(&origin);
+            float baseDir = CGameProperty::Player(0)->GetRotY();
+            int32 spawned = 0;
+
+            for (int32 i = 0; i < count; ++i)
+            {
+                float offset = (count > 1) ? ((static_cast<float>(i) - 0.5f * static_cast<float>(count - 1)) * 0.55f) : 0.0f;
+                float dir = baseDir + offset;
+                RwV3d pos = origin;
+                pos.x += Math::Sin(dir) * dist;
+                pos.z += Math::Cos(dir) * dist;
+                pos.y = CWorldMap::GetMapHeight(&pos);
+
+                ENEMYTYPES::CREATEINFO createInfo;
+                std::memset(&createInfo, 0, sizeof(createInfo));
+                createInfo.m_idEnemy = idEnemy;
+                createInfo.m_vPosition = pos;
+                createInfo.m_fDirection = Math::ATan2(origin.x - pos.x, origin.z - pos.z);
+                createInfo.m_status = ENEMYTYPES::STATUS_IDLE;
+                createInfo.m_iPattern = 0;
+                createInfo.m_fRadius = 100.0f;
+
+                CEnemy* pEnemy = CEnemy::New(&createInfo);
+                if (!pEnemy)
+                    break;
+                pEnemy->Start();
+                ++spawned;
+            }
+
+            jw.AppendFmt("{\"ok\":%s,\"spawned\":%d,\"enemyId\":%d}",
+                         spawned > 0 ? "true" : "false", spawned, static_cast<int>(idEnemy));
+            if (spawned == 0)
+                pResp->statusCode = 400;
+            return;
+        }
+
+        if (std::strcmp(p, "/player/set") == 0)
+        {
+            CGameStage* pStage = CGameStage::GetCurrent();
+            if (!pStage || CGameProperty::GetPlayerNum() <= 0 || !CGameProperty::Player(0))
+            {
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"no active player\"}");
+                return;
+            }
+            IGamePlayer* pl = CGameProperty::Player(0);
+            char val[64];
+            if (GetQueryParam(pReq->query, "hp", val, sizeof(val)))
+            {
+                int32 targetHp = std::atoi(val);
+                pl->AddHP(targetHp - pl->GetHP());
+            }
+            if (GetQueryParam(pReq->query, "god", val, sizeof(val)))
+            {
+                if (s_pDevGodStage != pStage)
+                {
+                    s_bDevGodMode = false;
+                    s_pDevGodStage = pStage;
+                }
+                bool wantGod = (std::atoi(val) != 0);
+                if (wantGod != s_bDevGodMode)
+                {
+                    if (wantGod) pStage->BeginPlayerNegateDamage();
+                    else pStage->EndPlayerNegateDamager();
+                    s_bDevGodMode = wantGod;
+                }
+            }
+            RwV3d pos = {};
+            pl->GetPosition(&pos);
+            bool teleport = false;
+            if (GetQueryParam(pReq->query, "x", val, sizeof(val))) { pos.x = static_cast<float>(std::atof(val)); teleport = true; }
+            if (GetQueryParam(pReq->query, "y", val, sizeof(val))) { pos.y = static_cast<float>(std::atof(val)); teleport = true; }
+            if (GetQueryParam(pReq->query, "z", val, sizeof(val))) { pos.z = static_cast<float>(std::atof(val)); teleport = true; }
+            if (GetQueryParam(pReq->query, "dx", val, sizeof(val))) { pos.x += static_cast<float>(std::atof(val)); teleport = true; }
+            if (GetQueryParam(pReq->query, "dy", val, sizeof(val))) { pos.y += static_cast<float>(std::atof(val)); teleport = true; }
+            if (GetQueryParam(pReq->query, "dz", val, sizeof(val))) { pos.z += static_cast<float>(std::atof(val)); teleport = true; }
+            if (teleport)
+                pl->Relocation(&pos, pl->GetRotY(), false);
+
+            pl->GetPosition(&pos);
+            jw.AppendFmt("{\"ok\":true,\"hp\":%d,\"hpMax\":%d,\"god\":%s,\"pos\":[%.3f,%.3f,%.3f]}",
+                         pl->GetHP(), pl->GetHPMax(),
+                         (s_bDevGodMode && s_pDevGodStage == pStage) ? "true" : "false",
+                         pos.x, pos.y, pos.z);
             return;
         }
 
