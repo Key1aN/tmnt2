@@ -1523,9 +1523,10 @@ namespace
 
         if (std::strcmp(p, "/hud/state") == 0)
         {
-            jw.AppendFmt("{\"ok\":true,\"enabled\":%s,\"editorOpen\":%s,\"elements\":[",
+            jw.AppendFmt("{\"ok\":true,\"enabled\":%s,\"editorOpen\":%s,\"widescreenOptionsPanel\":%s,\"elements\":[",
                          CHudLayout::IsEnabled() ? "true" : "false",
-                         CHudLayout::IsEditorOpen() ? "true" : "false");
+                         CHudLayout::IsEditorOpen() ? "true" : "false",
+                         CHudLayout::IsWidescreenOptionsPanelEnabled() ? "true" : "false");
             for (int32 i = 0; i < CHudLayout::ELEM_NUM; ++i)
             {
                 CHudLayout::ELEMENT elem = static_cast<CHudLayout::ELEMENT>(i);
@@ -1554,6 +1555,8 @@ namespace
             char val[64], elemStr[64];
             if (GetQueryParam(pReq->query, "enabled", val, sizeof(val)))
                 CHudLayout::SetEnabled(std::atoi(val) != 0);
+            if (GetQueryParam(pReq->query, "widescreen_options", val, sizeof(val)))
+                CHudLayout::SetWidescreenOptionsPanelEnabled(std::atoi(val) != 0);
             if (GetQueryParam(pReq->query, "elem", elemStr, sizeof(elemStr)) && elemStr[0])
             {
                 CHudLayout::ELEMENT elem = CHudLayout::ParseElement(elemStr);

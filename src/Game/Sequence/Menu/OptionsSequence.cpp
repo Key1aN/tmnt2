@@ -24,6 +24,8 @@
 #include "System/PC/PCModFeatures.hpp"
 #if defined(TMNT2_DEBUG_TOOLS)
 #include "Game/Component/Gauge/HudLayout.hpp"
+#include "System/Common/Camera.hpp"
+#include <cmath>
 #endif /* defined(TMNT2_DEBUG_TOOLS) */
 #endif /* defined(TARGET_PC) */
 
@@ -1074,6 +1076,358 @@ bool COptions::Move(void)
 };
 
 
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+namespace
+{
+    struct OPTPANEL_BATCH
+    {
+        enum { MAX_VERTS = 16384 };
+        RwIm2DVertex m_aVerts[MAX_VERTS];
+        int32        m_nVerts;
+        float        m_fZ;
+        float        m_fRhw;
+
+        void Reset(RwCamera* pCamera)
+        {
+            m_nVerts = 0;
+            m_fZ = RwIm2DGetNearScreenZ();
+            m_fRhw = 1.0f / RwCameraGetNearClipPlane(pCamera);
+        };
+
+        void PushTri(float x0, float y0, RwRGBA c0,
+                     float x1, float y1, RwRGBA c1,
+                     float x2, float y2, RwRGBA c2)
+        {
+            if (m_nVerts + 3 > MAX_VERTS)
+                return;
+
+            RwIm2DVertex* v = &m_aVerts[m_nVerts];
+            RwIm2DVertexSetScreenX(&v[0], x0);
+            RwIm2DVertexSetScreenY(&v[0], y0);
+            RwIm2DVertexSetScreenZ(&v[0], m_fZ);
+            RwIm2DVertexSetRecipCameraZ(&v[0], m_fRhw);
+            RwIm2DVertexSetU(&v[0], 0.0f, m_fRhw);
+            RwIm2DVertexSetV(&v[0], 0.0f, m_fRhw);
+            RwIm2DVertexSetIntRGBA(&v[0], c0.red, c0.green, c0.blue, c0.alpha);
+
+            RwIm2DVertexSetScreenX(&v[1], x1);
+            RwIm2DVertexSetScreenY(&v[1], y1);
+            RwIm2DVertexSetScreenZ(&v[1], m_fZ);
+            RwIm2DVertexSetRecipCameraZ(&v[1], m_fRhw);
+            RwIm2DVertexSetU(&v[1], 0.0f, m_fRhw);
+            RwIm2DVertexSetV(&v[1], 0.0f, m_fRhw);
+            RwIm2DVertexSetIntRGBA(&v[1], c1.red, c1.green, c1.blue, c1.alpha);
+
+            RwIm2DVertexSetScreenX(&v[2], x2);
+            RwIm2DVertexSetScreenY(&v[2], y2);
+            RwIm2DVertexSetScreenZ(&v[2], m_fZ);
+            RwIm2DVertexSetRecipCameraZ(&v[2], m_fRhw);
+            RwIm2DVertexSetU(&v[2], 0.0f, m_fRhw);
+            RwIm2DVertexSetV(&v[2], 0.0f, m_fRhw);
+            RwIm2DVertexSetIntRGBA(&v[2], c2.red, c2.green, c2.blue, c2.alpha);
+
+            m_nVerts += 3;
+        };
+
+        void PushQuadGrad(float x0, float y0, RwRGBA c0,
+                          float x1, float y1, RwRGBA c1,
+                          float x2, float y2, RwRGBA c2,
+                          float x3, float y3, RwRGBA c3)
+        {
+            PushTri(x0, y0, c0, x1, y1, c1, x2, y2, c2);
+            PushTri(x0, y0, c0, x2, y2, c2, x3, y3, c3);
+        };
+
+        void PushRect(float x0, float y0, float x1, float y1, RwRGBA c)
+        {
+            PushQuadGrad(x0, y0, c, x1, y0, c, x1, y1, c, x0, y1, c);
+        };
+
+        void PushRectVGrad(float x0, float y0, float x1, float y1, RwRGBA cTop, RwRGBA cBot)
+        {
+            PushQuadGrad(x0, y0, cTop, x1, y0, cTop, x1, y1, cBot, x0, y1, cBot);
+        };
+
+        void PushArcFan(float cx, float cy, float r, float a0, float a1, int32 segs, RwRGBA c)
+        {
+            float step = (a1 - a0) / static_cast<float>(segs);
+            for (int32 i = 0; i < segs; ++i)
+            {
+                float t0 = a0 + step * static_cast<float>(i);
+                float t1 = t0 + step;
+                PushTri(cx, cy, c,
+                        cx + std::cos(t0) * r, cy + std::sin(t0) * r, c,
+                        cx + std::cos(t1) * r, cy + std::sin(t1) * r, c);
+            };
+        };
+    };
+
+    inline uint8 ScaleAlpha(uint8 baseA, uint8 panelA)
+    {
+        return static_cast<uint8>((static_cast<uint32>(baseA) * static_cast<uint32>(panelA)) / 255u);
+    };
+
+    // Sampled TMNT2 op_pipe_l1 / op_pipe_s1 cel-shaded teal palette
+    static const float s_aPipeBandPos[6] = { -1.00f, -0.78f, -0.54f, 0.54f, 0.78f, 1.00f };
+
+    static RwRGBA GetPipeBandColor(int32 band, uint8 panelA)
+    {
+        static const RwRGBA s_aBands[5] =
+        {
+            {   5,  18,  21, 255 }, // outer ink outline
+            {  18, 114, 120, 255 }, // bright cel-highlight rim
+            {  11,  63,  68, 255 }, // core dark sewer teal
+            {  16, 104, 110, 255 }, // inner cel-highlight rim
+            {   5,  18,  21, 255 }, // inner ink outline
+        };
+        RwRGBA c = s_aBands[band];
+        c.alpha = panelA;
+        return c;
+    };
+
+    static void EmitPipeStraight(OPTPANEL_BATCH& b,
+                                 float x0, float y0, float x1, float y1,
+                                 float tubeHalf, uint8 panelA)
+    {
+        float dx = x1 - x0;
+        float dy = y1 - y0;
+        float len = std::sqrt(dx * dx + dy * dy);
+        if (len < 0.001f)
+            return;
+
+        // Unit normal perpendicular to segment
+        float nx = -dy / len;
+        float ny =  dx / len;
+
+        for (int32 i = 0; i < 5; ++i)
+        {
+            float d0 = s_aPipeBandPos[i] * tubeHalf;
+            float d1 = s_aPipeBandPos[i + 1] * tubeHalf;
+            RwRGBA c = GetPipeBandColor(i, panelA);
+            b.PushQuadGrad(x0 + nx * d0, y0 + ny * d0, c,
+                           x1 + nx * d0, y1 + ny * d0, c,
+                           x1 + nx * d1, y1 + ny * d1, c,
+                           x0 + nx * d1, y0 + ny * d1, c);
+        };
+    };
+
+    static void EmitPipeElbow(OPTPANEL_BATCH& b,
+                              float cx, float cy, float radius,
+                              float angStart, float angEnd,
+                              int32 segs, float tubeHalf, uint8 panelA)
+    {
+        float step = (angEnd - angStart) / static_cast<float>(segs);
+        for (int32 i = 0; i < 5; ++i)
+        {
+            float r0 = radius + s_aPipeBandPos[i] * tubeHalf;
+            float r1 = radius + s_aPipeBandPos[i + 1] * tubeHalf;
+            RwRGBA c = GetPipeBandColor(i, panelA);
+
+            for (int32 s = 0; s < segs; ++s)
+            {
+                float a0 = angStart + step * static_cast<float>(s);
+                float a1 = a0 + step;
+                float c0 = std::cos(a0), sn0 = std::sin(a0);
+                float c1 = std::cos(a1), sn1 = std::sin(a1);
+                b.PushQuadGrad(cx + c0 * r0, cy + sn0 * r0, c,
+                               cx + c1 * r0, cy + sn1 * r0, c,
+                               cx + c1 * r1, cy + sn1 * r1, c,
+                               cx + c0 * r1, cy + sn0 * r1, c);
+            };
+        };
+    };
+
+    static void EmitPipeCollar(OPTPANEL_BATCH& b,
+                               float cx, float cy, bool bHorizPipe,
+                               float tubeHalf, float s, uint8 panelA)
+    {
+        const float halfLen = 6.5f * s;
+        const float halfW   = tubeHalf + (3.2f * s);
+        const float ink     = 1.8f * s;
+
+        RwRGBA cInk  = {  5,  18,  21, panelA };
+        RwRGBA cHi   = { 26, 134, 140, panelA };
+        RwRGBA cBody = { 13,  76,  82, panelA };
+        RwRGBA cShad = {  6,  36,  40, panelA };
+
+        if (bHorizPipe)
+        {
+            float x0 = cx - halfLen;
+            float x1 = cx + halfLen;
+            float y0 = cy - halfW;
+            float y1 = cy + halfW;
+
+            b.PushRect(x0 - ink, y0 - ink, x1 + ink, y1 + ink, cInk);
+            b.PushRect(x0, y0, x1, y0 + (halfW * 0.42f), cHi);
+            b.PushRect(x0, y0 + (halfW * 0.42f), x1, y1 - (halfW * 0.42f), cBody);
+            b.PushRect(x0, y1 - (halfW * 0.42f), x1, y1, cShad);
+            // Center flange seam ring
+            b.PushRect(cx - (0.9f * s), y0, cx + (0.9f * s), y1, cInk);
+        }
+        else
+        {
+            float x0 = cx - halfW;
+            float x1 = cx + halfW;
+            float y0 = cy - halfLen;
+            float y1 = cy + halfLen;
+
+            b.PushRect(x0 - ink, y0 - ink, x1 + ink, y1 + ink, cInk);
+            b.PushRect(x0, y0, x0 + (halfW * 0.42f), y1, cHi);
+            b.PushRect(x0 + (halfW * 0.42f), y0, x1 - (halfW * 0.42f), y1, cBody);
+            b.PushRect(x1 - (halfW * 0.42f), y0, x1, y1, cShad);
+            // Center flange seam ring
+            b.PushRect(x0, cy - (0.9f * s), x1, cy + (0.9f * s), cInk);
+        };
+    };
+
+    static void EmitGlassPanel(OPTPANEL_BATCH& b,
+                               float x0, float y0, float x1, float y1,
+                               float rTL, float rBL,
+                               RwRGBA cTop, RwRGBA cBot,
+                               bool bFullRight)
+    {
+        (void)bFullRight;
+        // Center body strip
+        float yMid0 = y0 + rTL;
+        float yMid1 = y1 - rBL;
+        if (yMid1 > yMid0)
+            b.PushRectVGrad(x0, yMid0, x1, yMid1, cTop, cBot);
+        // Top strip beside TL arc
+        if (rTL > 0.0f)
+        {
+            b.PushRectVGrad(x0 + rTL, y0, x1, y0 + rTL, cTop, cTop);
+            b.PushArcFan(x0 + rTL, y0 + rTL, rTL, 3.14159265f, 4.71238898f, 12, cTop);
+        };
+        // Bottom strip beside BL arc
+        if (rBL > 0.0f)
+        {
+            b.PushRectVGrad(x0 + rBL, y1 - rBL, x1, y1, cBot, cBot);
+            b.PushArcFan(x0 + rBL, y1 - rBL, rBL, 1.57079633f, 3.14159265f, 12, cBot);
+        };
+    };
+
+    static void DrawWidescreenOptionsPanel(uint8 panelAlpha)
+    {
+        if (panelAlpha == 0)
+            return;
+
+        RwCamera* pCamera = CCamera::CameraCurrent();
+        if (!pCamera)
+            return;
+
+        const float sw = static_cast<float>(CScreen::Width());
+        const float sh = static_cast<float>(CScreen::Height());
+        if (sw <= 0.0f || sh <= 0.0f)
+            return;
+
+        const float mainLeftV   = -160.0f;
+        const float mainTopV    = -156.0f;
+        const float mainBottomV =  162.0f;
+        const float exitLeftV   = -302.0f;
+        const float exitTopV    =    2.0f;
+        const float mainRightV  =  340.0f;
+
+        float mainLeft = 0.0f, mainTop = 0.0f;
+        float baseRight = 0.0f, mainBottom = 0.0f;
+        float exitLeft = 0.0f, exitTop = 0.0f;
+        CHudLayout::TransformVirtualPos(mainLeftV, mainTopV, &mainLeft, &mainTop);
+        CHudLayout::TransformVirtualPos(mainRightV, mainBottomV, &baseRight, &mainBottom);
+        CHudLayout::TransformVirtualPos(exitLeftV, exitTopV, &exitLeft, &exitTop);
+
+        const float s = (mainBottom - mainTop) / (mainBottomV - mainTopV);
+        if (s <= 0.01f)
+            return;
+
+        // Extend top & bottom sewer pipes cleanly off the right edge of 16:9 / 16:10 / 21:9 screens
+        const float mainRight = (baseRight > (sw + 24.0f * s)) ? baseRight : (sw + 24.0f * s);
+
+        CHudLayout::RecordScreenRect(CHudLayout::ELEM_OPTIONS_PANEL,
+                                     exitLeft - (12.0f * s),
+                                     mainTop - (12.0f * s),
+                                     (mainRight < sw ? mainRight : sw),
+                                     mainBottom + (12.0f * s));
+
+        const float tubeHalf = 9.2f * s;
+        const float rMain    = 18.0f * s;
+        const float rExit    = 15.0f * s;
+
+        static OPTPANEL_BATCH s_batch;
+        s_batch.Reset(pCamera);
+
+        // Layer 1: Soft drop shadow
+        const float shX = 5.0f * s;
+        const float shY = 6.0f * s;
+        RwRGBA cShadow = { 0, 0, 0, ScaleAlpha(92, panelAlpha) };
+        EmitGlassPanel(s_batch, exitLeft + shX, exitTop + shY, mainLeft + shX, mainBottom + shY,
+                       rExit, rExit, cShadow, cShadow, false);
+        EmitGlassPanel(s_batch, mainLeft + shX, mainTop + shY, mainRight, mainBottom + shY,
+                       rMain, rMain, cShadow, cShadow, true);
+
+        // Layer 2: Unified translucent sewer-green glass (zero overlap between Exit & Main)
+        RwRGBA cGlassTop  = { 10, 28, 18, ScaleAlpha(178, panelAlpha) };
+        RwRGBA cGlassMid  = {  7, 22, 14, ScaleAlpha(192, panelAlpha) };
+        RwRGBA cGlassBot  = {  5, 16, 10, ScaleAlpha(206, panelAlpha) };
+        EmitGlassPanel(s_batch, exitLeft, exitTop, mainLeft, mainBottom,
+                       rExit, rExit, cGlassMid, cGlassBot, false);
+        EmitGlassPanel(s_batch, mainLeft, mainTop, mainRight, mainBottom,
+                       rMain, rMain, cGlassTop, cGlassBot, true);
+
+        // Subtle inner comic depth bevel & top accent line
+        RwRGBA cBevel = { 0, 10, 8, ScaleAlpha(72, panelAlpha) };
+        s_batch.PushRect(mainLeft + (tubeHalf * 0.6f), mainTop + (tubeHalf * 0.6f),
+                         mainRight, mainTop + (tubeHalf * 0.6f) + (5.5f * s), cBevel);
+        s_batch.PushRect(mainLeft + (tubeHalf * 0.6f), mainTop + rMain,
+                         mainLeft + (tubeHalf * 0.6f) + (5.5f * s), mainBottom - rMain, cBevel);
+        s_batch.PushRect(exitLeft + (tubeHalf * 0.6f), exitTop + (tubeHalf * 0.6f),
+                         mainLeft - (tubeHalf * 0.5f), exitTop + (tubeHalf * 0.6f) + (4.5f * s), cBevel);
+        RwRGBA cAccent = { 40, 180, 160, ScaleAlpha(34, panelAlpha) };
+        s_batch.PushRect(mainLeft + rMain, mainTop + (16.0f * s),
+                         mainRight, mainTop + (17.5f * s), cAccent);
+
+        // Layer 3a: Exit / OK pipe pocket (drawn first so main pipe T-junction caps cleanly)
+        const float kPi     = 3.14159265f;
+        const float kHalfPi = 1.57079633f;
+        EmitPipeStraight(s_batch, exitLeft + rExit, exitTop, mainLeft, exitTop, tubeHalf, panelAlpha);
+        EmitPipeElbow(s_batch, exitLeft + rExit, exitTop + rExit, rExit, kPi, kPi + kHalfPi, 16, tubeHalf, panelAlpha);
+        EmitPipeStraight(s_batch, exitLeft, exitTop + rExit, exitLeft, mainBottom - rExit, tubeHalf, panelAlpha);
+        EmitPipeElbow(s_batch, exitLeft + rExit, mainBottom - rExit, rExit, kHalfPi, kPi, 16, tubeHalf, panelAlpha);
+        EmitPipeStraight(s_batch, exitLeft + rExit, mainBottom, mainLeft + rMain, mainBottom, tubeHalf, panelAlpha);
+
+        // Layer 3b: Main 16:9 sewer-pipe window frame
+        EmitPipeStraight(s_batch, mainLeft + rMain, mainTop, mainRight, mainTop, tubeHalf, panelAlpha);
+        EmitPipeElbow(s_batch, mainLeft + rMain, mainTop + rMain, rMain, kPi, kPi + kHalfPi, 18, tubeHalf, panelAlpha);
+        EmitPipeStraight(s_batch, mainLeft, mainTop + rMain, mainLeft, mainBottom - rMain, tubeHalf, panelAlpha);
+        EmitPipeElbow(s_batch, mainLeft + rMain, mainBottom - rMain, rMain, kHalfPi, kPi, 18, tubeHalf, panelAlpha);
+        EmitPipeStraight(s_batch, mainLeft + rMain, mainBottom, mainRight, mainBottom, tubeHalf, panelAlpha);
+
+        // Layer 4: Iconic raised pipe collar couplings
+        const float collarStep = 128.0f * s;
+        for (float cx = mainLeft + rMain + (54.0f * s); cx < mainRight - (24.0f * s); cx += collarStep)
+        {
+            EmitPipeCollar(s_batch, cx, mainTop, true, tubeHalf, s, panelAlpha);
+            EmitPipeCollar(s_batch, cx, mainBottom, true, tubeHalf, s, panelAlpha);
+        };
+
+        // Main left vertical collars + T-junction flange at Exit top
+        EmitPipeCollar(s_batch, mainLeft, (mainTop + rMain + exitTop) * 0.5f, false, tubeHalf, s, panelAlpha);
+        EmitPipeCollar(s_batch, mainLeft, (exitTop + mainBottom - rMain) * 0.5f, false, tubeHalf, s, panelAlpha);
+        EmitPipeCollar(s_batch, mainLeft, exitTop, false, tubeHalf, s, panelAlpha);
+
+        // Exit pocket collars
+        EmitPipeCollar(s_batch, (exitLeft + rExit + mainLeft) * 0.5f, exitTop, true, tubeHalf, s, panelAlpha);
+        EmitPipeCollar(s_batch, (exitLeft + rExit + mainLeft) * 0.5f, mainBottom, true, tubeHalf, s, panelAlpha);
+        EmitPipeCollar(s_batch, exitLeft, (exitTop + mainBottom) * 0.5f, false, tubeHalf, s, panelAlpha);
+
+        if (s_batch.m_nVerts > 0)
+        {
+            RENDERSTATE_PUSH(rwRENDERSTATETEXTURERASTER, nullptr);
+            RwIm2DRenderPrimitive(rwPRIMTYPETRILIST, s_batch.m_aVerts, s_batch.m_nVerts);
+            RENDERSTATE_POP(rwRENDERSTATETEXTURERASTER);
+        };
+    };
+} /* anonymous namespace */
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
+
 void COptions::Draw(void)
 {
     CSystem2D::PushRenderState();
@@ -1106,11 +1460,37 @@ void COptions::Draw(void)
             };
         };
 #else /* TMNT2_BUILD_EU */
+#if defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS)
+        const float fScrW = static_cast<float>(CScreen::Width());
+        const float fScrH = static_cast<float>(CScreen::Height());
+        const float fAspect = (fScrH > 0.0f) ? (fScrW / fScrH) : (4.0f / 3.0f);
+        const bool bUseWsPanel = CHudLayout::IsEnabled()
+                              && CHudLayout::IsWidescreenOptionsPanelEnabled()
+                              && (fAspect > 1.38f)
+                              && (m_aOptionBase[1].Flag || m_aOptionBase[0].Flag);
+        if (bUseWsPanel)
+        {
+            uint8 uAlpha = m_aOptionBase[1].Flag ? m_aOptionBase[1].Sprite.GetAlpha() : m_aOptionBase[0].Sprite.GetAlpha();
+            DrawWidescreenOptionsPanel(uAlpha);
+            // Keep the original translucent kanji watermark inside the glass
+            if (m_aOptionBase[2].Flag)
+                m_aOptionBase[2].Sprite.Draw();
+        }
+        else
+        {
+            for (int32 i = 0; i < COUNT_OF(m_aOptionBase); ++i)
+            {
+                if (m_aOptionBase[i].Flag)
+                    m_aOptionBase[i].Sprite.Draw();
+            };
+        };
+#else
         for (int32 i = 0; i < COUNT_OF(m_aOptionBase); ++i)
         {
             if (m_aOptionBase[i].Flag)
                 m_aOptionBase[i].Sprite.Draw();
         };
+#endif /* defined(TARGET_PC) && defined(TMNT2_DEBUG_TOOLS) */
 #endif /* TMNT2_BUILD_EU */
 
         if (m_SelectPad.Flag)

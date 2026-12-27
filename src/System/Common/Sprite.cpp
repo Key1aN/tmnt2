@@ -170,6 +170,16 @@ void CSprite::SetAlpha(uint8 a)
 };
 
 
+uint8 CSprite::GetAlpha(void) const
+{
+#ifdef TMNT2_BUILD_EU
+    return m_aColor[0].alpha;
+#else /* TMNT2_BUILD_EU */
+    return m_Color.alpha;
+#endif /* TMNT2_BUILD_EU */
+};
+
+
 void CSprite::SetOffset(float x, float y)
 {
     m_fOffsetX = x;

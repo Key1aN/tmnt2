@@ -7176,6 +7176,13 @@ private:
             if (ImGui::Checkbox("Pause While Editing", &bPause))
                 CHudLayout::SetEditorPauseEnabled(bPause);
 
+            if (currentLabel == PROCLABEL_SEQ_OPTIONS)
+            {
+                bool bWsOpt = CHudLayout::IsWidescreenOptionsPanelEnabled();
+                if (ImGui::Checkbox("16:9 Native Options Panel", &bWsOpt))
+                    CHudLayout::SetWidescreenOptionsPanelEnabled(bWsOpt);
+            };
+
             ImGui::Separator();
             int32 shownCount = 0;
             for (int32 i = 0; i < CHudLayout::ELEM_NUM; ++i)

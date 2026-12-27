@@ -61,6 +61,8 @@ public:
     static bool IsAvailable(void);
     static bool IsEnabled(void);
     static void SetEnabled(bool bEnable);
+    static bool IsWidescreenOptionsPanelEnabled(void);
+    static void SetWidescreenOptionsPanelEnabled(bool bEnable);
 
     static void BeginFrame(void);
     static bool PushScope(ELEMENT elem);

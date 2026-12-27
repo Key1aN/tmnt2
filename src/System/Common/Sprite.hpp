@@ -29,6 +29,7 @@ public:
     void SetRGBA(uint8 r, uint8 g, uint8 b, uint8 a);
     void SetRGB(uint8 r, uint8 g, uint8 b);
     void SetAlpha(uint8 a);
+    uint8 GetAlpha(void) const;
     void SetOffset(float x, float y);
     void SetRotate(float fRotate);
     void SetTexture(RwTexture* pTexture);

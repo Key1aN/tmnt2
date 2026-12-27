@@ -85,6 +85,7 @@ namespace
     // Pure POD static state (zero non-trivial constructors).
     static bool                s_bInitialized = false;
     static bool                s_bEnabled = true;
+    static bool                s_bWidescreenOptionsPanel = true;
     static bool                s_bEditorOpen = false;
     static bool                s_bEditorPause = true;
     static CHudLayout::ELEMENT s_selected = CHudLayout::ELEM_PLAYER_HP;
@@ -140,7 +141,7 @@ namespace
             c.m_anchor = CHudLayout::ANCHOR_CENTER;
             break;
         case CHudLayout::ELEM_OPTIONS_PANEL:
-            c.m_anchor = CHudLayout::ANCHOR_CENTER_RIGHT;
+            c.m_anchor = CHudLayout::ANCHOR_CENTER;
             break;
         case CHudLayout::ELEM_OPTIONS_TITLE:
             c.m_anchor = CHudLayout::ANCHOR_TOP_LEFT;
@@ -199,6 +200,7 @@ namespace
     s_scopeDepth = 0;
     s_fontDepth = 0;
     s_bEnabled = true;
+    s_bWidescreenOptionsPanel = true;
     s_bEditorOpen = false;
     s_bEditorPause = true;
     s_selected = ELEM_PLAYER_HP;
@@ -229,6 +231,16 @@ namespace
 /*static*/ void CHudLayout::SetEnabled(bool bEnable)
 {
     s_bEnabled = bEnable;
+}
+
+/*static*/ bool CHudLayout::IsWidescreenOptionsPanelEnabled(void)
+{
+    return s_bWidescreenOptionsPanel;
+}
+
+/*static*/ void CHudLayout::SetWidescreenOptionsPanelEnabled(bool bEnable)
+{
+    s_bWidescreenOptionsPanel = bEnable;
 }
 
 /*static*/ void CHudLayout::BeginFrame(void)
@@ -507,7 +519,7 @@ namespace
         vx0 = -95.0f; vy0 = 76.0f; vx1 = 95.0f; vy1 = 200.0f;
         break;
     case ELEM_OPTIONS_PANEL:
-        vx0 = -295.0f; vy0 = -180.0f; vx1 = 320.0f; vy1 = 175.0f;
+        vx0 = -304.0f; vy0 = -156.0f; vx1 = 360.0f; vy1 = 162.0f;
         break;
     case ELEM_OPTIONS_TITLE:
         vx0 = -275.0f; vy0 = -205.0f; vx1 = -120.0f; vy1 = -165.0f;
@@ -629,6 +641,7 @@ namespace
 /*static*/ void CHudLayout::ResetAll(void)
 {
     s_bEnabled = true;
+    s_bWidescreenOptionsPanel = true;
     for (int32 i = 0; i < ELEM_NUM; ++i)
         SetDefaultElement(static_cast<ELEMENT>(i));
 }
@@ -643,7 +656,8 @@ namespace
         return false;
 
     std::fprintf(fp, "# TMNT2 HUD Layout settings (edited via F10 HUD Editor)\n");
-    std::fprintf(fp, "enabled=%d\n\n", s_bEnabled ? 1 : 0);
+    std::fprintf(fp, "enabled=%d\n", s_bEnabled ? 1 : 0);
+    std::fprintf(fp, "widescreen_options_panel=%d\n\n", s_bWidescreenOptionsPanel ? 1 : 0);
 
     for (int32 i = 0; i < ELEM_NUM; ++i)
     {
@@ -698,6 +712,8 @@ namespace
         {
             if (EqualsIgnoreCase(k, "enabled"))
                 s_bEnabled = (std::atoi(v) != 0);
+            else if (EqualsIgnoreCase(k, "widescreen_options_panel"))
+                s_bWidescreenOptionsPanel = (std::atoi(v) != 0);
             continue;
         }
         CONFIG& c = s_aConfig[current];
