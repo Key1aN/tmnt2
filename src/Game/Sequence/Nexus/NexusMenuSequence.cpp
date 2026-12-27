@@ -531,6 +531,8 @@ void CNexusMenuSequence::OnDraw(void) const
 
 void CNexusMenuSequence::BeginFadeIn(void)
 {
+    CTextureManager::SetCurrentTextureSet("nexusmenu");
+
     static const char* s_apszPrizeNames[4][2] =
     {
         { "k_prize1", "k_prize2" },

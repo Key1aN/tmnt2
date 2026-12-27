@@ -137,17 +137,18 @@ def build_pi_texture_entry(name: str, w: int, h: int, rgba: bytes) -> bytes:
     img_body = rw_chunk(0x01, img_struct) + rgba
     image_chunk = struct.pack("<I", 1) + rw_chunk(0x18, img_body)
 
-    # rwID_TEXTURE (0x06): struct(filter=0x011102), name, mask(""), extension(empty)
+    # rwID_TEXTURE (0x06): struct(filter=0x011102), name, mask(""), extension(0x0110)
     tex_struct = rw_chunk(0x01, struct.pack("<I", 0x00011102))
     tex_name = rw_string(name)
     tex_mask = rw_string("")
-    tex_ext = rw_chunk(0x03, b"")
+    tex_ext = rw_chunk(0x03, rw_chunk(0x0110, struct.pack("<I", 0x00000FC0)))
     tex_chunk = rw_chunk(0x06, tex_struct + tex_name + tex_mask + tex_ext)
     return image_chunk + tex_chunk
 
 
 def build_pi_texdict(entries: list[tuple[str, int, int, bytes]]) -> bytes:
-    body = bytearray(struct.pack("<HH", len(entries), 0))
+    # flags=1 is required by RenderWare 3.7 RtPITexDictionaryStreamRead when per-entry mip count is present
+    body = bytearray(struct.pack("<HH", len(entries), 1))
     for name, w, h, rgba in entries:
         body.extend(build_pi_texture_entry(name, w, h, rgba))
     return rw_chunk(0x23, bytes(body))
