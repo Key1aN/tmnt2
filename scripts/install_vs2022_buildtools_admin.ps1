@@ -13,7 +13,7 @@ if (-not $isAdmin) {
 }
 
 Write-Host "Installing Microsoft.VisualStudio.2022.BuildTools (VCTools workload) via winget..."
-& winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --accept-package-agreements --accept-source-agreements `
+& winget install --id Microsoft.VisualStudio.2022.BuildTools --exact --source winget --accept-package-agreements --accept-source-agreements `
     --override "--wait --passive --norestart --nocache --add Microsoft.VisualStudio.Workload.VCTools --includeRecommended"
 
 if ($LASTEXITCODE -ne 0) {
