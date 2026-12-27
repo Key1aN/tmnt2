@@ -27,24 +27,24 @@
 #endif
 
 #include <cctype>
+#include <cstdarg>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <deque>
-#include <string>
-#include <vector>
 
 namespace
 {
     const unsigned short DEFAULT_PORT = 20042;
+    const size_t MAX_JOB_QUEUE = 32;
     const size_t MAX_OVERRIDE_HISTORY = 64;
+    const size_t PATH_CAP = 520;
     const uint32 ADX_SECTOR_SIZE = 2048;
 
     struct DEVBRIDGE_JOB
     {
-        DEVBRIDGE_HTTP_REQUEST  request;
-        DEVBRIDGE_HTTP_RESPONSE response;
-        HANDLE                  doneEvent;
+        const DEVBRIDGE_HTTP_REQUEST* pRequest;
+        DEVBRIDGE_HTTP_RESPONSE*      pResponse;
+        HANDLE                        doneEvent;
     };
 
     struct STAGE_NAME_ENTRY
@@ -104,78 +104,131 @@ namespace
         PFN_TMNT2DevMod_OnFrame    pfnOnFrame;
         PFN_TMNT2DevMod_OnRender   pfnOnRender;
         PFN_TMNT2DevMod_OnUnload   pfnOnUnload;
-        std::string                sourcePath;
-        std::string                liveCopyPath;
+        char                       sourcePath[PATH_CAP];
+        char                       liveCopyPath[PATH_CAP];
         unsigned int               generation;
     };
 
     struct SCREENSHOT_REQ
     {
-        bool        pending;
-        std::string outPath;
-        HANDLE      doneEvent;
-        bool        ok;
-        int         width;
-        int         height;
-        std::string error;
+        bool   pending;
+        char   outPath[PATH_CAP];
+        HANDLE doneEvent;
+        bool   ok;
+        int    width;
+        int    height;
+        char   error[128];
     };
 
-    CRITICAL_SECTION             s_jobCs;
-    bool                         s_bCsInit = false;
-    std::deque<DEVBRIDGE_JOB*>   s_jobQueue;
+    // Pure POD static state only: ZERO non-trivial static constructors, ZERO global operator new!
+    CRITICAL_SECTION  s_jobCs;
+    bool              s_bCsInit = false;
+    DEVBRIDGE_JOB*    s_jobQueue[MAX_JOB_QUEUE];
+    int               s_jobHead = 0;
+    int               s_jobTail = 0;
+    int               s_jobCount = 0;
 
-    CRITICAL_SECTION             s_overrideCs;
-    bool                         s_bOverrideEnabled = false;
-    std::string                  s_overrideDir;
-    std::vector<std::string>     s_overrideHits;
-    unsigned int                 s_overrideHitCount = 0;
+    CRITICAL_SECTION  s_overrideCs;
+    bool              s_bOverrideEnabled = false;
+    char              s_overrideDir[PATH_CAP];
+    char              s_overrideHits[MAX_OVERRIDE_HISTORY][260];
+    size_t            s_overrideHitHead = 0;
+    size_t            s_overrideHitStored = 0;
+    unsigned int      s_overrideHitCount = 0;
 
-    bool                         s_bInitialized = false;
-    unsigned short               s_port = DEFAULT_PORT;
+    bool              s_bInitialized = false;
+    unsigned short    s_port = DEFAULT_PORT;
 
-    bool                         s_bPendingBootStage = false;
-    STAGEID::VALUE               s_bootStageId = STAGEID::ID_NONE;
-    PLAYERID::VALUE              s_bootCharId = PLAYERID::ID_LEO;
+    bool              s_bPendingBootStage = false;
+    STAGEID::VALUE    s_bootStageId = STAGEID::ID_NONE;
+    PLAYERID::VALUE   s_bootCharId = PLAYERID::ID_LEO;
 
-    bool                         s_bPendingWarp = false;
-    bool                         s_bWarpToCombatLab = false;
-    STAGEID::VALUE               s_warpStageId = STAGEID::ID_NONE;
-    PLAYERID::VALUE              s_warpCharId = PLAYERID::ID_LEO;
+    bool              s_bPendingWarp = false;
+    bool              s_bWarpToCombatLab = false;
+    STAGEID::VALUE    s_warpStageId = STAGEID::ID_NONE;
+    PLAYERID::VALUE   s_warpCharId = PLAYERID::ID_LEO;
 
-    LIVEMOD_INSTANCE             s_liveMod = {};
-    SCREENSHOT_REQ               s_screenshot = {};
+    LIVEMOD_INSTANCE  s_liveMod;
+    SCREENSHOT_REQ    s_screenshot;
 
-    std::string EscapeJson(const std::string& s)
+    struct JsonWriter
     {
-        std::string out;
-        out.reserve(s.size() + 8);
-        for (size_t i = 0; i < s.size(); ++i)
+        char*  buf;
+        size_t cap;
+        size_t len;
+
+        void Init(char* b, size_t c)
         {
-            unsigned char c = static_cast<unsigned char>(s[i]);
-            switch (c)
+            buf = b;
+            cap = c;
+            len = 0;
+            if (cap > 0)
+                buf[0] = '\0';
+        }
+
+        void Append(const char* s)
+        {
+            if (!s || !buf || len + 1 >= cap)
+                return;
+            while (*s && len + 1 < cap)
+                buf[len++] = *s++;
+            buf[len] = '\0';
+        }
+
+        void AppendEscaped(const char* s)
+        {
+            if (!s || !buf)
+                return;
+            while (*s && len + 2 < cap)
             {
-            case '\"': out += "\\\""; break;
-            case '\\': out += "\\\\"; break;
-            case '\b': out += "\\b"; break;
-            case '\f': out += "\\f"; break;
-            case '\n': out += "\\n"; break;
-            case '\r': out += "\\r"; break;
-            case '\t': out += "\\t"; break;
-            default:
-                if (c < 0x20)
+                unsigned char c = static_cast<unsigned char>(*s++);
+                switch (c)
                 {
-                    char tmp[8];
-                    std::snprintf(tmp, sizeof(tmp), "\\u%04x", static_cast<unsigned int>(c));
-                    out += tmp;
+                case '\"': Append("\\\""); break;
+                case '\\': Append("\\\\"); break;
+                case '\b': Append("\\b"); break;
+                case '\f': Append("\\f"); break;
+                case '\n': Append("\\n"); break;
+                case '\r': Append("\\r"); break;
+                case '\t': Append("\\t"); break;
+                default:
+                    if (c < 0x20)
+                    {
+                        char tmp[8];
+                        std::snprintf(tmp, sizeof(tmp), "\\u%04x", static_cast<unsigned int>(c));
+                        Append(tmp);
+                    }
+                    else
+                    {
+                        buf[len++] = static_cast<char>(c);
+                        buf[len] = '\0';
+                    }
+                    break;
                 }
-                else
-                {
-                    out.push_back(static_cast<char>(c));
-                }
-                break;
             }
         }
-        return out;
+
+        void AppendFmt(const char* fmt, ...)
+        {
+            if (!buf || len + 1 >= cap)
+                return;
+            va_list ap;
+            va_start(ap, fmt);
+            int n = std::vsnprintf(buf + len, cap - len, fmt, ap);
+            va_end(ap);
+            if (n > 0)
+            {
+                size_t un = static_cast<size_t>(n);
+                len = (len + un < cap - 1) ? (len + un) : (cap - 1);
+                buf[len] = '\0';
+            }
+        }
+    };
+
+    void SetResp(DEVBRIDGE_HTTP_RESPONSE* pResp, int status, const char* json)
+    {
+        pResp->statusCode = status;
+        std::snprintf(pResp->body, sizeof(pResp->body), "%s", json ? json : "");
     }
 
     int HexVal(char c)
@@ -186,133 +239,156 @@ namespace
         return -1;
     }
 
-    std::string UrlDecode(const std::string& src)
+    void UrlDecode(const char* src, size_t srcLen, char* dst, size_t dstCap)
     {
-        std::string out;
-        out.reserve(src.size());
-        for (size_t i = 0; i < src.size(); ++i)
+        if (!dst || dstCap == 0)
+            return;
+        size_t o = 0;
+        for (size_t i = 0; i < srcLen && o + 1 < dstCap; ++i)
         {
             if (src[i] == '+')
             {
-                out.push_back(' ');
+                dst[o++] = ' ';
             }
-            else if (src[i] == '%' && i + 2 < src.size())
+            else if (src[i] == '%' && i + 2 < srcLen)
             {
                 int hi = HexVal(src[i + 1]);
                 int lo = HexVal(src[i + 2]);
                 if (hi >= 0 && lo >= 0)
                 {
-                    out.push_back(static_cast<char>((hi << 4) | lo));
+                    dst[o++] = static_cast<char>((hi << 4) | lo);
                     i += 2;
                 }
                 else
                 {
-                    out.push_back(src[i]);
+                    dst[o++] = src[i];
                 }
             }
             else
             {
-                out.push_back(src[i]);
+                dst[o++] = src[i];
             }
         }
-        return out;
+        dst[o] = '\0';
     }
 
-    bool GetQueryParam(const std::string& query, const char* key, std::string& outVal)
+    bool GetQueryParam(const char* query, const char* key, char* outVal, size_t outCap)
     {
+        if (!query || !key || !outVal || outCap == 0)
+            return false;
+        outVal[0] = '\0';
         size_t keyLen = std::strlen(key);
-        size_t pos = 0;
-        while (pos < query.size())
+        const char* p = query;
+        while (*p)
         {
-            size_t amp = query.find('&', pos);
-            std::string pair = (amp == std::string::npos) ? query.substr(pos) : query.substr(pos, amp - pos);
-            size_t eq = pair.find('=');
-            std::string k = (eq == std::string::npos) ? pair : pair.substr(0, eq);
-            if (k.size() == keyLen && std::strncmp(k.c_str(), key, keyLen) == 0)
+            const char* amp = std::strchr(p, '&');
+            size_t pairLen = amp ? static_cast<size_t>(amp - p) : std::strlen(p);
+            const char* eq = static_cast<const char*>(std::memchr(p, '=', pairLen));
+            size_t kLen = eq ? static_cast<size_t>(eq - p) : pairLen;
+            if (kLen == keyLen && std::strncmp(p, key, keyLen) == 0)
             {
-                outVal = (eq == std::string::npos) ? "" : UrlDecode(pair.substr(eq + 1));
+                if (eq)
+                    UrlDecode(eq + 1, static_cast<size_t>((p + pairLen) - (eq + 1)), outVal, outCap);
                 return true;
             }
-            if (amp == std::string::npos)
+            if (!amp)
                 break;
-            pos = amp + 1;
+            p = amp + 1;
         }
         return false;
     }
 
-    std::string ToLowerAscii(const std::string& s)
+    void ToLowerCopy(const char* src, char* dst, size_t dstCap)
     {
-        std::string out = s;
-        for (size_t i = 0; i < out.size(); ++i)
-            out[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(out[i])));
-        return out;
+        if (!dst || dstCap == 0)
+            return;
+        size_t i = 0;
+        if (src)
+        {
+            while (src[i] && i + 1 < dstCap)
+            {
+                dst[i] = static_cast<char>(std::tolower(static_cast<unsigned char>(src[i])));
+                ++i;
+            }
+        }
+        dst[i] = '\0';
     }
 
-    std::string GetExeDir(void)
+    void GetExeDir(char* outDir, size_t outCap)
     {
-        char buf[MAX_PATH] = {};
-        DWORD len = GetModuleFileNameA(nullptr, buf, MAX_PATH);
-        if (len == 0 || len >= MAX_PATH)
-            return ".";
-        char* slash = std::strrchr(buf, '\\');
+        if (!outDir || outCap == 0)
+            return;
+        DWORD len = GetModuleFileNameA(nullptr, outDir, static_cast<DWORD>(outCap));
+        if (len == 0 || len >= outCap)
+        {
+            std::snprintf(outDir, outCap, ".");
+            return;
+        }
+        char* slash = std::strrchr(outDir, '\\');
         if (!slash)
-            return ".";
+        {
+            std::snprintf(outDir, outCap, ".");
+            return;
+        }
         *slash = '\0';
-        return std::string(buf);
     }
 
-    bool NormalizeRelativePath(const char* pszLogicalPath, std::string& outRel)
+    bool NormalizeRelativePath(const char* pszLogicalPath, char* outRel, size_t outCap)
     {
-        if (!pszLogicalPath || !pszLogicalPath[0])
+        if (!pszLogicalPath || !pszLogicalPath[0] || !outRel || outCap == 0)
             return false;
         if (pszLogicalPath[0] == '/' || pszLogicalPath[0] == '\\')
             return false;
 
-        std::string norm;
-        norm.reserve(std::strlen(pszLogicalPath));
+        size_t n = 0;
         for (const char* p = pszLogicalPath; *p; ++p)
         {
+            if (n + 1 >= outCap)
+                return false;
             char c = (*p == '/') ? '\\' : *p;
             if (c == ':')
                 return false;
-            norm.push_back(c);
+            outRel[n++] = c;
         }
+        outRel[n] = '\0';
 
         // Reject any ".." path segment traversal.
-        size_t pos = 0;
-        while (pos < norm.size())
+        const char* seg = outRel;
+        while (*seg)
         {
-            size_t next = norm.find('\\', pos);
-            std::string seg = (next == std::string::npos) ? norm.substr(pos) : norm.substr(pos, next - pos);
-            if (seg == "..")
+            const char* slash = std::strchr(seg, '\\');
+            size_t segLen = slash ? static_cast<size_t>(slash - seg) : std::strlen(seg);
+            if (segLen == 2 && seg[0] == '.' && seg[1] == '.')
                 return false;
-            if (next == std::string::npos)
+            if (!slash)
                 break;
-            pos = next + 1;
+            seg = slash + 1;
         }
-
-        outRel = norm;
-        return !outRel.empty();
+        return (n > 0);
     }
 
-    STAGEID::VALUE ParseStageId(const std::string& raw)
+    STAGEID::VALUE ParseStageId(const char* raw)
     {
-        if (raw.empty())
+        if (!raw || !raw[0])
             return STAGEID::ID_NONE;
 
-        std::string low = ToLowerAscii(raw);
-        // Allow "m42nb" shorthand as alias for "st42nb".
-        if (low.size() >= 2 && low[0] == 'm' && std::isdigit(static_cast<unsigned char>(low[1])))
-            low = std::string("st") + low.substr(1);
+        char low[64];
+        ToLowerCopy(raw, low, sizeof(low));
+
+        char normalized[64];
+        if (low[0] == 'm' && std::isdigit(static_cast<unsigned char>(low[1])))
+            std::snprintf(normalized, sizeof(normalized), "st%s", low + 1);
+        else
+            std::snprintf(normalized, sizeof(normalized), "%s", low);
 
         for (size_t i = 0; i < COUNT_OF(s_aStageNames); ++i)
         {
-            if (low == s_aStageNames[i].name)
+            if (std::strcmp(normalized, s_aStageNames[i].name) == 0)
                 return s_aStageNames[i].id;
         }
 
         char* endPtr = nullptr;
-        long val = std::strtol(raw.c_str(), &endPtr, 10);
+        long val = std::strtol(raw, &endPtr, 10);
         if (endPtr && *endPtr == '\0' && val > STAGEID::ID_NONE && val < STAGEID::ID_MAX)
             return static_cast<STAGEID::VALUE>(val);
 
@@ -329,17 +405,18 @@ namespace
         return "none";
     }
 
-    PLAYERID::VALUE ParsePlayerId(const std::string& raw)
+    PLAYERID::VALUE ParsePlayerId(const char* raw)
     {
-        std::string low = ToLowerAscii(raw);
-        if (low == "leo" || low == "leonardo") return PLAYERID::ID_LEO;
-        if (low == "rap" || low == "raph" || low == "raphael") return PLAYERID::ID_RAP;
-        if (low == "mic" || low == "mikey" || low == "michelangelo") return PLAYERID::ID_MIC;
-        if (low == "don" || low == "donny" || low == "donatello") return PLAYERID::ID_DON;
-        if (low == "sla" || low == "slashuur") return PLAYERID::ID_SLA;
-        if (low == "cas" || low == "casey") return PLAYERID::ID_CAS;
-        if (low == "kar" || low == "karai") return PLAYERID::ID_KAR;
-        if (low == "spl" || low == "splinter") return PLAYERID::ID_SPL;
+        char low[32];
+        ToLowerCopy(raw, low, sizeof(low));
+        if (std::strcmp(low, "leo") == 0 || std::strcmp(low, "leonardo") == 0) return PLAYERID::ID_LEO;
+        if (std::strcmp(low, "rap") == 0 || std::strcmp(low, "raph") == 0 || std::strcmp(low, "raphael") == 0) return PLAYERID::ID_RAP;
+        if (std::strcmp(low, "mic") == 0 || std::strcmp(low, "mikey") == 0 || std::strcmp(low, "michelangelo") == 0) return PLAYERID::ID_MIC;
+        if (std::strcmp(low, "don") == 0 || std::strcmp(low, "donny") == 0 || std::strcmp(low, "donatello") == 0) return PLAYERID::ID_DON;
+        if (std::strcmp(low, "sla") == 0 || std::strcmp(low, "slashuur") == 0) return PLAYERID::ID_SLA;
+        if (std::strcmp(low, "cas") == 0 || std::strcmp(low, "casey") == 0) return PLAYERID::ID_CAS;
+        if (std::strcmp(low, "kar") == 0 || std::strcmp(low, "karai") == 0) return PLAYERID::ID_KAR;
+        if (std::strcmp(low, "spl") == 0 || std::strcmp(low, "splinter") == 0) return PLAYERID::ID_SPL;
         return PLAYERID::ID_LEO;
     }
 
@@ -498,35 +575,35 @@ namespace
             s_liveMod.pfnOnFrame = nullptr;
             s_liveMod.pfnOnRender = nullptr;
             s_liveMod.pfnOnUnload = nullptr;
-            if (!s_liveMod.liveCopyPath.empty())
-                DeleteFileA(s_liveMod.liveCopyPath.c_str());
-            s_liveMod.liveCopyPath.clear();
+            if (s_liveMod.liveCopyPath[0])
+                DeleteFileA(s_liveMod.liveCopyPath);
+            s_liveMod.liveCopyPath[0] = '\0';
         }
     }
 
-    bool LoadLiveMod(const std::string& dllPath, std::string& outErr)
+    bool LoadLiveMod(const char* dllPath, char* outErr, size_t errCap)
     {
-        if (dllPath.empty())
+        if (!dllPath || !dllPath[0])
         {
-            outErr = "empty dll path";
+            std::snprintf(outErr, errCap, "empty dll path");
             return false;
         }
 
-        DWORD attrs = GetFileAttributesA(dllPath.c_str());
+        DWORD attrs = GetFileAttributesA(dllPath);
         if (attrs == INVALID_FILE_ATTRIBUTES)
         {
-            outErr = "dll file not found";
+            std::snprintf(outErr, errCap, "dll file not found");
             return false;
         }
 
         UnloadLiveMod();
 
         unsigned int nextGen = s_liveMod.generation + 1;
-        char copyBuf[MAX_PATH * 2];
-        std::snprintf(copyBuf, sizeof(copyBuf), "%s.live_%u.dll", dllPath.c_str(), nextGen);
-        if (!CopyFileA(dllPath.c_str(), copyBuf, FALSE))
+        char copyBuf[PATH_CAP];
+        std::snprintf(copyBuf, sizeof(copyBuf), "%s.live_%u.dll", dllPath, nextGen);
+        if (!CopyFileA(dllPath, copyBuf, FALSE))
         {
-            outErr = "failed to shadow-copy dll";
+            std::snprintf(outErr, errCap, "failed to shadow-copy dll");
             return false;
         }
 
@@ -534,7 +611,7 @@ namespace
         if (!hMod)
         {
             DeleteFileA(copyBuf);
-            outErr = "LoadLibrary failed";
+            std::snprintf(outErr, errCap, "LoadLibrary failed");
             return false;
         }
 
@@ -552,7 +629,7 @@ namespace
         {
             FreeLibrary(hMod);
             DeleteFileA(copyBuf);
-            outErr = "TMNT2DevMod_OnLoad returned false";
+            std::snprintf(outErr, errCap, "TMNT2DevMod_OnLoad returned false");
             return false;
         }
 
@@ -562,26 +639,26 @@ namespace
         s_liveMod.pfnOnFrame = pfnOnFrame;
         s_liveMod.pfnOnRender = pfnOnRender;
         s_liveMod.pfnOnUnload = pfnOnUnload;
-        s_liveMod.sourcePath = dllPath;
-        s_liveMod.liveCopyPath = copyBuf;
+        std::snprintf(s_liveMod.sourcePath, sizeof(s_liveMod.sourcePath), "%s", dllPath);
+        std::snprintf(s_liveMod.liveCopyPath, sizeof(s_liveMod.liveCopyPath), "%s", copyBuf);
         s_liveMod.generation = nextGen;
-        CPCCrashReporter::Breadcrumb("DEVBRIDGE dll_reloaded gen=%u path=%s", nextGen, dllPath.c_str());
+        CPCCrashReporter::Breadcrumb("DEVBRIDGE dll_reloaded gen=%u path=%s", nextGen, dllPath);
         return true;
     }
 
-    bool SaveWindowToBmp(const std::string& outPath, int* pOutW, int* pOutH, std::string& outErr)
+    bool SaveWindowToBmp(const char* outPath, int* pOutW, int* pOutH, char* outErr, size_t errCap)
     {
         HWND hWnd = CPCSpecific::m_hWnd;
         if (!hWnd)
         {
-            outErr = "window handle is null";
+            std::snprintf(outErr, errCap, "window handle is null");
             return false;
         }
 
         RECT rc = {};
         if (!GetClientRect(hWnd, &rc))
         {
-            outErr = "GetClientRect failed";
+            std::snprintf(outErr, errCap, "GetClientRect failed");
             return false;
         }
 
@@ -589,14 +666,14 @@ namespace
         int height = rc.bottom - rc.top;
         if (width <= 0 || height <= 0)
         {
-            outErr = "invalid client rect";
+            std::snprintf(outErr, errCap, "invalid client rect");
             return false;
         }
 
         HDC hDcScr = GetDC(nullptr);
         if (!hDcScr)
         {
-            outErr = "GetDC failed";
+            std::snprintf(outErr, errCap, "GetDC failed");
             return false;
         }
 
@@ -621,39 +698,47 @@ namespace
             bih.biCompression = BI_RGB;
             bih.biSizeImage = imgSize;
 
-            std::vector<unsigned char> pixels(imgSize);
-            if (GetDIBits(hMemDc, hBmp, 0, static_cast<UINT>(height), pixels.data(),
-                          reinterpret_cast<BITMAPINFO*>(&bih), DIB_RGB_COLORS) > 0)
+            unsigned char* pixels = static_cast<unsigned char*>(std::malloc(imgSize));
+            if (pixels)
             {
-                BITMAPFILEHEADER bfh = {};
-                bfh.bfType = 0x4D42;
-                bfh.bfOffBits = sizeof(bfh) + sizeof(bih);
-                bfh.bfSize = bfh.bfOffBits + imgSize;
-
-                FILE* fp = std::fopen(outPath.c_str(), "wb");
-                if (fp)
+                if (GetDIBits(hMemDc, hBmp, 0, static_cast<UINT>(height), pixels,
+                              reinterpret_cast<BITMAPINFO*>(&bih), DIB_RGB_COLORS) > 0)
                 {
-                    std::fwrite(&bfh, sizeof(bfh), 1, fp);
-                    std::fwrite(&bih, sizeof(bih), 1, fp);
-                    std::fwrite(pixels.data(), 1, imgSize, fp);
-                    std::fclose(fp);
-                    ok = true;
+                    BITMAPFILEHEADER bfh = {};
+                    bfh.bfType = 0x4D42;
+                    bfh.bfOffBits = sizeof(bfh) + sizeof(bih);
+                    bfh.bfSize = bfh.bfOffBits + imgSize;
+
+                    FILE* fp = std::fopen(outPath, "wb");
+                    if (fp)
+                    {
+                        std::fwrite(&bfh, sizeof(bfh), 1, fp);
+                        std::fwrite(&bih, sizeof(bih), 1, fp);
+                        std::fwrite(pixels, 1, imgSize, fp);
+                        std::fclose(fp);
+                        ok = true;
+                    }
+                    else
+                    {
+                        std::snprintf(outErr, errCap, "failed to open output bmp");
+                    }
                 }
                 else
                 {
-                    outErr = "failed to open output bmp";
+                    std::snprintf(outErr, errCap, "GetDIBits failed");
                 }
+                std::free(pixels);
             }
             else
             {
-                outErr = "GetDIBits failed";
+                std::snprintf(outErr, errCap, "malloc failed");
             }
 
             SelectObject(hMemDc, hOld);
         }
         else
         {
-            outErr = "CreateCompatibleBitmap failed";
+            std::snprintf(outErr, errCap, "CreateCompatibleBitmap failed");
         }
 
         if (hBmp) DeleteObject(hBmp);
@@ -668,30 +753,28 @@ namespace
         return ok;
     }
 
-    DEVBRIDGE_HTTP_RESPONSE ExecuteJobOnMainThread(const DEVBRIDGE_HTTP_REQUEST& req)
+    void ExecuteJobOnMainThread(const DEVBRIDGE_HTTP_REQUEST* pReq, DEVBRIDGE_HTTP_RESPONSE* pResp)
     {
-        DEVBRIDGE_HTTP_RESPONSE resp = { 200, "" };
-        const std::string& p = req.path;
+        pResp->statusCode = 200;
+        JsonWriter jw;
+        jw.Init(pResp->body, sizeof(pResp->body));
+        const char* p = pReq->path;
 
-        if (p == "/ping")
+        if (std::strcmp(p, "/ping") == 0)
         {
-            char buf[512];
-            std::snprintf(buf, sizeof(buf),
-                          "{\"ok\":true,\"apiVersion\":%u,\"pid\":%lu,\"port\":%u,"
-                          "\"overrideEnabled\":%s,\"overrideDir\":\"%s\","
-                          "\"dllLoaded\":%s,\"dllGen\":%u}",
-                          TMNT2_DEVMOD_API_VERSION,
-                          static_cast<unsigned long>(GetCurrentProcessId()),
-                          static_cast<unsigned int>(s_port),
-                          s_bOverrideEnabled ? "true" : "false",
-                          EscapeJson(s_overrideDir).c_str(),
-                          s_liveMod.hModule ? "true" : "false",
-                          s_liveMod.generation);
-            resp.body = buf;
-            return resp;
+            jw.AppendFmt("{\"ok\":true,\"apiVersion\":%u,\"pid\":%lu,\"port\":%u,\"overrideEnabled\":%s,\"overrideDir\":\"",
+                         TMNT2_DEVMOD_API_VERSION,
+                         static_cast<unsigned long>(GetCurrentProcessId()),
+                         static_cast<unsigned int>(s_port),
+                         s_bOverrideEnabled ? "true" : "false");
+            jw.AppendEscaped(s_overrideDir);
+            jw.AppendFmt("\",\"dllLoaded\":%s,\"dllGen\":%u}",
+                         s_liveMod.hModule ? "true" : "false",
+                         s_liveMod.generation);
+            return;
         }
 
-        if (p == "/state")
+        if (std::strcmp(p, "/state") == 0)
         {
             CGameStage* pStage = CGameStage::GetCurrent();
             STAGEID::VALUE stageId = pStage ? CGameData::PlayParam().GetStage() : STAGEID::ID_NONE;
@@ -701,146 +784,137 @@ namespace
             float fps = 0.0f, postMs = 0.0f, waterMs = 0.0f;
             CEnhancedGraphics::GetLastPerf(&fps, &postMs, &waterMs);
 
-            std::string json;
-            json.reserve(1024);
-            char head[256];
-            std::snprintf(head, sizeof(head),
-                          "{\"ok\":true,\"stageId\":%d,\"stageName\":\"%s\",\"fps\":%.2f,\"players\":[",
-                          static_cast<int>(stageId), StageIdToName(stageId), fps);
-            json += head;
+            jw.AppendFmt("{\"ok\":true,\"stageId\":%d,\"stageName\":\"%s\",\"fps\":%.2f,\"players\":[",
+                         static_cast<int>(stageId), StageIdToName(stageId), fps);
 
             if (pStage)
             {
                 int32 numPlayers = CGameProperty::GetPlayerNum();
+                bool first = true;
                 for (int32 i = 0; i < numPlayers; ++i)
                 {
                     IGamePlayer* pl = CGameProperty::Player(i);
                     if (!pl) continue;
                     RwV3d pos = {};
                     pl->GetPosition(&pos);
-                    char pb[256];
-                    std::snprintf(pb, sizeof(pb),
-                                  "%s{\"index\":%d,\"id\":%d,\"hp\":%d,\"hpMax\":%d,\"pos\":[%.3f,%.3f,%.3f]}",
-                                  (i > 0 ? "," : ""), i, static_cast<int>(pl->GetCurrentCharacterID()),
-                                  pl->GetHP(), pl->GetHPMax(), pos.x, pos.y, pos.z);
-                    json += pb;
+                    jw.AppendFmt("%s{\"index\":%d,\"id\":%d,\"hp\":%d,\"hpMax\":%d,\"pos\":[%.3f,%.3f,%.3f]}",
+                                 first ? "" : ",", i, static_cast<int>(pl->GetCurrentCharacterID()),
+                                 pl->GetHP(), pl->GetHPMax(), pos.x, pos.y, pos.z);
+                    first = false;
                 }
             }
 
-            char tail[768];
-            std::snprintf(tail, sizeof(tail),
-                          "],\"enemyCount\":%d,"
-                          "\"enhancedGraphics\":{\"available\":%s,\"enabled\":%s,\"preset\":\"%s\",\"waterMaterials\":%d,\"waterTriangles\":%d,\"waterBroken\":%s},"
-                          "\"coolLighting\":{\"available\":%s,\"enabled\":%s,\"mood\":\"%s\",\"activeLights\":%d},"
-                          "\"combatLab\":{\"active\":%s,\"playing\":%s,\"alive\":%d},"
-                          "\"override\":{\"enabled\":%s,\"dir\":\"%s\",\"hitCount\":%u},"
-                          "\"dll\":{\"loaded\":%s,\"path\":\"%s\",\"gen\":%u}}",
-                          pStage ? CGameProperty::GetGameEnemyNum() : 0,
-                          CEnhancedGraphics::IsAvailable() ? "true" : "false",
-                          CEnhancedGraphics::IsEnhanced() ? "true" : "false",
-                          CEnhancedGraphics::GetPresetName(CEnhancedGraphics::GetPreset()),
-                          waterMat, waterTri, waterBroken ? "true" : "false",
-                          CCoolLighting::IsAvailable() ? "true" : "false",
-                          CCoolLighting::IsOn() ? "true" : "false",
-                          CCoolLighting::GetMoodName() ? CCoolLighting::GetMoodName() : "",
-                          CCoolLighting::GetActiveLightCount(),
-                          CCombatLab::IsActive() ? "true" : "false",
-                          CCombatLab::IsPlaying() ? "true" : "false",
-                          CCombatLab::IsPlaying() ? CCombatLab::GetSpawnedAliveNum() : 0,
-                          s_bOverrideEnabled ? "true" : "false",
-                          EscapeJson(s_overrideDir).c_str(),
-                          s_overrideHitCount,
-                          s_liveMod.hModule ? "true" : "false",
-                          EscapeJson(s_liveMod.sourcePath).c_str(),
-                          s_liveMod.generation);
-            json += tail;
-            resp.body = json;
-            return resp;
+            jw.AppendFmt("],\"enemyCount\":%d,"
+                         "\"enhancedGraphics\":{\"available\":%s,\"enabled\":%s,\"preset\":\"%s\",\"waterMaterials\":%d,\"waterTriangles\":%d,\"waterBroken\":%s},"
+                         "\"coolLighting\":{\"available\":%s,\"enabled\":%s,\"mood\":\"%s\",\"activeLights\":%d},"
+                         "\"combatLab\":{\"active\":%s,\"playing\":%s,\"alive\":%d},"
+                         "\"override\":{\"enabled\":%s,\"dir\":\"",
+                         pStage ? CGameProperty::GetGameEnemyNum() : 0,
+                         CEnhancedGraphics::IsAvailable() ? "true" : "false",
+                         CEnhancedGraphics::IsEnhanced() ? "true" : "false",
+                         CEnhancedGraphics::GetPresetName(CEnhancedGraphics::GetPreset()),
+                         waterMat, waterTri, waterBroken ? "true" : "false",
+                         CCoolLighting::IsAvailable() ? "true" : "false",
+                         CCoolLighting::IsOn() ? "true" : "false",
+                         CCoolLighting::GetMoodName() ? CCoolLighting::GetMoodName() : "",
+                         CCoolLighting::GetActiveLightCount(),
+                         CCombatLab::IsActive() ? "true" : "false",
+                         CCombatLab::IsPlaying() ? "true" : "false",
+                         CCombatLab::IsPlaying() ? CCombatLab::GetSpawnedAliveNum() : 0,
+                         s_bOverrideEnabled ? "true" : "false");
+            jw.AppendEscaped(s_overrideDir);
+            jw.AppendFmt("\",\"hitCount\":%u},\"dll\":{\"loaded\":%s,\"path\":\"",
+                         s_overrideHitCount, s_liveMod.hModule ? "true" : "false");
+            jw.AppendEscaped(s_liveMod.sourcePath);
+            jw.AppendFmt("\",\"gen\":%u}}", s_liveMod.generation);
+            return;
         }
 
-        if (p == "/reload/graphics")
+        if (std::strcmp(p, "/reload/graphics") == 0)
         {
             CEnhancedGraphics::ReloadIni();
-            resp.body = "{\"ok\":true,\"reloaded\":\"graphics\"}";
-            return resp;
+            SetResp(pResp, 200, "{\"ok\":true,\"reloaded\":\"graphics\"}");
+            return;
         }
 
-        if (p == "/reload/lighting")
+        if (std::strcmp(p, "/reload/lighting") == 0)
         {
             CCoolLighting::ReloadIni();
-            resp.body = "{\"ok\":true,\"reloaded\":\"lighting\"}";
-            return resp;
+            SetResp(pResp, 200, "{\"ok\":true,\"reloaded\":\"lighting\"}");
+            return;
         }
 
-        if (p == "/reload/shaders")
+        if (std::strcmp(p, "/reload/shaders") == 0)
         {
-            std::string dir;
-            if (!GetQueryParam(req.query, "dir", dir) || dir.empty())
-                dir = GetExeDir() + "\\eg_shaders";
-            char report[256] = {};
-            bool ok = CEnhancedGraphics::ReloadShadersFromDirectory(dir.c_str(), report, sizeof(report));
-            resp.statusCode = ok ? 200 : 400;
-            resp.body = std::string("{\"ok\":") + (ok ? "true" : "false") +
-                        ",\"dir\":\"" + EscapeJson(dir) + "\",\"report\":\"" + EscapeJson(report) + "\"}";
-            return resp;
-        }
-
-        if (p == "/graphics/set")
-        {
-            std::string val;
-            if (GetQueryParam(req.query, "enabled", val))
+            char dir[PATH_CAP];
+            if (!GetQueryParam(pReq->query, "dir", dir, sizeof(dir)) || !dir[0])
             {
-                CEnhancedGraphics::SetEnhanced(std::atoi(val.c_str()) != 0);
-                resp.body = "{\"ok\":true}";
-                return resp;
+                char exeDir[PATH_CAP];
+                GetExeDir(exeDir, sizeof(exeDir));
+                std::snprintf(dir, sizeof(dir), "%s\\eg_shaders", exeDir);
             }
-            if (GetQueryParam(req.query, "preset", val))
+            char report[256] = {};
+            bool ok = CEnhancedGraphics::ReloadShadersFromDirectory(dir, report, sizeof(report));
+            pResp->statusCode = ok ? 200 : 400;
+            jw.AppendFmt("{\"ok\":%s,\"dir\":\"", ok ? "true" : "false");
+            jw.AppendEscaped(dir);
+            jw.Append("\",\"report\":\"");
+            jw.AppendEscaped(report);
+            jw.Append("\"}");
+            return;
+        }
+
+        if (std::strcmp(p, "/graphics/set") == 0)
+        {
+            char val[64], key[128];
+            if (GetQueryParam(pReq->query, "enabled", val, sizeof(val)))
             {
-                int pr = std::atoi(val.c_str());
+                CEnhancedGraphics::SetEnhanced(std::atoi(val) != 0);
+                SetResp(pResp, 200, "{\"ok\":true}");
+                return;
+            }
+            if (GetQueryParam(pReq->query, "preset", val, sizeof(val)))
+            {
+                int pr = std::atoi(val);
                 if (pr >= 0 && pr < CEnhancedGraphics::PRESET_NUM)
                 {
                     CEnhancedGraphics::SetPreset(static_cast<CEnhancedGraphics::PRESET>(pr));
-                    resp.body = "{\"ok\":true}";
-                    return resp;
+                    SetResp(pResp, 200, "{\"ok\":true}");
+                    return;
                 }
-                resp.statusCode = 400;
-                resp.body = "{\"ok\":false,\"error\":\"invalid preset\"}";
-                return resp;
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"invalid preset\"}");
+                return;
             }
-            std::string key;
-            if (GetQueryParam(req.query, "key", key) && GetQueryParam(req.query, "value", val))
+            if (GetQueryParam(pReq->query, "key", key, sizeof(key)) && GetQueryParam(pReq->query, "value", val, sizeof(val)))
             {
-                int32 k = CEnhancedGraphics::FindKey(key.c_str());
+                int32 k = CEnhancedGraphics::FindKey(key);
                 if (k >= 0)
                 {
-                    CEnhancedGraphics::SetKeyValue(k, static_cast<float>(std::atof(val.c_str())));
-                    resp.body = "{\"ok\":true}";
-                    return resp;
+                    CEnhancedGraphics::SetKeyValue(k, static_cast<float>(std::atof(val)));
+                    SetResp(pResp, 200, "{\"ok\":true}");
+                    return;
                 }
-                resp.statusCode = 404;
-                resp.body = "{\"ok\":false,\"error\":\"unknown graphics key\"}";
-                return resp;
+                SetResp(pResp, 404, "{\"ok\":false,\"error\":\"unknown graphics key\"}");
+                return;
             }
-            resp.statusCode = 400;
-            resp.body = "{\"ok\":false,\"error\":\"expected key+value, enabled, or preset\"}";
-            return resp;
+            SetResp(pResp, 400, "{\"ok\":false,\"error\":\"expected key+value, enabled, or preset\"}");
+            return;
         }
 
-        if (p == "/lighting/set")
+        if (std::strcmp(p, "/lighting/set") == 0)
         {
-            std::string val;
-            if (GetQueryParam(req.query, "enabled", val))
+            char val[64], key[128];
+            if (GetQueryParam(pReq->query, "enabled", val, sizeof(val)))
             {
-                CCoolLighting::SetOn(std::atoi(val.c_str()) != 0);
-                resp.body = "{\"ok\":true}";
-                return resp;
+                CCoolLighting::SetOn(std::atoi(val) != 0);
+                SetResp(pResp, 200, "{\"ok\":true}");
+                return;
             }
-            std::string key;
-            if (GetQueryParam(req.query, "key", key) && GetQueryParam(req.query, "value", val))
+            if (GetQueryParam(pReq->query, "key", key, sizeof(key)) && GetQueryParam(pReq->query, "value", val, sizeof(val)))
             {
                 int idx = -1;
                 char* endPtr = nullptr;
-                long parsed = std::strtol(key.c_str(), &endPtr, 10);
+                long parsed = std::strtol(key, &endPtr, 10);
                 if (endPtr && *endPtr == '\0' && parsed >= 0 && parsed < CCoolLighting::KEY_NUM)
                 {
                     idx = static_cast<int>(parsed);
@@ -849,7 +923,7 @@ namespace
                 {
                     for (int i = 0; i < CCoolLighting::KEY_NUM; ++i)
                     {
-                        if (_stricmp(CCoolLighting::GetKeyName(i), key.c_str()) == 0)
+                        if (_stricmp(CCoolLighting::GetKeyName(i), key) == 0)
                         {
                             idx = i;
                             break;
@@ -858,73 +932,67 @@ namespace
                 }
                 if (idx >= 0)
                 {
-                    CCoolLighting::SetKeyValue(idx, static_cast<float>(std::atof(val.c_str())));
-                    resp.body = "{\"ok\":true}";
-                    return resp;
+                    CCoolLighting::SetKeyValue(idx, static_cast<float>(std::atof(val)));
+                    SetResp(pResp, 200, "{\"ok\":true}");
+                    return;
                 }
-                resp.statusCode = 404;
-                resp.body = "{\"ok\":false,\"error\":\"unknown lighting key\"}";
-                return resp;
+                SetResp(pResp, 404, "{\"ok\":false,\"error\":\"unknown lighting key\"}");
+                return;
             }
-            resp.statusCode = 400;
-            resp.body = "{\"ok\":false,\"error\":\"expected key+value or enabled\"}";
-            return resp;
+            SetResp(pResp, 400, "{\"ok\":false,\"error\":\"expected key+value or enabled\"}");
+            return;
         }
 
-        if (p == "/difficulty/set")
+        if (std::strcmp(p, "/difficulty/set") == 0)
         {
-            std::string val;
+            char val[64], settingStr[64];
             GAMETYPES::DIFFICULTY diff = CGameData::Option().Play().GetDifficulty();
-            if (GetQueryParam(req.query, "preset", val))
+            if (GetQueryParam(pReq->query, "preset", val, sizeof(val)))
             {
-                int pr = std::atoi(val.c_str());
+                int pr = std::atoi(val);
                 if (pr >= 0 && pr < CDebugDifficulty::PRESET_NUM)
                 {
                     CDebugDifficulty::SetPreset(static_cast<CDebugDifficulty::PRESET>(pr), diff);
                     CDebugDifficulty::RefreshLiveEnemies();
-                    resp.body = "{\"ok\":true}";
-                    return resp;
+                    SetResp(pResp, 200, "{\"ok\":true}");
+                    return;
                 }
-                resp.statusCode = 400;
-                resp.body = "{\"ok\":false,\"error\":\"invalid difficulty preset\"}";
-                return resp;
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"invalid difficulty preset\"}");
+                return;
             }
-            std::string settingStr;
-            if (GetQueryParam(req.query, "setting", settingStr) && GetQueryParam(req.query, "value", val))
+            if (GetQueryParam(pReq->query, "setting", settingStr, sizeof(settingStr)) &&
+                GetQueryParam(pReq->query, "value", val, sizeof(val)))
             {
-                int s = std::atoi(settingStr.c_str());
+                int s = std::atoi(settingStr);
                 if (s >= 0 && s < CDebugDifficulty::SETTING_NUM)
                 {
                     CDebugDifficulty::SetCustomValue(static_cast<CDebugDifficulty::SETTING>(s),
-                                                     static_cast<float>(std::atof(val.c_str())), diff);
+                                                     static_cast<float>(std::atof(val)), diff);
                     CDebugDifficulty::RefreshLiveEnemies();
-                    resp.body = "{\"ok\":true}";
-                    return resp;
+                    SetResp(pResp, 200, "{\"ok\":true}");
+                    return;
                 }
             }
-            resp.statusCode = 400;
-            resp.body = "{\"ok\":false,\"error\":\"expected setting+value or preset\"}";
-            return resp;
+            SetResp(pResp, 400, "{\"ok\":false,\"error\":\"expected setting+value or preset\"}");
+            return;
         }
 
-        if (p == "/stage/warp")
+        if (std::strcmp(p, "/stage/warp") == 0)
         {
-            std::string stageStr, charStr;
-            if (!GetQueryParam(req.query, "stage", stageStr))
+            char stageStr[64], charStr[64];
+            if (!GetQueryParam(pReq->query, "stage", stageStr, sizeof(stageStr)))
             {
-                resp.statusCode = 400;
-                resp.body = "{\"ok\":false,\"error\":\"missing stage param\"}";
-                return resp;
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"missing stage param\"}");
+                return;
             }
             STAGEID::VALUE stageId = ParseStageId(stageStr);
             if (stageId == STAGEID::ID_NONE)
             {
-                resp.statusCode = 400;
-                resp.body = "{\"ok\":false,\"error\":\"unknown stage\"}";
-                return resp;
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"unknown stage\"}");
+                return;
             }
             PLAYERID::VALUE charId = PLAYERID::ID_LEO;
-            if (GetQueryParam(req.query, "char", charStr))
+            if (GetQueryParam(pReq->query, "char", charStr, sizeof(charStr)) && charStr[0])
                 charId = ParsePlayerId(charStr);
             else if (CGameStage::GetCurrent() && CGameProperty::GetPlayerNum() > 0 && CGameProperty::Player(0))
                 charId = CGameProperty::Player(0)->GetCurrentCharacterID();
@@ -939,152 +1007,150 @@ namespace
             else if (CGameStage::GetCurrent())
                 CGameStage::GetCurrent()->NotifyGameOver();
 
-            char buf[160];
-            std::snprintf(buf, sizeof(buf), "{\"ok\":true,\"stageId\":%d,\"stageName\":\"%s\"}",
-                          static_cast<int>(stageId), StageIdToName(stageId));
-            resp.body = buf;
-            return resp;
+            jw.AppendFmt("{\"ok\":true,\"stageId\":%d,\"stageName\":\"%s\"}",
+                         static_cast<int>(stageId), StageIdToName(stageId));
+            return;
         }
 
-        if (p == "/stage/reload")
+        if (std::strcmp(p, "/stage/reload") == 0)
         {
             if (CCombatLab::IsPlaying())
             {
                 CCombatLab::RequestRestart();
-                resp.body = "{\"ok\":true,\"mode\":\"combatlab\"}";
-                return resp;
+                SetResp(pResp, 200, "{\"ok\":true,\"mode\":\"combatlab\"}");
+                return;
             }
-            CGameStage* pStage = CGameStage::GetCurrent();
-            if (!pStage)
+            if (!CGameStage::GetCurrent())
             {
-                resp.statusCode = 400;
-                resp.body = "{\"ok\":false,\"error\":\"no active stage\"}";
-                return resp;
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"no active stage\"}");
+                return;
             }
             HostRequestStageReload();
-            resp.body = "{\"ok\":true,\"mode\":\"stage\"}";
-            return resp;
+            SetResp(pResp, 200, "{\"ok\":true,\"mode\":\"stage\"}");
+            return;
         }
 
-        if (p == "/combatlab/action")
+        if (std::strcmp(p, "/combatlab/action") == 0)
         {
-            std::string cmd;
-            if (!GetQueryParam(req.query, "cmd", cmd))
+            char cmd[64];
+            if (!GetQueryParam(pReq->query, "cmd", cmd, sizeof(cmd)))
             {
-                resp.statusCode = 400;
-                resp.body = "{\"ok\":false,\"error\":\"missing cmd\"}";
-                return resp;
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"missing cmd\"}");
+                return;
             }
-            if (cmd == "reset") CCombatLab::ResetScenario();
-            else if (cmd == "spawn") CCombatLab::SpawnEnemies();
-            else if (cmd == "clear") CCombatLab::ClearEnemies();
-            else if (cmd == "god_on") CCombatLab::SetInfinitePlayerHP(true);
-            else if (cmd == "god_off") CCombatLab::SetInfinitePlayerHP(false);
-            else if (cmd == "ai_original") CCombatLab::SetAIModeValue(CCombatLab::AIMODE_ORIGINAL);
-            else if (cmd == "ai_passive") CCombatLab::SetAIModeValue(CCombatLab::AIMODE_PASSIVE);
-            else if (cmd == "ai_aggressive") CCombatLab::SetAIModeValue(CCombatLab::AIMODE_AGGRESSIVE);
+            if (std::strcmp(cmd, "reset") == 0) CCombatLab::ResetScenario();
+            else if (std::strcmp(cmd, "spawn") == 0) CCombatLab::SpawnEnemies();
+            else if (std::strcmp(cmd, "clear") == 0) CCombatLab::ClearEnemies();
+            else if (std::strcmp(cmd, "god_on") == 0) CCombatLab::SetInfinitePlayerHP(true);
+            else if (std::strcmp(cmd, "god_off") == 0) CCombatLab::SetInfinitePlayerHP(false);
+            else if (std::strcmp(cmd, "ai_original") == 0) CCombatLab::SetAIModeValue(CCombatLab::AIMODE_ORIGINAL);
+            else if (std::strcmp(cmd, "ai_passive") == 0) CCombatLab::SetAIModeValue(CCombatLab::AIMODE_PASSIVE);
+            else if (std::strcmp(cmd, "ai_aggressive") == 0) CCombatLab::SetAIModeValue(CCombatLab::AIMODE_AGGRESSIVE);
             else
             {
-                resp.statusCode = 400;
-                resp.body = "{\"ok\":false,\"error\":\"unknown combatlab cmd\"}";
-                return resp;
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"unknown combatlab cmd\"}");
+                return;
             }
-            resp.body = "{\"ok\":true}";
-            return resp;
+            SetResp(pResp, 200, "{\"ok\":true}");
+            return;
         }
 
-        if (p == "/override/set")
+        if (std::strcmp(p, "/override/set") == 0)
         {
-            std::string dir;
-            if (!GetQueryParam(req.query, "dir", dir))
+            char dir[PATH_CAP];
+            if (!GetQueryParam(pReq->query, "dir", dir, sizeof(dir)))
             {
-                resp.statusCode = 400;
-                resp.body = "{\"ok\":false,\"error\":\"missing dir\"}";
-                return resp;
+                SetResp(pResp, 400, "{\"ok\":false,\"error\":\"missing dir\"}");
+                return;
             }
             EnterCriticalSection(&s_overrideCs);
-            s_overrideDir = dir;
-            s_bOverrideEnabled = !dir.empty();
+            std::snprintf(s_overrideDir, sizeof(s_overrideDir), "%s", dir);
+            s_bOverrideEnabled = (dir[0] != '\0');
             LeaveCriticalSection(&s_overrideCs);
-            resp.body = std::string("{\"ok\":true,\"enabled\":") + (s_bOverrideEnabled ? "true" : "false") +
-                        ",\"dir\":\"" + EscapeJson(dir) + "\"}";
-            return resp;
+            jw.AppendFmt("{\"ok\":true,\"enabled\":%s,\"dir\":\"", s_bOverrideEnabled ? "true" : "false");
+            jw.AppendEscaped(dir);
+            jw.Append("\"}");
+            return;
         }
 
-        if (p == "/override/list")
+        if (std::strcmp(p, "/override/list") == 0)
         {
-            std::string json;
             EnterCriticalSection(&s_overrideCs);
-            json = "{\"ok\":true,\"enabled\":";
-            json += (s_bOverrideEnabled ? "true" : "false");
-            json += ",\"dir\":\"" + EscapeJson(s_overrideDir) + "\",\"hitCount\":";
-            char cnt[32];
-            std::snprintf(cnt, sizeof(cnt), "%u", s_overrideHitCount);
-            json += cnt;
-            json += ",\"hits\":[";
-            for (size_t i = 0; i < s_overrideHits.size(); ++i)
+            jw.AppendFmt("{\"ok\":true,\"enabled\":%s,\"dir\":\"", s_bOverrideEnabled ? "true" : "false");
+            jw.AppendEscaped(s_overrideDir);
+            jw.AppendFmt("\",\"hitCount\":%u,\"hits\":[", s_overrideHitCount);
+            size_t start = (s_overrideHitHead + MAX_OVERRIDE_HISTORY - s_overrideHitStored) % MAX_OVERRIDE_HISTORY;
+            for (size_t i = 0; i < s_overrideHitStored; ++i)
             {
-                if (i > 0) json += ",";
-                json += "\"" + EscapeJson(s_overrideHits[i]) + "\"";
+                if (i > 0) jw.Append(",");
+                size_t idx = (start + i) % MAX_OVERRIDE_HISTORY;
+                jw.Append("\"");
+                jw.AppendEscaped(s_overrideHits[idx]);
+                jw.Append("\"");
             }
-            json += "]}";
+            jw.Append("]}");
             LeaveCriticalSection(&s_overrideCs);
-            resp.body = json;
-            return resp;
+            return;
         }
 
-        if (p == "/dll/reload")
+        if (std::strcmp(p, "/dll/reload") == 0)
         {
-            std::string dllPath;
-            if (!GetQueryParam(req.query, "path", dllPath) || dllPath.empty())
-                dllPath = s_liveMod.sourcePath;
-            std::string err;
-            if (LoadLiveMod(dllPath, err))
+            char dllPath[PATH_CAP];
+            if (!GetQueryParam(pReq->query, "path", dllPath, sizeof(dllPath)) || !dllPath[0])
+                std::snprintf(dllPath, sizeof(dllPath), "%s", s_liveMod.sourcePath);
+            char err[128] = {};
+            if (LoadLiveMod(dllPath, err, sizeof(err)))
             {
-                char buf[384];
-                std::snprintf(buf, sizeof(buf), "{\"ok\":true,\"gen\":%u,\"path\":\"%s\"}",
-                              s_liveMod.generation, EscapeJson(s_liveMod.sourcePath).c_str());
-                resp.body = buf;
+                jw.AppendFmt("{\"ok\":true,\"gen\":%u,\"path\":\"", s_liveMod.generation);
+                jw.AppendEscaped(s_liveMod.sourcePath);
+                jw.Append("\"}");
             }
             else
             {
-                resp.statusCode = 400;
-                resp.body = "{\"ok\":false,\"error\":\"" + EscapeJson(err) + "\"}";
+                pResp->statusCode = 400;
+                jw.Append("{\"ok\":false,\"error\":\"");
+                jw.AppendEscaped(err);
+                jw.Append("\"}");
             }
-            return resp;
+            return;
         }
 
-        if (p == "/dll/unload")
+        if (std::strcmp(p, "/dll/unload") == 0)
         {
             UnloadLiveMod();
-            resp.body = "{\"ok\":true,\"loaded\":false}";
-            return resp;
+            SetResp(pResp, 200, "{\"ok\":true,\"loaded\":false}");
+            return;
         }
 
-        resp.statusCode = 404;
-        resp.body = "{\"ok\":false,\"error\":\"unknown endpoint\"}";
-        return resp;
+        SetResp(pResp, 404, "{\"ok\":false,\"error\":\"unknown endpoint\"}");
     }
 
-    DEVBRIDGE_HTTP_RESPONSE HandleHttpRequest(const DEVBRIDGE_HTTP_REQUEST& req)
+    void HandleHttpRequest(const DEVBRIDGE_HTTP_REQUEST* pReq, DEVBRIDGE_HTTP_RESPONSE* pResp)
     {
-        if (req.path == "/screenshot")
+        if (std::strcmp(pReq->path, "/screenshot") == 0)
         {
-            std::string outPath;
-            if (!GetQueryParam(req.query, "out", outPath) || outPath.empty())
-                outPath = GetExeDir() + "\\TMNT2_dev_shot.bmp";
+            char outPath[PATH_CAP];
+            if (!GetQueryParam(pReq->query, "out", outPath, sizeof(outPath)) || !outPath[0])
+            {
+                char exeDir[PATH_CAP];
+                GetExeDir(exeDir, sizeof(exeDir));
+                std::snprintf(outPath, sizeof(outPath), "%s\\TMNT2_dev_shot.bmp", exeDir);
+            }
 
             HANDLE evt = CreateEventA(nullptr, TRUE, FALSE, nullptr);
             if (!evt)
-                return { 500, "{\"ok\":false,\"error\":\"CreateEvent failed\"}" };
+            {
+                SetResp(pResp, 500, "{\"ok\":false,\"error\":\"CreateEvent failed\"}");
+                return;
+            }
 
             EnterCriticalSection(&s_jobCs);
-            s_screenshot.outPath = outPath;
+            std::snprintf(s_screenshot.outPath, sizeof(s_screenshot.outPath), "%s", outPath);
             s_screenshot.doneEvent = evt;
             s_screenshot.ok = false;
             s_screenshot.width = 0;
             s_screenshot.height = 0;
-            s_screenshot.error.clear();
+            s_screenshot.error[0] = '\0';
             s_screenshot.pending = true;
             LeaveCriticalSection(&s_jobCs);
 
@@ -1092,45 +1158,74 @@ namespace
             CloseHandle(evt);
 
             if (wait != WAIT_OBJECT_0)
-                return { 504, "{\"ok\":false,\"error\":\"screenshot timed out\"}" };
+            {
+                SetResp(pResp, 504, "{\"ok\":false,\"error\":\"screenshot timed out\"}");
+                return;
+            }
 
+            JsonWriter jw;
+            jw.Init(pResp->body, sizeof(pResp->body));
             if (!s_screenshot.ok)
-                return { 500, "{\"ok\":false,\"error\":\"" + EscapeJson(s_screenshot.error) + "\"}" };
+            {
+                pResp->statusCode = 500;
+                jw.Append("{\"ok\":false,\"error\":\"");
+                jw.AppendEscaped(s_screenshot.error);
+                jw.Append("\"}");
+                return;
+            }
 
-            char buf[384];
-            std::snprintf(buf, sizeof(buf),
-                          "{\"ok\":true,\"path\":\"%s\",\"width\":%d,\"height\":%d}",
-                          EscapeJson(outPath).c_str(), s_screenshot.width, s_screenshot.height);
-            return { 200, buf };
+            pResp->statusCode = 200;
+            jw.Append("{\"ok\":true,\"path\":\"");
+            jw.AppendEscaped(outPath);
+            jw.AppendFmt("\",\"width\":%d,\"height\":%d}", s_screenshot.width, s_screenshot.height);
+            return;
         }
 
-        DEVBRIDGE_JOB job;
-        job.request = req;
-        job.response = { 504, "{\"ok\":false,\"error\":\"main thread timeout\"}" };
+        DEVBRIDGE_JOB job = {};
+        job.pRequest = pReq;
+        job.pResponse = pResp;
+        SetResp(pResp, 504, "{\"ok\":false,\"error\":\"main thread timeout\"}");
         job.doneEvent = CreateEventA(nullptr, TRUE, FALSE, nullptr);
         if (!job.doneEvent)
-            return { 500, "{\"ok\":false,\"error\":\"CreateEvent failed\"}" };
+        {
+            SetResp(pResp, 500, "{\"ok\":false,\"error\":\"CreateEvent failed\"}");
+            return;
+        }
 
+        bool enqueued = false;
         EnterCriticalSection(&s_jobCs);
-        s_jobQueue.push_back(&job);
+        if (s_jobCount < static_cast<int>(MAX_JOB_QUEUE))
+        {
+            s_jobQueue[s_jobTail] = &job;
+            s_jobTail = (s_jobTail + 1) % static_cast<int>(MAX_JOB_QUEUE);
+            ++s_jobCount;
+            enqueued = true;
+        }
         LeaveCriticalSection(&s_jobCs);
+
+        if (!enqueued)
+        {
+            CloseHandle(job.doneEvent);
+            SetResp(pResp, 503, "{\"ok\":false,\"error\":\"job queue full\"}");
+            return;
+        }
 
         DWORD wait = WaitForSingleObject(job.doneEvent, 5000);
         if (wait != WAIT_OBJECT_0)
         {
             EnterCriticalSection(&s_jobCs);
-            for (size_t i = 0; i < s_jobQueue.size(); ++i)
+            for (int i = 0; i < s_jobCount; ++i)
             {
-                if (s_jobQueue[i] == &job)
+                int idx = (s_jobHead + i) % static_cast<int>(MAX_JOB_QUEUE);
+                if (s_jobQueue[idx] == &job)
                 {
-                    s_jobQueue.erase(s_jobQueue.begin() + i);
+                    s_jobQueue[idx] = nullptr;
                     break;
                 }
             }
             LeaveCriticalSection(&s_jobCs);
         }
         CloseHandle(job.doneEvent);
-        return job.response;
     }
 }
 
@@ -1143,6 +1238,9 @@ namespace
     InitializeCriticalSection(&s_overrideCs);
     s_bCsInit = true;
     s_bInitialized = true;
+    s_jobHead = 0;
+    s_jobTail = 0;
+    s_jobCount = 0;
 
     const char* pszPort = nullptr;
     bool bBridge = CConfigure::CheckArg("devbridge") || CConfigure::CheckArgValue("devbridge", &pszPort);
@@ -1157,14 +1255,32 @@ namespace
     bool bOverrideArg = CConfigure::CheckArg("devoverride") || CConfigure::CheckArgValue("devoverride", &pszOverride);
     if (bOverrideArg || bBridge)
     {
-        std::string dir = (pszOverride && pszOverride[0]) ? std::string(pszOverride) : (GetExeDir() + "\\dev_override");
-        if (dir.size() < 2 || (dir[1] != ':' && dir[0] != '\\'))
-            dir = GetExeDir() + "\\" + dir;
+        char dir[PATH_CAP];
+        if (pszOverride && pszOverride[0])
+        {
+            if (std::strlen(pszOverride) >= 2 && (pszOverride[1] == ':' || pszOverride[0] == '\\'))
+            {
+                std::snprintf(dir, sizeof(dir), "%s", pszOverride);
+            }
+            else
+            {
+                char exeDir[PATH_CAP];
+                GetExeDir(exeDir, sizeof(exeDir));
+                std::snprintf(dir, sizeof(dir), "%s\\%s", exeDir, pszOverride);
+            }
+        }
+        else
+        {
+            char exeDir[PATH_CAP];
+            GetExeDir(exeDir, sizeof(exeDir));
+            std::snprintf(dir, sizeof(dir), "%s\\dev_override", exeDir);
+        }
+
         EnterCriticalSection(&s_overrideCs);
-        s_overrideDir = dir;
+        std::snprintf(s_overrideDir, sizeof(s_overrideDir), "%s", dir);
         s_bOverrideEnabled = true;
         LeaveCriticalSection(&s_overrideCs);
-        CPCCrashReporter::Breadcrumb("DEVBRIDGE override_enabled dir=%s", dir.c_str());
+        CPCCrashReporter::Breadcrumb("DEVBRIDGE override_enabled dir=%s", dir);
     }
 
     const char* pszStage = nullptr;
@@ -1185,9 +1301,9 @@ namespace
     const char* pszDll = nullptr;
     if (CConfigure::CheckArgValue("devdll", &pszDll) && pszDll && pszDll[0])
     {
-        std::string err;
-        if (!LoadLiveMod(pszDll, err))
-            CPCCrashReporter::Breadcrumb("DEVBRIDGE initial_dll_failed err=%s", err.c_str());
+        char err[128] = {};
+        if (!LoadLiveMod(pszDll, err, sizeof(err)))
+            CPCCrashReporter::Breadcrumb("DEVBRIDGE initial_dll_failed err=%s", err);
     }
 
     if (bBridge)
@@ -1210,18 +1326,23 @@ namespace
     if (s_bCsInit)
     {
         EnterCriticalSection(&s_jobCs);
-        while (!s_jobQueue.empty())
+        while (s_jobCount > 0)
         {
-            DEVBRIDGE_JOB* job = s_jobQueue.front();
-            s_jobQueue.pop_front();
-            job->response = { 503, "{\"ok\":false,\"error\":\"shutting down\"}" };
-            SetEvent(job->doneEvent);
+            DEVBRIDGE_JOB* job = s_jobQueue[s_jobHead];
+            s_jobQueue[s_jobHead] = nullptr;
+            s_jobHead = (s_jobHead + 1) % static_cast<int>(MAX_JOB_QUEUE);
+            --s_jobCount;
+            if (job)
+            {
+                SetResp(job->pResponse, 503, "{\"ok\":false,\"error\":\"shutting down\"}");
+                SetEvent(job->doneEvent);
+            }
         }
         if (s_screenshot.pending && s_screenshot.doneEvent)
         {
             s_screenshot.pending = false;
             s_screenshot.ok = false;
-            s_screenshot.error = "shutting down";
+            std::snprintf(s_screenshot.error, sizeof(s_screenshot.error), "shutting down");
             SetEvent(s_screenshot.doneEvent);
         }
         LeaveCriticalSection(&s_jobCs);
@@ -1244,16 +1365,18 @@ namespace
     {
         DEVBRIDGE_JOB* job = nullptr;
         EnterCriticalSection(&s_jobCs);
-        if (!s_jobQueue.empty())
+        if (s_jobCount > 0)
         {
-            job = s_jobQueue.front();
-            s_jobQueue.pop_front();
+            job = s_jobQueue[s_jobHead];
+            s_jobQueue[s_jobHead] = nullptr;
+            s_jobHead = (s_jobHead + 1) % static_cast<int>(MAX_JOB_QUEUE);
+            --s_jobCount;
         }
         LeaveCriticalSection(&s_jobCs);
         if (!job)
             break;
 
-        job->response = ExecuteJobOnMainThread(job->request);
+        ExecuteJobOnMainThread(job->pRequest, job->pResponse);
         SetEvent(job->doneEvent);
     }
 
@@ -1270,14 +1393,14 @@ namespace
         s_liveMod.pfnOnRender(s_liveMod.pUserState);
 
     bool doShot = false;
-    std::string outPath;
+    char outPath[PATH_CAP] = {};
     HANDLE evt = nullptr;
 
     EnterCriticalSection(&s_jobCs);
     if (s_screenshot.pending)
     {
         doShot = true;
-        outPath = s_screenshot.outPath;
+        std::snprintf(outPath, sizeof(outPath), "%s", s_screenshot.outPath);
         evt = s_screenshot.doneEvent;
         s_screenshot.pending = false;
     }
@@ -1286,12 +1409,12 @@ namespace
     if (doShot && evt)
     {
         int w = 0, h = 0;
-        std::string err;
-        bool ok = SaveWindowToBmp(outPath, &w, &h, err);
+        char err[128] = {};
+        bool ok = SaveWindowToBmp(outPath, &w, &h, err, sizeof(err));
         s_screenshot.ok = ok;
         s_screenshot.width = w;
         s_screenshot.height = h;
-        s_screenshot.error = err;
+        std::snprintf(s_screenshot.error, sizeof(s_screenshot.error), "%s", err);
         SetEvent(evt);
     }
 }
@@ -1301,16 +1424,16 @@ namespace
     if (!s_bOverrideEnabled || !ppOutBuff || !pOutSize)
         return false;
 
-    std::string rel;
-    if (!NormalizeRelativePath(pszLogicalPath, rel))
+    char rel[260];
+    if (!NormalizeRelativePath(pszLogicalPath, rel, sizeof(rel)))
         return false;
 
-    std::string fullPath;
+    char fullPath[PATH_CAP];
     EnterCriticalSection(&s_overrideCs);
-    fullPath = s_overrideDir + "\\" + rel;
+    std::snprintf(fullPath, sizeof(fullPath), "%s\\%s", s_overrideDir, rel);
     LeaveCriticalSection(&s_overrideCs);
 
-    FILE* fp = std::fopen(fullPath.c_str(), "rb");
+    FILE* fp = std::fopen(fullPath, "rb");
     if (!fp)
         return false;
 
@@ -1343,12 +1466,13 @@ namespace
 
     EnterCriticalSection(&s_overrideCs);
     ++s_overrideHitCount;
-    if (s_overrideHits.size() >= MAX_OVERRIDE_HISTORY)
-        s_overrideHits.erase(s_overrideHits.begin());
-    s_overrideHits.push_back(rel);
+    std::snprintf(s_overrideHits[s_overrideHitHead], sizeof(s_overrideHits[0]), "%s", rel);
+    s_overrideHitHead = (s_overrideHitHead + 1) % MAX_OVERRIDE_HISTORY;
+    if (s_overrideHitStored < MAX_OVERRIDE_HISTORY)
+        ++s_overrideHitStored;
     LeaveCriticalSection(&s_overrideCs);
 
-    CPCCrashReporter::Breadcrumb("DEVBRIDGE override_hit %s (%u bytes)", rel.c_str(), uSize);
+    CPCCrashReporter::Breadcrumb("DEVBRIDGE override_hit %s (%u bytes)", rel, uSize);
     return true;
 }
 

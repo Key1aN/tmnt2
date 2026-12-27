@@ -13,7 +13,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <string>
 
 namespace
 {
@@ -25,7 +24,8 @@ namespace
     bool s_bWsaStarted = false;
 
     const size_t MAX_HEADER_BYTES = 16384;
-    const size_t MAX_BODY_BYTES = 65536;
+    const size_t MAX_BODY_BYTES = 4095;
+    const size_t RAW_BUF_CAP = MAX_HEADER_BYTES + 4096 + 1;
 
     const char* StatusText(int code)
     {
@@ -41,32 +41,48 @@ namespace
         }
     }
 
-    int ParseContentLength(const std::string& headers)
+    void CopyBounded(char* dst, size_t dstCap, const char* src, size_t srcLen)
     {
-        const char* p = headers.c_str();
-        while (*p)
+        if (!dst || dstCap == 0)
+            return;
+        size_t n = (srcLen < dstCap - 1) ? srcLen : (dstCap - 1);
+        if (src && n > 0)
+            std::memcpy(dst, src, n);
+        dst[n] = '\0';
+    }
+
+    int ParseContentLength(const char* headers, size_t headerLen)
+    {
+        const char* p = headers;
+        const char* end = headers + headerLen;
+        while (p < end)
         {
             const char* lineEnd = std::strstr(p, "\r\n");
-            size_t len = lineEnd ? static_cast<size_t>(lineEnd - p) : std::strlen(p);
+            if (!lineEnd || lineEnd > end)
+                lineEnd = end;
+            size_t len = static_cast<size_t>(lineEnd - p);
             if (len >= 15 && _strnicmp(p, "Content-Length:", 15) == 0)
             {
                 const char* val = p + 15;
-                while (*val == ' ' || *val == '\t')
+                while (val < lineEnd && (*val == ' ' || *val == '\t'))
                     ++val;
                 int n = std::atoi(val);
                 if (n < 0) return 0;
                 if (static_cast<size_t>(n) > MAX_BODY_BYTES) return static_cast<int>(MAX_BODY_BYTES);
                 return n;
             }
-            if (!lineEnd)
+            if (lineEnd >= end)
                 break;
             p = lineEnd + 2;
         }
         return 0;
     }
 
-    void SendHttpResponse(SOCKET client, int statusCode, const std::string& body)
+    void SendHttpResponse(SOCKET client, int statusCode, const char* body)
     {
+        if (!body)
+            body = "";
+        size_t bodyLen = std::strlen(body);
         char header[256];
         int hlen = std::snprintf(header, sizeof(header),
                                  "HTTP/1.1 %d %s\r\n"
@@ -74,11 +90,11 @@ namespace
                                  "Content-Length: %u\r\n"
                                  "Connection: close\r\n\r\n",
                                  statusCode, StatusText(statusCode),
-                                 static_cast<unsigned int>(body.size()));
+                                 static_cast<unsigned int>(bodyLen));
         if (hlen > 0)
             send(client, header, hlen, 0);
-        if (!body.empty())
-            send(client, body.data(), static_cast<int>(body.size()), 0);
+        if (bodyLen > 0)
+            send(client, body, static_cast<int>(bodyLen), 0);
     }
 
     void HandleClient(SOCKET client)
@@ -87,74 +103,111 @@ namespace
         setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeoutMs), sizeof(timeoutMs));
         setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeoutMs), sizeof(timeoutMs));
 
-        std::string raw;
-        raw.reserve(1024);
-        char buf[1024];
-        size_t headerEnd = std::string::npos;
-
-        while (raw.size() < MAX_HEADER_BYTES)
+        char* raw = static_cast<char*>(std::calloc(1, RAW_BUF_CAP));
+        DEVBRIDGE_HTTP_REQUEST* pReq = static_cast<DEVBRIDGE_HTTP_REQUEST*>(std::calloc(1, sizeof(DEVBRIDGE_HTTP_REQUEST)));
+        DEVBRIDGE_HTTP_RESPONSE* pResp = static_cast<DEVBRIDGE_HTTP_RESPONSE*>(std::calloc(1, sizeof(DEVBRIDGE_HTTP_RESPONSE)));
+        if (!raw || !pReq || !pResp)
         {
-            int n = recv(client, buf, sizeof(buf), 0);
-            if (n <= 0)
-                return;
-            raw.append(buf, static_cast<size_t>(n));
-            headerEnd = raw.find("\r\n\r\n");
-            if (headerEnd != std::string::npos)
-                break;
-        }
-
-        if (headerEnd == std::string::npos)
-        {
-            SendHttpResponse(client, 400, "{\"ok\":false,\"error\":\"malformed headers\"}");
+            SendHttpResponse(client, 500, "{\"ok\":false,\"error\":\"oom\"}");
+            std::free(raw);
+            std::free(pReq);
+            std::free(pResp);
             return;
         }
 
-        std::string headerPart = raw.substr(0, headerEnd);
-        size_t bodyStart = headerEnd + 4;
-        int contentLen = ParseContentLength(headerPart);
-        while (contentLen > 0 && raw.size() < bodyStart + static_cast<size_t>(contentLen))
+        size_t total = 0;
+        const char* headerEnd = nullptr;
+        while (total < MAX_HEADER_BYTES)
         {
-            int n = recv(client, buf, sizeof(buf), 0);
+            size_t avail = RAW_BUF_CAP - 1 - total;
+            if (avail == 0)
+                break;
+            int n = recv(client, raw + total, static_cast<int>(avail), 0);
             if (n <= 0)
                 break;
-            raw.append(buf, static_cast<size_t>(n));
+            total += static_cast<size_t>(n);
+            raw[total] = '\0';
+            headerEnd = std::strstr(raw, "\r\n\r\n");
+            if (headerEnd)
+                break;
         }
 
-        size_t reqLineEnd = headerPart.find("\r\n");
-        std::string reqLine = (reqLineEnd != std::string::npos) ? headerPart.substr(0, reqLineEnd) : headerPart;
+        if (!headerEnd)
+        {
+            if (total > 0)
+                SendHttpResponse(client, 400, "{\"ok\":false,\"error\":\"malformed headers\"}");
+            std::free(raw);
+            std::free(pReq);
+            std::free(pResp);
+            return;
+        }
 
-        size_t sp1 = reqLine.find(' ');
-        if (sp1 == std::string::npos)
+        size_t headerLen = static_cast<size_t>(headerEnd - raw);
+        size_t bodyStart = headerLen + 4;
+        int contentLen = ParseContentLength(raw, headerLen);
+        while (contentLen > 0 && total < bodyStart + static_cast<size_t>(contentLen) && total < RAW_BUF_CAP - 1)
+        {
+            int n = recv(client, raw + total, static_cast<int>(RAW_BUF_CAP - 1 - total), 0);
+            if (n <= 0)
+                break;
+            total += static_cast<size_t>(n);
+            raw[total] = '\0';
+        }
+
+        const char* reqLineEnd = std::strstr(raw, "\r\n");
+        size_t reqLineLen = reqLineEnd ? static_cast<size_t>(reqLineEnd - raw) : headerLen;
+
+        const char* sp1 = static_cast<const char*>(std::memchr(raw, ' ', reqLineLen));
+        if (!sp1)
         {
             SendHttpResponse(client, 400, "{\"ok\":false,\"error\":\"bad request line\"}");
+            std::free(raw);
+            std::free(pReq);
+            std::free(pResp);
             return;
         }
-        size_t sp2 = reqLine.find(' ', sp1 + 1);
-        std::string target = (sp2 != std::string::npos) ? reqLine.substr(sp1 + 1, sp2 - sp1 - 1) : reqLine.substr(sp1 + 1);
 
-        DEVBRIDGE_HTTP_REQUEST req;
-        req.method = reqLine.substr(0, sp1);
-        size_t qpos = target.find('?');
-        if (qpos != std::string::npos)
+        CopyBounded(pReq->method, sizeof(pReq->method), raw, static_cast<size_t>(sp1 - raw));
+
+        const char* targetStart = sp1 + 1;
+        size_t remLen = static_cast<size_t>((raw + reqLineLen) - targetStart);
+        const char* sp2 = static_cast<const char*>(std::memchr(targetStart, ' ', remLen));
+        size_t targetLen = sp2 ? static_cast<size_t>(sp2 - targetStart) : remLen;
+
+        const char* qpos = static_cast<const char*>(std::memchr(targetStart, '?', targetLen));
+        if (qpos)
         {
-            req.path = target.substr(0, qpos);
-            req.query = target.substr(qpos + 1);
+            CopyBounded(pReq->path, sizeof(pReq->path), targetStart, static_cast<size_t>(qpos - targetStart));
+            CopyBounded(pReq->query, sizeof(pReq->query), qpos + 1, static_cast<size_t>((targetStart + targetLen) - (qpos + 1)));
         }
         else
         {
-            req.path = target;
+            CopyBounded(pReq->path, sizeof(pReq->path), targetStart, targetLen);
         }
-        if (raw.size() > bodyStart)
-            req.body = raw.substr(bodyStart, static_cast<size_t>(contentLen > 0 ? contentLen : (raw.size() - bodyStart)));
+
+        if (total > bodyStart)
+        {
+            size_t availBody = total - bodyStart;
+            size_t copyBody = (contentLen > 0 && static_cast<size_t>(contentLen) < availBody)
+                              ? static_cast<size_t>(contentLen) : availBody;
+            CopyBounded(pReq->body, sizeof(pReq->body), raw + bodyStart, copyBody);
+        }
 
         if (!s_handler)
         {
             SendHttpResponse(client, 503, "{\"ok\":false,\"error\":\"no handler\"}");
-            return;
+        }
+        else
+        {
+            pResp->statusCode = 200;
+            pResp->body[0] = '\0';
+            s_handler(pReq, pResp);
+            SendHttpResponse(client, pResp->statusCode, pResp->body);
         }
 
-        DEVBRIDGE_HTTP_RESPONSE resp = s_handler(req);
-        SendHttpResponse(client, resp.statusCode, resp.body);
+        std::free(raw);
+        std::free(pReq);
+        std::free(pResp);
     }
 
     DWORD WINAPI ServerThreadProc(LPVOID)
