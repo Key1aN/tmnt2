@@ -22,6 +22,7 @@
 *.vas
 *.sfd
 *.lpac
+*.onx
 WaveData.bin
 TrSeData.bin
 SeData.bin

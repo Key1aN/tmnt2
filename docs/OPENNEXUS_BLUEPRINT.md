@@ -15,7 +15,7 @@ OpenNexus is a modernized, 64-bit, cross-platform engine port and modding platfo
   - **Standalone Legacy Mod Converter Tool** — separate tool outside the modern engine that converts legacy `.t2mod` / `.lpac` / x86 EXE-patched mods into modern OpenNexus mod folders with compatible Luau scripts and JSON patches.
 - **Desktop Executables** (shared C++20 / SDL3 / Dear ImGui codebase):
   - `OpenNexus.exe` / `opennexus` — launches directly into the game (triggers First-Run Setup only if `base/` is missing; also exposes the in-game Mod Manager and toggleable Debug/Modder Dashboard).
-  - `OpenNexus-Launcher.exe` / `opennexus-launcher` — dedicated pre-launch hub for First-Run Setup, `base/` verification & repair, Mod Manager, Mod Profiles/Modpacks, per-mod `config_schema.json` settings, Graphics API / Display / Save Profile pre-config, Safe Mode crash recovery, launching the game, and the main-page **"Make a Mod (with AI)" / "Connect an AI Assistant"** wizard.
+  - `OpenNexus-Launcher.exe` / `opennexus-launcher` — dedicated pre-launch hub for First-Run Setup, `base/` verification & repair, Mod Manager, **`$0`-cost Dusklight-style Mod Browser** (curated GitHub Pages `catalog.json` + optional GameBanana tab), Mod Profiles/Modpacks, per-mod `config_schema.json` settings, Graphics API / Display / Save Profile pre-config, Safe Mode crash recovery, launching the game, desktop **`opennexus://` 1-Click Install** URI handling, and the main-page **"Make a Mod (with AI)" / "Connect an AI Assistant"** wizard.
 - **Companion CLI / MCP Helper Binaries:**
   - `opennexus-check` — instant `<1s` headless CLI mod validator (JSON schemas, referenced IDs, Luau types & sandbox rules, GLSL shaders, glTF rigs) emitting structured JSON errors.
   - `opennexus-mcp` — tiny opt-in stdio MCP bridge binary letting desktop AI coding agents connect cleanly even before launching the game (paired with direct `127.0.0.1` Streamable HTTP while running).
@@ -28,6 +28,8 @@ OpenNexus is a modernized, 64-bit, cross-platform engine port and modding platfo
   - **Portable Install (`portable.txt`):** If an empty `portable.txt` marker sits beside the executable (created automatically when the user picks Portable Mode in Setup), all saves, config, mods, `modkit/`, and extracted `base/` data live inside the local game directory (ideal for USB drives and Steam Deck SD cards).
 - **Modding & Netplay Identifiers:**
   - Luau API namespace: `onx.*` (e.g., `onx.player`, `onx.enemy`, `onx.combat`, `onx.ui`, `onx.audio`, `onx.render`)
+  - Mod package extension: `.onx` (single-file `.zip` bundle with `mod.json` at root, mounted directly in VFS without unpacking alongside loose folders)
+  - Desktop 1-Click Install URI scheme: `opennexus://`
   - Auto-exported Luau type definitions & AI workspace: `modkit/` (placed beside `mods/`), containing `onx_api.d.luau`, JSON Schemas, guides, templates, and local ID catalogs
   - Online Co-op room codes: `ONX-XXXX-XXX`
 
@@ -164,10 +166,10 @@ Replace fixed-size pools and 16-char static name buffers across `src/Game/System
   - **Compatibility Shims & JSON Auto-Migrators** so existing mods keep working across engine updates.
   - **`core_modules/` Graduation with `superseded_by`:** Any future Luau+JSON mod can be promoted into an official engine release; older standalone copies installed by players automatically disable cleanly without duplicating or crashing.
 - **VFS, Merging & Mod Management:**
-  - Priority-layered VFS stacking `mods/<mod_id>/` (mirrored path structure matching `base/`) over `base/`, with `mod.json` metadata.
+  - Priority-layered VFS stacking **both** loose mod folders (`mods/<mod_id>/mod.json` mirrored over `base/` — best for live dev & OS File Watcher hot-reload) **and** single-file zipped packages (`.onx` / `.zip` with `mod.json` at root, mounted directly in memory without unpacking — cleanest for 1-click Mod Browser installs and Android).
   - **Deep per-ID JSON patching & additive registries** so multiple gameplay mods merge cleanly; exact same-field conflicts are surfaced clearly.
   - **Per-mod `config_schema.json`** auto-generating clean Settings UI inside the Mod Manager (inspired by `UnleashedRecomp`).
-  - 1-click **`.zip` Install / Export** for sharing.
+  - 1-click **`.onx` / `.zip` Install & Export** for sharing.
   - **Mod Profiles / Modpacks** (1-click switching + shareable `modpack.json` for online co-op friends).
   - **Dependencies & Compatibility Badges** (required mods, version ranges, conflicts, `Superseded by Engine`).
   - **In-Game Mod Update Checker** via optional GitHub release metadata in `mod.json` (inspired by `Dusklight`).
@@ -181,6 +183,27 @@ Replace fixed-size pools and 16-char static name buffers across `src/Game/System
   - Custom GLSL shaders and JSON UI timelines.
   - Built-in **Achievements** system (with popup notifications) extensible by mods via Luau.
   - **Discord Rich Presence** (PC/Linux) showing current stage, active character, and online co-op lobby slots.
+
+### 6.1 Zero-Cost Dusklight-Style Mod Browser, Rich Mod Cards & AI-Assisted Flagging
+Available in **both** `OpenNexus-Launcher` and the in-game Mods screen (neutral UI until user provides art) with **\$0 server hosting cost**:
+
+- **Dual-Source Feeds + Custom Community Catalogs:**
+  - **Official Curated Feed (GitHub Pages `catalog.json`):** Backed by a dedicated catalog repo (`Key1aN/opennexus-catalog`). Creators open a PR; GitHub Actions CI runs **`opennexus-check`**, a **retail-asset/copyright blocklist**, and **SHA-256 pinning** before merge.
+  - **Optional GameBanana Tab:** Queries GameBanana's free unauthenticated public API so creators can also publish via a web UI without GitHub. Clearly tagged with an **"Unverified Community Source"** badge.
+  - **Custom Community Feed URLs:** Players and friend groups can optionally add extra `catalog.json` URLs.
+- **Rich Mod Cards & Detail Pages (Online & Installed Locally):**
+  - **Card (Browse & Installed Grid/List):** Mod `icon`, `banner`, title, author (**Official / Verified** vs. **Unverified Community** badge), version, category/tags, short summary, file size, `engine_api` compatibility badge, and **`AI-Assisted`** badge when flagged.
+  - **Detail Page:** Clickable **`screenshots[]` gallery** (full-size previews), full formatted description, changelog/release notes, dependency list, and 1-click **Install / Update / Enable / Configure / Uninstall**.
+  - Remote images are cached locally for offline browsing. Mods display only real author-supplied imagery (clean neutral placeholder if omitted — zero AI-generated art).
+- **Transparent `AI-Assisted` Flagging & Filtering:**
+  - First-class `mod.json` and `catalog.json` fields: `"ai_assisted": true|false` plus optional `"ai_disclosure"` scope/note (e.g., code, JSON balancing, dialogue, shaders).
+  - Clear **`AI-Assisted`** badge displayed on mod cards and detail pages (both Browse and Installed views), plus a Browser filter (**`All / Hide AI-Assisted / AI-Assisted Only`**).
+  - Curated `opennexus-catalog` PRs enforce explicit AI disclosure.
+- **Verification Pipeline & Browser UX:**
+  - Client always verifies **SHA-256** (for curated feeds) and runs **`opennexus-check`** locally before enabling any downloaded mod.
+  - **Automatic dependency installation:** Offers 1-click *"Install with required dependencies"*.
+  - **Desktop `opennexus://` 1-Click Install URI handler:** Lets GameBanana's 1-Click Install button open `OpenNexus-Launcher` to download, validate, and install automatically.
+  - **Offline catalog & thumbnail cache** + **large-download warning (`>50 MB`)** on Android mobile connections.
 
 ---
 
@@ -241,7 +264,7 @@ Designed for **both** AI coding agents and casual players using browser chats, k
 
 ### 9.2 Auto-Generated `modkit/` Directory (Always In Sync, Zero Copyrighted Binaries)
 Lives cleanly beside `mods/`, auto-regenerated from engine reflection/metadata whenever OpenNexus updates and populated with local `base/` catalogs during Setup:
-- **Universal AI Entrypoints:** `AGENTS.md`, `SKILL.md`, and `llms.txt` — token-efficient guides covering folder layout, sandboxed Luau rules, SemVer `engine_api`, stable string IDs, deep JSON patching, and common pitfalls.
+- **Universal AI Entrypoints:** `AGENTS.md`, `SKILL.md`, and `llms.txt` — token-efficient guides covering folder layout, sandboxed Luau rules, SemVer `engine_api`, stable string IDs, deep JSON patching, common pitfalls, and an explicit rule instructing AI agents/models (also included in templates and 1-click AI Context Packs) to automatically set `"ai_assisted": true` (plus an optional `"ai_disclosure"` note) in `mod.json` whenever they create or assist on a mod.
 - **Typed API & Strict Schemas:** Auto-generated `onx_api.d.luau` (every `onx.*` function, event, hook, and enum with docstrings) + strict JSON Schemas (`schemas/*.schema.json`) for `mod.json`, `config_schema.json`, characters, enemies, difficulties, levels, UI timelines, and particles.
 - **Modular Topic Guides:** `guides/characters.md`, `guides/enemies_ai.md`, `guides/levels.md`, `guides/shaders.md`, `guides/textures_models.md`, and `guides/ui.md`.
 - **6 Minimal Verified Working Template Mods (`templates/`):** Cloneable starter mods verified by CI and `opennexus-check`.
@@ -281,9 +304,9 @@ Modeled natively in C++20 (no Win32 DLL hooks) on the MIT-licensed [`int3re/TMNT
 
 ### 11.1 Five-Phase Execution Roadmap
 1. **Phase 1 — Foundation, Setup Wizard, VFS & Launcher:**
-   - VFS (`mods/` mirrored over `base/`) + dynamic pools + SemVer mod registry foundation (`engine_api 1.x` / `core_modules/` / `superseded_by`) + early schema/ID-catalog export hooks for `modkit/`.
+   - Dual-mode VFS (**both** loose `mods/<mod_id>/` folders and direct-mounted `.onx` / `.zip` bundles without unpacking, layered over `base/`) + dynamic pools + SemVer mod registry foundation (`engine_api 1.x` / `core_modules/` / `superseded_by`, `mod.json` fields including `icon`, `banner`, `screenshots[]`, `ai_assisted`, `ai_disclosure`) + early schema/ID-catalog export hooks for `modkit/`.
    - First-Run Setup Wizard (Standard vs. Portable prompt, USA PC folder / **3-CD ISO9660 + InstallShield CAB** / ZIP extractor).
-   - `OpenNexus-Launcher` shell (neutral UI, ask user for art!), including the main-page **"Make a Mod (with AI)" / "Connect AI"** placeholder slot.
+   - `OpenNexus-Launcher` shell (neutral UI, ask user for art!), including the neutral-styled **"Browse Mods"** placeholder tab and main-page **"Make a Mod (with AI)" / "Connect AI"** placeholder slot.
    - Modern JSON saves, Vanilla/Modded/Sandbox Save Profiles, and vanilla-normalized legacy `tmntsave.dat` importer.
    - Unconditional RenderWare watermark removal (`src/System/Common/rweval.cpp`).
 2. **Phase 2 — Middleware Removal & 64-Bit Cross-Platform Port:**
@@ -298,11 +321,12 @@ Modeled natively in C++20 (no Win32 DLL hooks) on the MIT-licensed [`int3re/TMNT
    - BVH triangle collision engine preserving `MapCollision.cpp` surface tags.
    - UTF-8 TrueType font engine with RTL support (Persian/Farsi, Arabic, Russian, CJK, etc.).
    - Add **Vulkan (`SDL3 + SDL_GPU`)** backend behind `IRenderBackend` (`Auto / Vulkan / OpenGL`).
-4. **Phase 4 — Live Modder Studio, AI Modding SDK, Sandboxed Luau & Level Builder:**
+4. **Phase 4 — Live Modder Studio, AI Modding SDK, Mod Browser, Sandboxed Luau & Level Builder:**
    - Strictly sandboxed Luau API (`onx.*`, SemVer shims, auto-exported `onx_api.d.luau` + JSON schemas).
-   - **AI-First Modding SDK:** auto-generated `modkit/` (`AGENTS.md`, `SKILL.md`, `llms.txt`, schemas, modular guides, 6 verified templates, local `base/` ID catalogs), **`opennexus-check`** `<1s` headless CLI validator, opt-in **`opennexus-mcp`** stdio + `127.0.0.1` Streamable HTTP bridge, **1-click AI Context Pack exporter**, and the full **`"Connect Claude / ChatGPT / Antigravity / ..."` guided wizard** (safe config backup/merge/disconnect + live Connection Verified badge + Starter Prompt Builder).
+   - **AI-First Modding SDK:** auto-generated `modkit/` (`AGENTS.md`, `SKILL.md`, `llms.txt` enforcing `ai_assisted: true`, schemas, modular guides, 6 verified templates, local `base/` ID catalogs), **`opennexus-check`** `<1s` headless CLI validator, opt-in **`opennexus-mcp`** stdio + `127.0.0.1` Streamable HTTP bridge, **1-click AI Context Pack exporter**, and the full **`"Connect Claude / ChatGPT / Antigravity / ..."` guided wizard** (safe config backup/merge/disconnect + live Connection Verified badge + Starter Prompt Builder).
    - Deep per-ID JSON patching & additive registries, unlimited custom characters/enemies/stages/difficulties/modes.
    - Full Mod Manager (`config_schema.json`, Profiles/Modpacks, Dependencies, Update Checker, Crash-Safe Mode).
+   - **`$0`-Cost Dusklight-Style Mod Browser:** dual-source `Key1aN/opennexus-catalog` GitHub-Pages `catalog.json` (with PR CI template: `opennexus-check` + copyright blocklist + SHA-256 pinning) + optional GameBanana tab + custom feed URLs; rich mod cards & detail pages (`icon`, `banner`, `screenshots[]`, changelog, descriptions), **`AI-Assisted` badge & filter (`All / Hide AI-Assisted / AI-Assisted Only`)**, local SHA-256 + `opennexus-check` verification, automatic dependency install, desktop **`opennexus://` 1-Click Install** URI handler, offline catalog/thumbnail cache, and Android `>50 MB` download warning.
    - Stylized Dear ImGui Debug Dashboard & **Zero-Relaunch Live Modder Studio** (OS File Watcher, `~` Console + Luau REPL, Live Entity Inspector, Visual Hitbox/Frame-Data Editor, Texture Browser/Dumper/Import/Export, 3D Model Viewer + `.glb` Import/Export, Audio Browser, Mod Creator Wizard).
    - **Built-in Level Builder / Creative Sandbox Mode**.
    - Extensible Achievements & Discord Rich Presence.
