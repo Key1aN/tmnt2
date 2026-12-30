@@ -1,0 +1,288 @@
+# OpenNexus — Master Architecture Blueprint
+
+> **Status:** Locked architectural specification (pre-Phase 1). No copyrighted retail assets are included or permitted in this repository.
+
+OpenNexus is a modernized, 64-bit, cross-platform engine port and modding platform for *Teenage Mutant Ninja Turtles 2: Battle Nexus* (2004), built directly on the decompiled C++ codebase in [`Key1aN/tmnt2`](https://github.com/Key1aN/tmnt2).
+
+---
+
+## 1. Identity, Repositories & Executables
+
+- **Project Name:** **OpenNexus**
+- **Canonical Branch:** `opennexus` on `Key1aN/tmnt2` (leave `master` untouched).
+- **Companion / Legacy Repos:**
+  - `Key1aN/T2-Mod-Manager` — frozen/maintained solely for legacy 2004 retail `TMNT2.exe` players.
+  - **Standalone Legacy Mod Converter Tool** — separate tool outside the modern engine that converts legacy `.t2mod` / `.lpac` / x86 EXE-patched mods into modern OpenNexus mod folders with compatible Luau scripts and JSON patches.
+- **Desktop Executables** (shared C++20 / SDL3 / Dear ImGui codebase):
+  - `OpenNexus.exe` / `opennexus` — launches directly into the game (triggers First-Run Setup only if `base/` is missing; also exposes the in-game Mod Manager and toggleable Debug/Modder Dashboard).
+  - `OpenNexus-Launcher.exe` / `opennexus-launcher` — dedicated pre-launch hub for First-Run Setup, `base/` verification & repair, Mod Manager, Mod Profiles/Modpacks, per-mod `config_schema.json` settings, Graphics API / Display / Save Profile pre-config, Safe Mode crash recovery, and launching the game.
+- **Android Build:** Single unified **OpenNexus** APK (Launcher + Game).
+- **Storage Paths:**
+  - **Standard Install (default):**
+    - Windows: `%APPDATA%/OpenNexus/`
+    - Linux / Steam Deck: `~/.local/share/OpenNexus/`
+    - Android: app user data directory
+  - **Portable Install (`portable.txt`):** If an empty `portable.txt` marker sits beside the executable (created automatically when the user picks Portable Mode in Setup), all saves, config, mods, and extracted `base/` data live inside the local game directory (ideal for USB drives and Steam Deck SD cards).
+- **Modding & Netplay Identifiers:**
+  - Luau API namespace: `onx.*` (e.g., `onx.player`, `onx.enemy`, `onx.combat`, `onx.ui`, `onx.audio`, `onx.render`)
+  - Auto-exported Luau type definitions: `onx_api.d.luau`
+  - Online Co-op room codes: `ONX-XXXX-XXX`
+
+---
+
+## 2. Strict Non-Negotiable Rules
+
+1. **Zero AI-Generated Artwork ("No AI Slop"):**
+   - Never autonomously generate backgrounds, logos, icons, banners, UI art, or textures.
+   - Use clean, minimal, neutral styling during development and explicitly ask the user for artwork (or use user-provided files from `D:\OpenNexus\OpenNexus-Private\artwork\`), unless the user specifically asks for generated assets.
+2. **Zero Copyrighted Retail Assets in Git:**
+   - Never copy, stage, commit, or push retail `TMNT.DAT`, `TMNTE.DAT`, `TMNT2V00..05.DAT`, audio banks, `.sfd` movies, ISOs, `tmntsave.dat`, or extracted `base/` files into `Key1aN/tmnt2` or any public repo.
+3. **Preserve the ~195k-Line C++ Gameplay Core:**
+   - Keep `src/Game/Component/` and `src/Game/Sequence/` intact (~195,078 lines across 896 files) so authentic 2004 combat feel, frame data, AI, gimmicks, and stage flow are preserved.
+   - Do **not** rewrite the game in Unity, Godot, or Unreal. Replace the layers underneath (`src/Game/System/` and `src/System/`).
+4. **100% Pure 2004 Retail Gameplay Offline Baseline:**
+   - Built into base engine: dynamic (unlimited) memory pools, Hor+ widescreen, built-in Crash Reporter, unconditional RenderWare evaluation watermark removal (`rwNoEvalCameraEndUpdate` in `src/System/Common/rweval.cpp`, later removed completely with RenderWare), and the hidden-by-default toggleable Debug/Modder Dashboard.
+   - **All** gameplay/content mods — including *Cold Breath*, *Very Hard / Extreme / Souls Like*, *Ultimate Slashuur*, *Training / Practice Mode*, *Speedrun Timer / LiveSplit*, and *Replay Recorder UI* — ship as **separate compatible mods**, never baked into base gameplay.
+5. **Vanilla-Only Base Difficulty Values:**
+   - Base saves and imported legacy `tmntsave.dat` saves strictly normalize difficulty to vanilla values (`Easy = 0`, `Normal = 1`, `Hard = 2`).
+   - Any legacy fork custom difficulty values (`3 = Very Hard`, `4 = Extreme`, `5 = Souls Like`) are cleanly clamped to vanilla `Hard` on import.
+
+---
+
+## 3. Target Platforms, Input & Android UX
+
+- **First-Class Build Targets:**
+  - **Windows x64**
+  - **Linux x64 / Steam Deck**
+  - **Android (ARM64)**
+- **Toolchain & CI:** 64-bit C++20 CMake builds with GitHub Actions CI across Windows x64, Linux x64, and Android ARM64, plus synthetic unit tests and headless OpenGL (`llvmpipe`) rendering verification.
+- **Input & Prompts:**
+  - Full remapping for **Keyboard, Mouse, Xbox, PlayStation, Switch, and Touch**.
+  - Automatic controller-prompt icon switching based on the active input device.
+- **Android Experience:**
+  - Full Bluetooth/USB gamepad support + customizable on-screen touch controls (auto-hidden when a controller is connected).
+  - Android SAF file picker during First-Run Setup (PC folder, ZIP archive, or ISO).
+  - Mobile-friendly compressed OGG/PNG base asset option to reduce storage footprint.
+  - Optional **"Delete source archives after verified extraction"** toggle to free space after SHA/integrity verification succeeds.
+
+---
+
+## 4. First-Run Setup Wizard, Zero-Archive Asset Pipeline & Saves
+
+### 4.1 First-Run Setup Wizard Flow
+1. **Step 1 — Install Mode Prompt (Standard vs. Portable):**
+   - Explicitly ask the player to choose **Standard Install** or **Portable Install**, with a clear side-by-side explanation (OS user directory surviving app updates vs. self-contained folder for USB/Steam Deck SD cards).
+   - Choosing Portable creates `portable.txt` automatically.
+2. **Step 2 — Multi-Source Detection & Extraction:**
+   - **Priority 1 — Retail PC USA:**
+     - Installed PC folder containing:
+       - `TMNT.DAT` (common AFS archive, ~502 MB, SHA-256 `cadae3cea3ad60a1f61acf4984f47adb15efccc880fe82c254b332196caa04b2`)
+       - `TMNTE.DAT` (English language AFS archive)
+       - `TMNT2V00.DAT` .. `TMNT2V05.DAT` (cutscene `.sfd` AFS archives per `src/Game/System/Movie/MovieDataManagerTable_PC_NA.hpp`)
+       - `WaveData.bin`, `TrSeData.bin`, `SeData.bin` (SFX wave banks per `src/System/Common/Sound/SdLoader.cpp`)
+       - `strbgm.vas` (+ `strbgm1.vas` .. `strbgm3.vas` if present)
+       - `voice0.bin` .. `voice15.bin` (voice banks)
+     - **3-Disc PC ISO Set (CD1 / CD2 / CD3):** Embedded ISO9660 + InstallShield CAB extraction (no disc mounting or 2004 Windows installer required).
+     - **PC ZIP Archive:** Ideal for Android SAF file picker and portable setups.
+   - **Priority 2 — Retail PC EU:** Multi-language EU DAT support (`TMNTG.DAT`, `TMNTF.DAT`, `TMNTS.DAT`, `TMNTI.DAT`, etc.).
+   - **Priority 3 — PS2 DVD ISO Importer Plugin:** Modular later importer decoding PS2-native VU1/VIF geometry, GS-swizzled CLUT textures, and SPU2 VAG ADPCM into the **exact same** `base/` format.
+
+### 4.2 Open Standard `base/` Formats (Zero AFS / `.DAT` / `.LPAC` / CRIware at Runtime)
+- **Textures:** `.png` (decoded from `.txd` / `RtPITexDictionary`).
+- **3D Models, Skeletons, Animations, Maps & Collision Meshes:** **glTF 2.0 (`.glb`)** (converted from `.dff`, `.tdff`, `.anm`, `.bsp`, `.mdff`).
+- **Audio:** Individual **`.wav` / `.ogg`** files extracted from `WaveData.bin`, `TrSeData.bin`, `SeData.bin`, `strbgm*.vas`, and `voice*.bin`, supporting standard `LOOPSTART` / `LOOPLENGTH` metadata for seamless custom BGM looping.
+- **Cutscenes:** Fast-remuxed **MPEG + OGG** from `.sfd` (zero quality loss, zero CRIware Sofdec at runtime), plus **`.mp4` / `.webm`** mod video override support.
+- **Gameplay & Data Tables:** Human-readable **JSON** (converted from `.epb`, `.chr`, `.mgd`, `.mpd`, `.ef`, `.cmd`, and localization string tables).
+- **Menus & HUD (`.2d` Maestro):** Converted during Setup into readable **JSON UI timelines** with widescreen anchors (enabling custom character select slots, HUD edits, and menu redesigns).
+
+### 4.3 Dynamic Engine Pools (Remove 2004 Static Limits)
+Replace fixed-size pools and 16-char static name buffers across `src/Game/System/` and `src/Game/Component/` with dynamic containers (`std::vector`, `std::unordered_map`, `std::string`), including:
+- `src/Game/System/Motion/MotionManager.cpp` — `CHAnimation m_aHAnimation[512]` (originally 384) & `m_aHAnimationSet[16]`
+- `src/Game/System/Model/ModelManager.cpp` — `MODEL_CLUMP_NUM` (80 in release)
+- `src/Game/System/Texture/TextureManager.cpp` — `TEXTURE_SET_NUM` (32 in release)
+- `src/Game/Component/Enemy/EnemyParameter.cpp` — `ENEMYPARAM_MAX` (594)
+- `src/Game/System/Map/MapClumpModelMan.cpp` — `m_aMapModelInfo[32]`
+- `src/Game/System/DataLoader/DataLoader.cpp` — `REQUEST_POOL` (16 in release)
+- 16-character static name buffers (`m_szName[16]`) across managers.
+
+### 4.4 Saves & Legacy Save Importer
+- **Modern Format:** Human-readable **JSON saves**.
+- **Save Profiles:** Separate **Vanilla**, **Modded**, and optional **All-Unlocked Sandbox** profiles so modded runs never pollute vanilla progress.
+- **One-Way Legacy `tmntsave.dat` Importer:**
+  - Reads the exact `0x578`-byte (1,400-byte) `TMNT2_SAVE_DATA` binary layout defined in `src/Game/System/SaveLoad/SaveLoadTMNT2.hpp` (`FILENAME = "tmntsave.dat"` in `src/System/PC/SaveLoad/PCSaveLoadManager.cpp`), covering retail PC and legacy fork saves (options, items, antiques, database unlocks, Nexus records, area records, secrets).
+  - Auto-detected and offered during First-Run Setup, and available anytime from `OpenNexus-Launcher`, the in-game Save Profiles menu, and Android's file picker.
+  - Normalizes legacy fork custom difficulty values (`3/4/5`) cleanly to vanilla `Hard` (`2`).
+
+---
+
+## 5. Renderer (`IRenderBackend`), Two-Tier Options & GTX 1060-Tier Visuals
+
+### 5.1 Dual Backend Strategy Behind `IRenderBackend`
+1. **Primary / First Backend:** **SDL3 + OpenGL 3.3 Core (Desktop) / OpenGL ES 3.0 (Android)**
+   - Fastest path to a working, testable renderer across Windows, Linux/Steam Deck, and older/budget Android devices.
+   - Zero-friction GLSL mod shader hot-reload (plain `.vert`/`.frag` files compiled directly by the driver).
+   - Clean headless software rendering (`llvmpipe`) on Linux CI.
+2. **Second Backend:** **Vulkan (`SDL3 + SDL_GPU` — native Vulkan on Windows/Linux/Android + D3D12 on Windows)** behind the same `IRenderBackend` interface, selectable in Settings (`Auto / Vulkan / OpenGL`).
+
+### 5.2 Clean Two-Tier Options Menu (Uncluttered for Casual Players)
+- **Main Options Menu:**
+  - **Graphics:** Graphics Preset (`Classic 2004`, `Vanilla+ Crisp`, `Modern Remastered [GTX 1060]`, `Ultra`, `Mobile / Battery Saver`), Graphics API (`Auto / Vulkan / OpenGL`), Resolution, Fullscreen / Borderless, Aspect Ratio, **UI Alignment (`Center 4:3 Safe` vs. `Widescreen Edge`)**, **Cutscene Aspect Ratio**, FPS Limit / VSync, Brightness, plus a single entry to open **Advanced Graphics**.
+  - **Audio:** Master / Music / SFX / Voice volumes.
+  - **Controls:** Full remapping (Keyboard, Mouse, Xbox, PlayStation, Switch, Touch), auto-switching prompt icons, Android touch layout customization.
+  - **Game & System:** Language (**UTF-8 TrueType + RTL support** for Persian/Farsi, Arabic, Russian, Japanese, Chinese, etc.), Achievements notifications toggle, Discord Rich Presence toggle (PC/Linux), Quick Stage/Boss Restart & Skip Intro/Cutscenes toggles, Save Profile selector, Debug/Modder Dashboard toggle.
+- **Collapsed Advanced Graphics Tab** *(every effect individually toggleable on/off)*:
+  - **Image Quality:** Resolution scale (`50%–200%`), MSAA / SMAA, **Alpha-to-Coverage Transparency AA**, Anisotropic Filtering (`1x–16x`), Texture Filtering (`Nearest / Bilinear / Trilinear`), uncapped / `120+ FPS` rendering with smooth interpolation over the deterministic `60Hz` simulation tick.
+  - **Cel-Shading:** Outline thickness slider, outline color/style presets, toon shadow bands/sharpness, classic vs. crisp resolution-independent outlines, custom mod GLSL post-processing & material shaders.
+  - **GTX 1060-Tier Modern Lighting:**
+    - Soft real-time **PCF Shadow Maps** (with toggle for classic circle shadows)
+    - **Dynamic Point Lights** (projectiles, explosions, fire barrels, energy attacks, neon signs)
+    - **Comic-style Fresnel Rim Lighting**
+    - **Hemisphere sky/ground bounce lighting** (replacing flat 2004 ambient)
+    - **Volumetric light shafts (god rays)** & **atmospheric height fog**
+    - **SSAO**, **Bloom**, **Depth of Field**, optional **Motion Blur**
+  - **Materials, Water & Post-Processing:**
+    - **HDR Tone Mapping** (`ACES / Neutral`)
+    - **Soft depth-faded particles**
+    - **Emissive glow support** (auto-mask + optional `_emissive` texture overrides)
+    - **Screen-Space / Planar reflections & wet specular sheen** (sewer water, rainy NY streets, Planet Zero ice)
+  - **Camera:** FOV slider, camera zoom/distance slider, mouse camera control, camera shake toggle, free-cam **Photo Mode**.
+
+### 5.3 Modern Collision Engine
+- Replace `RpCollision` with a modern **BVH triangle collision engine** preserving `src/Game/System/Map/MapCollision.cpp` material-name surface tags (`Wall-Jump`, `Ice`, `Water`, `Damage Floor`, `Death Pit`, camera areas), enabling direct **Blender -> glTF** custom stages.
+
+---
+
+## 6. Future-Proof Sandboxed Luau Modding Ecosystem
+
+- **Scripting Language:** **Luau** (fast, optionally typed evolution of Lua).
+- **Security Policy:** **Strictly sandboxed scripts only** — access limited to safe `onx.*` engine APIs and the mod's own directory. Zero arbitrary OS, filesystem, or network access; memory and instruction timeout limits; **no `.dll` / `.so` native plugins**.
+- **Cross-Version Compatibility & Mod-to-Core Graduation:**
+  - **Strict SemVer Mod API (`engine_api 1.x`)** using **stable string IDs** (e.g., `"player:slashuur"`, `"stage:st14n"`, `"se:scythe_slash"` — never raw array indices).
+  - **Compatibility Shims & JSON Auto-Migrators** so existing mods keep working across engine updates.
+  - **`core_modules/` Graduation with `superseded_by`:** Any future Luau+JSON mod can be promoted into an official engine release; older standalone copies installed by players automatically disable cleanly without duplicating or crashing.
+- **VFS, Merging & Mod Management:**
+  - Priority-layered VFS stacking `mods/<mod_id>/` (mirrored path structure matching `base/`) over `base/`, with `mod.json` metadata.
+  - **Deep per-ID JSON patching & additive registries** so multiple gameplay mods merge cleanly; exact same-field conflicts are surfaced clearly.
+  - **Per-mod `config_schema.json`** auto-generating clean Settings UI inside the Mod Manager (inspired by `UnleashedRecomp`).
+  - 1-click **`.zip` Install / Export** for sharing.
+  - **Mod Profiles / Modpacks** (1-click switching + shareable `modpack.json` for online co-op friends).
+  - **Dependencies & Compatibility Badges** (required mods, version ranges, conflicts, `Superseded by Engine`).
+  - **In-Game Mod Update Checker** via optional GitHub release metadata in `mod.json` (inspired by `Dusklight`).
+  - **Crash-Safe Mod Isolation & Safe Mode:** Crash Reporter pinpoints the exact faulting mod / Luau file + line and offers *"Relaunch disabling broken mod"*.
+  - **Auto-Exported `onx_api.d.luau` & JSON Schemas** for full VS Code autocomplete and validation.
+- **First-Class Moddability (No Engine Recompile Required):**
+  - Unlimited custom playable characters & costumes (breaking the hardcoded 8-slot `PLAYERID` enum).
+  - Custom enemies, bosses, and Luau-scripted AI behaviors.
+  - Custom difficulties & scripted game modes (Boss Rush, Survival, Randomizer).
+  - Custom Blender/glTF stages and custom Nexus tournaments.
+  - Custom GLSL shaders and JSON UI timelines.
+  - Built-in **Achievements** system (with popup notifications) extensible by mods via Luau.
+  - **Discord Rich Presence** (PC/Linux) showing current stage, active character, and online co-op lobby slots.
+
+---
+
+## 7. Zero-Relaunch Live Modder Studio & Stylized Debug Dashboard (Dear ImGui)
+
+A custom TMNT-themed dark Dear ImGui dashboard (toggleable via hotkey/settings; neutral styling until user provides art). **Full studio is Desktop-focused** (Keyboard + Mouse + Gamepad, Steam Deck ready); **Android** ships a lightweight Debug Console + Mod Manager while seamlessly playing all Desktop-built mods and custom levels.
+
+- **All Recovered Konami Debug Tools** (`src/Game/Sequence/Test/DebugMenuProcess.cpp`): God mode, HP control, frame-stepping, hitbox/collision visualizer, free-cam, stage/boss warper, enemy spawner, sound/movie tests.
+- **Automatic OS File Watcher:** Save any `.luau`, `.json`, `.glsl`, `.png`, `.glb`, or `.wav`/`.ogg` in VS Code / Blender / Photoshop and OpenNexus hot-reloads it live in milliseconds (safely keeping the previous working version and displaying exact file + line errors on failure).
+- **Interactive Developer Console + Live Luau REPL (`~`):** Run engine commands (`spawn`, `warp`, `god`, `timescale`, `reload`) or execute live Luau snippets inside the active match.
+- **Live Entity & Scene Inspector:** Click any player, enemy, boss, gimmick, or projectile to inspect and edit HP, position, AI state, animation frame, and properties in real time.
+- **Visual Hitbox & Move Frame-Data Editor:** Step frame-by-frame through any character/boss move, visually drag/resize attack hitboxes and active frame windows, test live on an enemy, and save straight back to mod JSON.
+- **Texture Browser, Dumper, Exporter & Importer:** Browse every loaded character/stage/UI texture, **"Dump Seen Textures"** runtime dumper for HD packs, 1-click PNG export to a mod folder, and live hot-reload PNG/DDS/KTX2 importer (2x/4x HD supported).
+- **Interactive 3D Model & Animation Viewer + `.glb` Export/Import:** Orbit/pan/zoom camera, browse characters/enemies/bosses/props, animation timeline scrubbing, wireframe/skeleton/hitbox/toon outline toggles, 1-click Blender-ready `.glb` export (rig + skin weights + textures + animations), and `.glb` importer with automatic bone/scale/material/outline validation & live preview.
+- **Audio / Voice / BGM Browser, Exporter & Importer:** Preview, export WAV/OGG, live hot-reload replacements.
+- **In-Game Mod Creator & Packager Wizard:** Scaffold `mod.json` + mirrored folders, export edited assets directly into it, and zip for sharing.
+
+---
+
+## 8. Built-in Level Builder / Creative Sandbox Mode
+
+- **Access & Format:** Opened from the Debug/Modder Dashboard (plus a clean **Custom Levels** menu entry when custom levels exist or Creative Mode is enabled). Levels save as standard shareable OpenNexus mods playable solo or in **1–4 player PC <-> Android Online Co-op**.
+- **Creative Sandbox Mode:** Free-fly building mode booting straight into an empty Battle Nexus arena (no enemies), clean empty versions of other retail stages, or instant return to normal stages/menus.
+- **Modular Building Kit + Unlimited Texture Picker:** Walls, floors, platforms, pillars, ramps/stairs, archways, and cubes styled with **every unpacked game texture + custom mod PNGs**, with per-piece UV tiling, scale, and offset.
+- **Searchable Cross-Stage + Custom Prop Catalog:** On-demand library of all real stage props (doors, pillars, vehicles, decor, set pieces) plus custom mod `.glb` props, with live ghost preview and grid/angle/surface snapping.
+- **3D Transform Gizmos & Non-Destructive Stage Reshaping:**
+  - Blender/Unity-style visual Move / Rotate / Scale handles directly in the 3D viewport.
+  - Per-piece collision behavior (`Solid Mesh`, `Box`, `Decoration-Only`) and real TMNT2 surface tags (**Wall-Jump, Ice, Water, Damage Floor, Death Pit**).
+  - **Non-destructive triangle/section hiding + invisible Cutout Volumes** suppressing original visual and BVH collision triangles inside the box — lightweight JSON diff with instant full restore.
+- **Encounter, Gimmick, Wave & Trigger Builder:**
+  - 1–4 player spawns, enemy/boss spawns (including modded enemies), wave trigger zones.
+  - Real TMNT2 gimmicks: breakable crates, explosive barrels, healing pizza, switches, elevators, moving platforms, wave-lock energy barriers.
+  - Camera zones/rails, checkpoints, exit portals, and **custom Luau event hooks** attachable to any trigger zone or wave.
+  - **Stage Atmosphere & Audio Panel:** Live directional light angle, hemisphere colors, dynamic point lights, fog, rain/snow weather, and stage BGM selector.
+- **Instant Playtesting & Workflow:** 1-step switch between building and live gameplay with full BVH collision, selectable playtest camera (free 3rd-person / original / custom rails), selectable enemy AI mode, instant encounter reset, full Undo/Redo history, Eyedropper clone tool, and multi-select Blueprint copy/paste.
+
+---
+
+## 9. PC <-> Android Cross-Play Online Co-op
+
+Modeled natively in C++20 (no Win32 DLL hooks) on the MIT-licensed [`int3re/TMNT-2-BATTLE-NEXUS-COOP`](https://github.com/int3re/TMNT-2-BATTLE-NEXUS-COOP) architecture:
+
+- **Deterministic 60Hz Lockstep:**
+  - Unified `FrameInput` capturing all player inputs plus real-time queries (movie finished, voice playing, synchronous loading completion).
+  - **Strict cross-architecture x86_64 <-> ARM64 determinism:** compile simulation with `-ffp-contract=off`, no `-ffast-math` in sim code, deterministic portable `Math::` trig/sqrt, deterministic Luau math, and per-frame desync hashing (RNG epoch/call-count/state hash + input hash).
+- **Networking & Transports:**
+  - **ENet** Direct IP / LAN + built-in **UDP Hole-Punching & lightweight open-source Relay client** (`ONX-XXXX-XXX` room codes with zero port-forwarding between Android and PC).
+  - Optional **Steam lobbies / `ISteamNetworkingMessages` relay** for PC-to-PC / Steam Deck.
+  - Automatic **mod-list hash handshake** ensuring all 1–4 players run matching active mods.
+- **Lobby Options (Offline Stays 100% Pure Vanilla):**
+  - Toggleable per lobby: **independent per-player camera**, **unlocked tether distance**, **separate HP bars & revive**, or **Classic Vanilla Shared-Screen**.
+
+---
+
+## 10. Execution Roadmap, Local Windows Layout & Known Technical Pitfalls
+
+### 10.1 Five-Phase Execution Roadmap
+1. **Phase 1 — Foundation, Setup Wizard, VFS & Launcher:**
+   - VFS (`mods/` mirrored over `base/`) + dynamic pools + SemVer mod registry foundation (`engine_api 1.x` / `core_modules/` / `superseded_by`).
+   - First-Run Setup Wizard (Standard vs. Portable prompt, USA PC folder / **3-CD ISO9660 + InstallShield CAB** / ZIP extractor).
+   - `OpenNexus-Launcher` shell (neutral UI, ask user for art!).
+   - Modern JSON saves, Vanilla/Modded/Sandbox Save Profiles, and vanilla-normalized legacy `tmntsave.dat` importer.
+   - Unconditional RenderWare watermark removal (`src/System/Common/rweval.cpp`).
+2. **Phase 2 — Middleware Removal & 64-Bit Cross-Platform Port:**
+   - Remove CRIware (`WaveData.bin`, `TrSeData.bin`, `SeData.bin`, `strbgm*.vas`, `voice*.bin` extraction + `LOOPSTART`/`LOOPLENGTH` + `.sfd` fast-remux to MPEG+OGG).
+   - Decouple RenderWare math/types (`RwV3d`, `RwMatrix`, `RwRGBA`, `RwV2d`, `RwSphere`) from gameplay headers.
+   - Enforce cross-arch x86_64 <-> ARM64 deterministic sim math.
+   - 64-bit C++20 CMake + SDL3 + GitHub Actions CI (Windows x64, Linux x64, Android ARM64).
+3. **Phase 3 — New Renderer, Collision, Formats & Clean Options:**
+   - `IRenderBackend` + **OpenGL 3.3 Core / GLES 3.0** renderer.
+   - Two-tier Options menu (clean Main Options + collapsed Advanced Graphics with presets, GTX 1060 lighting, cel-shading, UI Alignment, Alpha-to-Coverage AA).
+   - glTF 2.0 (`.glb`), PNG, and `.2d` Maestro -> JSON UI timeline pipeline.
+   - BVH triangle collision engine preserving `MapCollision.cpp` surface tags.
+   - UTF-8 TrueType font engine with RTL support (Persian/Farsi, Arabic, Russian, CJK, etc.).
+   - Add **Vulkan (`SDL3 + SDL_GPU`)** backend behind `IRenderBackend` (`Auto / Vulkan / OpenGL`).
+4. **Phase 4 — Live Modder Studio, Sandboxed Luau & Level Builder:**
+   - Strictly sandboxed Luau API (`onx.*`, SemVer shims, auto-exported `onx_api.d.luau` + JSON schemas).
+   - Deep per-ID JSON patching & additive registries, unlimited custom characters/enemies/stages/difficulties/modes.
+   - Full Mod Manager (`config_schema.json`, Profiles/Modpacks, Dependencies, Update Checker, Crash-Safe Mode).
+   - Stylized Dear ImGui Debug Dashboard & **Zero-Relaunch Live Modder Studio** (OS File Watcher, `~` Console + Luau REPL, Live Entity Inspector, Visual Hitbox/Frame-Data Editor, Texture Browser/Dumper/Import/Export, 3D Model Viewer + `.glb` Import/Export, Audio Browser, Mod Creator Wizard).
+   - **Built-in Level Builder / Creative Sandbox Mode**.
+   - Extensible Achievements & Discord Rich Presence.
+5. **Phase 5 — Cross-Play Co-op, Separate Mods, Legacy Converter & Additional Importers:**
+   - Native C++20 **PC <-> Android Online Co-op** (ENet + UDP Hole-Punching/Relay `ONX-XXXX-XXX` + optional Steam).
+   - Separate official mods: *Training / Practice Mode*, *Speedrun Timer / LiveSplit*, *Replay Recorder UI*.
+   - Standalone **Legacy Mod Converter** (migrating *Ultimate Slashuur*, *Very Hard / Extreme / Souls Like*, *Cold Breath*).
+   - EU PC & PS2 DVD ISO Importer Plugins + Android touch/storage polish.
+
+### 10.2 User's Local Windows Workspace (`D:\OpenNexus\`)
+Keep source code, retail assets, and disposable test runs strictly separated inside `D:\OpenNexus\`:
+```text
+D:\OpenNexus\
+├── OpenNexus-Private\    (READ-ONLY retail USA files, 3-CD ISOs, tmntsave.dat, artwork — NEVER modify or commit!)
+├── OpenNexus-Test\       (disposable test builds, unpacked base/, test saves & mods)
+└── OpenNexus-Dev\        (Git repositories ONLY — safe to push to GitHub)
+    ├── tmnt2\            (Key1aN/tmnt2 on branch `opennexus`)
+    └── T2-Mod-Manager\   (optional reference clone)
+```
+
+### 10.3 Known Technical Pitfalls to Watch
+- **Existing `.gitignore` line 15 (`*.json`):** Currently ignores *all* `.json` files globally. In Phase 1, add targeted `!` negations (e.g., `!docs/**/*.json`, `!schemas/**/*.json`, `!mods/**/*.json` where tracked) so repository JSON schemas/configs can be committed cleanly while keeping user/local runtime JSON ignored if desired.
+- **`MapCollision.cpp` surface tags:** Collision detection reads the **material texture name** on hit triangles to identify wall-jumps, water, ice, pits, and camera areas — the BVH collider and glTF importer must preserve material names faithfully.
+- **`rweval.cpp` watermark:** Force `rwNoEvalCameraEndUpdate` unconditionally in Phase 1 until RenderWare is fully replaced in Phase 3.
+- **Cross-architecture float determinism (x64 <-> ARM64):** Disable FMA contraction (`-ffp-contract=off`) and fast-math inside simulation code; keep `Math::` trig/sqrt deterministic across MSVC/GCC/Clang/NDK and Luau.
+- **`.2d` Maestro animations (`Rt2dAnim`):** Complex hierarchical scene timelines driving menus and HUDs — invest in careful conversion + widescreen anchor tests.
+- **Static 2004 pools & 16-char names:** Replace `MotionManager`, `ModelManager`, `TextureManager`, `EnemyParameter`, `MapClumpModelMan`, and `DataLoader` fixed arrays early so mods and Level Builder props never hit crashes.
+- **Tracked legacy `.lpac`:** Existing repo file `data/Common/Touch/Touch.lpac` is already tracked by Git; adding `*.lpac` to `.gitignore` guards new untracked drops without disturbing existing tracked history.
+- **Note on `CMakeLists.txt`:** Currently restricts builds to `WIN32 AND MSVC` or `EMSCRIPTEN`, uses C++11, and links 32-bit `rwsdk37`/`cri` libs — Phase 1/2 modernizes CMake cleanly for 64-bit C++20, Linux, and Android NDK.

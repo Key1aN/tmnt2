@@ -13,3 +13,23 @@
 *.idb
 *.bt
 *.json
+
+# OpenNexus retail asset & local runtime guardrails (NEVER commit retail files)
+*.DAT
+*.dat
+*.iso
+*.ISO
+*.vas
+*.sfd
+*.lpac
+WaveData.bin
+TrSeData.bin
+SeData.bin
+voice*.bin
+tmntsave.dat
+/base/
+/mods/
+/build/
+portable.txt
+OpenNexus-Private/
+OpenNexus-Test/
