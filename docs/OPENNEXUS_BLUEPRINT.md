@@ -15,17 +15,20 @@ OpenNexus is a modernized, 64-bit, cross-platform engine port and modding platfo
   - **Standalone Legacy Mod Converter Tool** — separate tool outside the modern engine that converts legacy `.t2mod` / `.lpac` / x86 EXE-patched mods into modern OpenNexus mod folders with compatible Luau scripts and JSON patches.
 - **Desktop Executables** (shared C++20 / SDL3 / Dear ImGui codebase):
   - `OpenNexus.exe` / `opennexus` — launches directly into the game (triggers First-Run Setup only if `base/` is missing; also exposes the in-game Mod Manager and toggleable Debug/Modder Dashboard).
-  - `OpenNexus-Launcher.exe` / `opennexus-launcher` — dedicated pre-launch hub for First-Run Setup, `base/` verification & repair, Mod Manager, Mod Profiles/Modpacks, per-mod `config_schema.json` settings, Graphics API / Display / Save Profile pre-config, Safe Mode crash recovery, and launching the game.
+  - `OpenNexus-Launcher.exe` / `opennexus-launcher` — dedicated pre-launch hub for First-Run Setup, `base/` verification & repair, Mod Manager, Mod Profiles/Modpacks, per-mod `config_schema.json` settings, Graphics API / Display / Save Profile pre-config, Safe Mode crash recovery, launching the game, and the main-page **"Make a Mod (with AI)" / "Connect an AI Assistant"** wizard.
+- **Companion CLI / MCP Helper Binaries:**
+  - `opennexus-check` — instant `<1s` headless CLI mod validator (JSON schemas, referenced IDs, Luau types & sandbox rules, GLSL shaders, glTF rigs) emitting structured JSON errors.
+  - `opennexus-mcp` — tiny opt-in stdio MCP bridge binary letting desktop AI coding agents connect cleanly even before launching the game (paired with direct `127.0.0.1` Streamable HTTP while running).
 - **Android Build:** Single unified **OpenNexus** APK (Launcher + Game).
 - **Storage Paths:**
   - **Standard Install (default):**
     - Windows: `%APPDATA%/OpenNexus/`
     - Linux / Steam Deck: `~/.local/share/OpenNexus/`
     - Android: app user data directory
-  - **Portable Install (`portable.txt`):** If an empty `portable.txt` marker sits beside the executable (created automatically when the user picks Portable Mode in Setup), all saves, config, mods, and extracted `base/` data live inside the local game directory (ideal for USB drives and Steam Deck SD cards).
+  - **Portable Install (`portable.txt`):** If an empty `portable.txt` marker sits beside the executable (created automatically when the user picks Portable Mode in Setup), all saves, config, mods, `modkit/`, and extracted `base/` data live inside the local game directory (ideal for USB drives and Steam Deck SD cards).
 - **Modding & Netplay Identifiers:**
   - Luau API namespace: `onx.*` (e.g., `onx.player`, `onx.enemy`, `onx.combat`, `onx.ui`, `onx.audio`, `onx.render`)
-  - Auto-exported Luau type definitions: `onx_api.d.luau`
+  - Auto-exported Luau type definitions & AI workspace: `modkit/` (placed beside `mods/`), containing `onx_api.d.luau`, JSON Schemas, guides, templates, and local ID catalogs
   - Online Co-op room codes: `ONX-XXXX-XXX`
 
 ---
@@ -216,7 +219,49 @@ A custom TMNT-themed dark Dear ImGui dashboard (toggleable via hotkey/settings; 
 
 ---
 
-## 9. PC <-> Android Cross-Play Online Co-op
+## 9. AI-First Modding SDK & Guided "Connect an AI Assistant" Wizard
+
+Designed for **both** AI coding agents and casual players using browser chats, keeping docs permanently in sync with the engine via build-time reflection and Setup-time local catalog generation.
+
+### 9.1 Main-Page "Make a Mod (with AI)" Hub & `"Connect Claude / ChatGPT / Antigravity / ..."` Wizard
+- Placed cleanly on the main page of `OpenNexus-Launcher` (and accessible from the in-game Mods screen without cluttering gameplay Options). Uses neutral styling until the user provides artwork.
+- **Dedicated Step-by-Step Setup Cards** for:
+  - **Antigravity** (IDE / Desktop MCP + `modkit/` workspace)
+  - **Claude** (Claude Desktop MCP + 1-line Claude Code CLI command)
+  - **ChatGPT & Codex** (Codex CLI / Desktop MCP + 1-click Context Pack fallback for browser ChatGPT)
+  - **Gemini** (Gemini CLI MCP + 1-click Context Pack fallback for browser Gemini)
+  - **Cursor, Windsurf & VS Code (Copilot)** (MCP config + workspace setup)
+  - **Any Other AI / Generic MCP** (Ollama, LM Studio, Cline, OpenCode — universal MCP JSON snippet + `AGENTS.md` path)
+- **Guided 3-Step Connection Flow:**
+  - Pre-filled **1-click Copy buttons** with real local machine paths already substituted.
+  - Optional safe **"Auto-Configure for Me"** button for supported desktop AI apps: creates a backup of the external app's config file first, merges **only** the `opennexus` MCP entry, and includes a clean **1-click Disconnect** button.
+  - Live green **"Connection Verified"** status badge once the AI pings the local bridge.
+- **Quick Starter Prompt Builder:** Ends the wizard with a simple *"Pick What You Want to Mod"* selector (*Custom Move*, *Difficulty*, *Texture/Model*, *Boss AI*, *Custom Stage*, or custom idea) that copies a ready-to-paste first prompt so beginners know exactly what to send to their AI.
+- **1-Click "Export AI Context Pack":** Available in both `OpenNexus-Launcher` and the Debug Dashboard — exports a compact, task-focused context bundle (*Character*, *Enemy/AI*, *Level*, *Shader*, or *Texture/Model*) ready to drop into ChatGPT, Gemini, Claude, or any browser chat.
+
+### 9.2 Auto-Generated `modkit/` Directory (Always In Sync, Zero Copyrighted Binaries)
+Lives cleanly beside `mods/`, auto-regenerated from engine reflection/metadata whenever OpenNexus updates and populated with local `base/` catalogs during Setup:
+- **Universal AI Entrypoints:** `AGENTS.md`, `SKILL.md`, and `llms.txt` — token-efficient guides covering folder layout, sandboxed Luau rules, SemVer `engine_api`, stable string IDs, deep JSON patching, and common pitfalls.
+- **Typed API & Strict Schemas:** Auto-generated `onx_api.d.luau` (every `onx.*` function, event, hook, and enum with docstrings) + strict JSON Schemas (`schemas/*.schema.json`) for `mod.json`, `config_schema.json`, characters, enemies, difficulties, levels, UI timelines, and particles.
+- **Modular Topic Guides:** `guides/characters.md`, `guides/enemies_ai.md`, `guides/levels.md`, `guides/shaders.md`, `guides/textures_models.md`, and `guides/ui.md`.
+- **6 Minimal Verified Working Template Mods (`templates/`):** Cloneable starter mods verified by CI and `opennexus-check`.
+- **Local Game ID Catalogs (`catalogs/`):** Compact searchable indexes extracted locally from the player's unpacked `base/` (stages, characters, enemies/bosses, per-character animation names, effects, sounds/BGM/voices, gimmicks, surface tags, props, and textures) so AI models never hallucinate asset or entity names.
+
+### 9.3 Instant Headless CLI Mod Validator (`opennexus-check <mod_folder>`)
+- Runs in `<1 second` with no game launch required.
+- Validates `mod.json`, `config_schema.json`, JSON patches, referenced string IDs against `base/` + declared dependencies, Luau types & sandbox rules, `.glsl` shader compilation, and `.glb` rig/bone compatibility.
+- Emits structured JSON errors (`file`, `line`, `code`, `suggested_fix`) so AI coding agents self-correct automatically before launching the game.
+- Also runs automatically when casual users import a generated folder or `.zip` into **Mods**.
+
+### 9.4 Opt-In Localhost AI Bridge & Dual MCP Transport (`--ai-bridge` / Dashboard Toggle)
+- **Strict Security Boundary:** **Disabled by default**, bound exclusively to `127.0.0.1` localhost, and scoped solely to safe mod/test actions (query ID catalogs, validate & hot-reload mods inside `mods/`, read live Luau console logs & stack traces, warp to stages, spawn entities, capture screenshots — zero arbitrary OS, filesystem, or retail-file access).
+- **Dual Transport:**
+  - **`opennexus-mcp` stdio bridge binary** — works out of the box with every desktop MCP client, even before launching the game.
+  - **Direct `127.0.0.1` Streamable HTTP** — active while `OpenNexus` or `OpenNexus-Launcher` is running with the bridge enabled.
+
+---
+
+## 10. PC <-> Android Cross-Play Online Co-op
 
 Modeled natively in C++20 (no Win32 DLL hooks) on the MIT-licensed [`int3re/TMNT-2-BATTLE-NEXUS-COOP`](https://github.com/int3re/TMNT-2-BATTLE-NEXUS-COOP) architecture:
 
@@ -232,13 +277,13 @@ Modeled natively in C++20 (no Win32 DLL hooks) on the MIT-licensed [`int3re/TMNT
 
 ---
 
-## 10. Execution Roadmap, Local Windows Layout & Known Technical Pitfalls
+## 11. Execution Roadmap, Local Windows Layout & Known Technical Pitfalls
 
-### 10.1 Five-Phase Execution Roadmap
+### 11.1 Five-Phase Execution Roadmap
 1. **Phase 1 — Foundation, Setup Wizard, VFS & Launcher:**
-   - VFS (`mods/` mirrored over `base/`) + dynamic pools + SemVer mod registry foundation (`engine_api 1.x` / `core_modules/` / `superseded_by`).
+   - VFS (`mods/` mirrored over `base/`) + dynamic pools + SemVer mod registry foundation (`engine_api 1.x` / `core_modules/` / `superseded_by`) + early schema/ID-catalog export hooks for `modkit/`.
    - First-Run Setup Wizard (Standard vs. Portable prompt, USA PC folder / **3-CD ISO9660 + InstallShield CAB** / ZIP extractor).
-   - `OpenNexus-Launcher` shell (neutral UI, ask user for art!).
+   - `OpenNexus-Launcher` shell (neutral UI, ask user for art!), including the main-page **"Make a Mod (with AI)" / "Connect AI"** placeholder slot.
    - Modern JSON saves, Vanilla/Modded/Sandbox Save Profiles, and vanilla-normalized legacy `tmntsave.dat` importer.
    - Unconditional RenderWare watermark removal (`src/System/Common/rweval.cpp`).
 2. **Phase 2 — Middleware Removal & 64-Bit Cross-Platform Port:**
@@ -253,8 +298,9 @@ Modeled natively in C++20 (no Win32 DLL hooks) on the MIT-licensed [`int3re/TMNT
    - BVH triangle collision engine preserving `MapCollision.cpp` surface tags.
    - UTF-8 TrueType font engine with RTL support (Persian/Farsi, Arabic, Russian, CJK, etc.).
    - Add **Vulkan (`SDL3 + SDL_GPU`)** backend behind `IRenderBackend` (`Auto / Vulkan / OpenGL`).
-4. **Phase 4 — Live Modder Studio, Sandboxed Luau & Level Builder:**
+4. **Phase 4 — Live Modder Studio, AI Modding SDK, Sandboxed Luau & Level Builder:**
    - Strictly sandboxed Luau API (`onx.*`, SemVer shims, auto-exported `onx_api.d.luau` + JSON schemas).
+   - **AI-First Modding SDK:** auto-generated `modkit/` (`AGENTS.md`, `SKILL.md`, `llms.txt`, schemas, modular guides, 6 verified templates, local `base/` ID catalogs), **`opennexus-check`** `<1s` headless CLI validator, opt-in **`opennexus-mcp`** stdio + `127.0.0.1` Streamable HTTP bridge, **1-click AI Context Pack exporter**, and the full **`"Connect Claude / ChatGPT / Antigravity / ..."` guided wizard** (safe config backup/merge/disconnect + live Connection Verified badge + Starter Prompt Builder).
    - Deep per-ID JSON patching & additive registries, unlimited custom characters/enemies/stages/difficulties/modes.
    - Full Mod Manager (`config_schema.json`, Profiles/Modpacks, Dependencies, Update Checker, Crash-Safe Mode).
    - Stylized Dear ImGui Debug Dashboard & **Zero-Relaunch Live Modder Studio** (OS File Watcher, `~` Console + Luau REPL, Live Entity Inspector, Visual Hitbox/Frame-Data Editor, Texture Browser/Dumper/Import/Export, 3D Model Viewer + `.glb` Import/Export, Audio Browser, Mod Creator Wizard).
@@ -266,7 +312,7 @@ Modeled natively in C++20 (no Win32 DLL hooks) on the MIT-licensed [`int3re/TMNT
    - Standalone **Legacy Mod Converter** (migrating *Ultimate Slashuur*, *Very Hard / Extreme / Souls Like*, *Cold Breath*).
    - EU PC & PS2 DVD ISO Importer Plugins + Android touch/storage polish.
 
-### 10.2 User's Local Windows Workspace (`D:\OpenNexus\`)
+### 11.2 User's Local Windows Workspace (`D:\OpenNexus\`)
 Keep source code, retail assets, and disposable test runs strictly separated inside `D:\OpenNexus\`:
 ```text
 D:\OpenNexus\
@@ -277,7 +323,7 @@ D:\OpenNexus\
     └── T2-Mod-Manager\   (optional reference clone)
 ```
 
-### 10.3 Known Technical Pitfalls to Watch
+### 11.3 Known Technical Pitfalls to Watch
 - **Existing `.gitignore` line 15 (`*.json`):** Currently ignores *all* `.json` files globally. In Phase 1, add targeted `!` negations (e.g., `!docs/**/*.json`, `!schemas/**/*.json`, `!mods/**/*.json` where tracked) so repository JSON schemas/configs can be committed cleanly while keeping user/local runtime JSON ignored if desired.
 - **`MapCollision.cpp` surface tags:** Collision detection reads the **material texture name** on hit triangles to identify wall-jumps, water, ice, pits, and camera areas — the BVH collider and glTF importer must preserve material names faithfully.
 - **`rweval.cpp` watermark:** Force `rwNoEvalCameraEndUpdate` unconditionally in Phase 1 until RenderWare is fully replaced in Phase 3.

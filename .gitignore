@@ -29,6 +29,7 @@ voice*.bin
 tmntsave.dat
 /base/
 /mods/
+/modkit/
 /build/
 portable.txt
 OpenNexus-Private/
