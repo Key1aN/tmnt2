@@ -58,7 +58,19 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 
+FetchContent_Declare(
+    stb_src
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    GIT_TAG master
+    GIT_SHALLOW TRUE
+)
+
 FetchContent_MakeAvailable(nlohmann_json SDL3)
+
+FetchContent_GetProperties(stb_src)
+if(NOT stb_src_POPULATED)
+    FetchContent_Populate(stb_src)
+endif()
 
 FetchContent_GetProperties(miniz_src)
 if(NOT miniz_src_POPULATED)
@@ -179,12 +191,23 @@ add_library(opennexus_core STATIC
     Assets/AudioBankExtractor.cpp
     Assets/SfdRemuxer.cpp
     Assets/RetailUsaInstaller.cpp
+    Assets/LpacReader.cpp
+    Assets/RwTextureToPng.cpp
+    Assets/RwMeshToGlb.cpp
+    Assets/UiTimeline.cpp
     Audio/AudioEngine.cpp
+    Collision/BvhCollider.cpp
+    Render/GraphicsOptions.cpp
+    Render/RenderBackend.cpp
+    Render/GlRenderBackend.cpp
+    Render/GpuRenderBackend.cpp
+    Text/FontEngine.cpp
     Save/SaveConverter.cpp
     Save/SaveProfileManager.cpp
 )
 target_include_directories(opennexus_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${stb_src_SOURCE_DIR}"
 )
 target_compile_definitions(opennexus_core PUBLIC
     OPENNEXUS_REPO_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"

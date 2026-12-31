@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennexus.dev/schemas/ui_timeline.schema.json",
+  "title": "OpenNexus JSON UI Timeline",
+  "type": "object",
+  "required": ["schema_version", "name", "canvas_w", "canvas_h", "elements"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "name": { "type": "string" },
+    "source_size": { "type": "integer", "minimum": 0 },
+    "canvas_w": { "type": "number" },
+    "canvas_h": { "type": "number" },
+    "extracted_labels": { "type": "array", "items": { "type": "string" } },
+    "elements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "anchor", "x", "y", "w", "h"],
+        "properties": {
+          "id": { "type": "string" },
+          "anchor": { "type": "string", "enum": ["center", "top_left", "top_right", "bottom_left", "bottom_right"] },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "w": { "type": "number" },
+          "h": { "type": "number" },
+          "keyframes": { "type": "array" }
+        }
+      }
+    }
+  }
+}

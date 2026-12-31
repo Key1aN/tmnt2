@@ -3,6 +3,7 @@
 #include "Assets/RetailUsaInstaller.hpp"
 #include "Core/StoragePaths.hpp"
 #include "Mod/ModRegistry.hpp"
+#include "Render/GraphicsOptions.hpp"
 #include "Save/SaveProfileManager.hpp"
 
 #include <atomic>
@@ -54,6 +55,7 @@ private:
     ModRegistry m_modRegistry;
     std::unique_ptr<SaveProfileManager> m_saveMgr;
     LauncherConfig m_config;
+    GraphicsOptions m_gfxOpts;
 
     bool m_showSetupWizard = false;
     int m_setupStep = 0; // 0=Mode, 1=Source, 2=LegacySave

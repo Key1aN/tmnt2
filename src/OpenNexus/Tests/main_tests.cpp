@@ -1,8 +1,13 @@
 #include "Assets/AudioBankExtractor.hpp"
+#include "Assets/LpacReader.hpp"
 #include "Assets/RetailUsaInstaller.hpp"
+#include "Assets/RwMeshToGlb.hpp"
+#include "Assets/RwTextureToPng.hpp"
 #include "Assets/SfdRemuxer.hpp"
+#include "Assets/UiTimeline.hpp"
 #include "Assets/WavOggWriter.hpp"
 #include "Audio/AudioEngine.hpp"
+#include "Collision/BvhCollider.hpp"
 #include "Core/SemVer.hpp"
 #include "Core/Sha256.hpp"
 #include "Core/StoragePaths.hpp"
@@ -12,8 +17,11 @@
 #include "Mod/ModManifest.hpp"
 #include "Mod/ModRegistry.hpp"
 #include "Modkit/ModkitExporter.hpp"
+#include "Render/GraphicsOptions.hpp"
+#include "Render/RenderBackend.hpp"
 #include "Save/SaveConverter.hpp"
 #include "Save/SaveProfileManager.hpp"
+#include "Text/FontEngine.hpp"
 #include "Vfs/VirtualFileSystem.hpp"
 
 #include <miniz.h>
@@ -364,7 +372,216 @@ void TestWavOggAndAudioEngineLooping() {
     std::filesystem::remove_all(tmp, ec);
 }
 
+void TestPhase3Systems() {
+    // 1. Two-tier GraphicsOptions presets + JSON round-trip
+    GraphicsOptions opts;
+    opts.ApplyPreset(GraphicsPreset::Classic2004);
+    Expect(!opts.advanced.softPcfShadows && opts.advanced.classicCircleShadows, "Classic2004 preset");
+    opts.ApplyPreset(GraphicsPreset::ModernRemasteredGTX1060);
+    Expect(opts.advanced.softPcfShadows && opts.advanced.fresnelRimLighting && opts.advanced.hemisphereBounceLighting,
+           "ModernRemasteredGTX1060 preset");
+    GraphicsOptions parsed;
+    std::string err;
+    Expect(GraphicsOptions::FromJsonString(opts.ToJsonString(), parsed, err), "GraphicsOptions JSON round-trip");
+    Expect(parsed.preset == GraphicsPreset::ModernRemasteredGTX1060 && parsed.advanced.toonBands == 3,
+           "GraphicsOptions values preserved");
+
+    // 2. GLB round-trip preserving collision material names + BVH collider surface tags
+    ConvertedMesh mesh;
+    mesh.name = "test_stage";
+    MeshPrimitive floorPrim;
+    floorPrim.materialName = "water";
+    floorPrim.positions = {-10,0,-10, 10,0,-10, 10,0,10, -10,0,10};
+    floorPrim.normals = {0,1,0, 0,1,0, 0,1,0, 0,1,0};
+    floorPrim.uvs = {0,0, 1,0, 1,1, 0,1};
+    floorPrim.indices = {0,2,1, 0,3,2};
+    mesh.primitives.push_back(floorPrim);
+
+    MeshPrimitive wallPrim;
+    wallPrim.materialName = "jump";
+    wallPrim.positions = {5,0,-5, 5,0,5, 5,10,5, 5,10,-5};
+    wallPrim.normals = {-1,0,0, -1,0,0, -1,0,0, -1,0,0};
+    wallPrim.uvs = {0,0, 1,0, 1,1, 0,1};
+    wallPrim.indices = {0,1,2, 0,2,3};
+    mesh.primitives.push_back(wallPrim);
+
+    auto tmpGlb = std::filesystem::temp_directory_path() / "opennexus_unit_mesh.glb";
+    Expect(RwMeshToGlb::WriteGlb(tmpGlb, mesh, err), "Write GLB");
+    ConvertedMesh loaded;
+    Expect(RwMeshToGlb::LoadGlbFile(tmpGlb, loaded, err), "Load GLB back");
+    Expect(loaded.primitives.size() == 2 && loaded.primitives[0].materialName == "water" &&
+           loaded.primitives[1].materialName == "jump", "GLB preserved material names");
+    std::error_code ec;
+    std::filesystem::remove(tmpGlb, ec);
+
+    BvhCollider bvh;
+    bvh.BuildFromMesh(loaded);
+    CollisionHit hit;
+    Expect(bvh.IntersectLine({0, 5, 0}, {0, -5, 0}, hit) && hit.attribute == SurfaceAttribute::Water,
+           "BVH line hit detected water surface tag");
+    CollisionHit wallHit;
+    RwV3d vel{-1.0f, 0.0f, 0.0f}; // matches MapCollision.cpp face-to-face dot > cos(135 deg)
+    Expect(bvh.IntersectSphere({4.5f, 3.0f, 0.0f}, 1.0f, &vel, kCollCheckWallJump, hit, &wallHit) &&
+           wallHit.attribute == SurfaceAttribute::Jump, "BVH sphere wall-jump detected jump tag");
+
+    // 3. UI Timeline widescreen anchor evaluation
+    UiElement el;
+    el.id = "hud_left";
+    el.anchor = UiAnchor::TopLeft;
+    el.x = 20.0f; el.y = 10.0f; el.w = 100.0f; el.h = 30.0f;
+    UiRect rSafe = UiTimeline::EvaluateElementRect(el, 0.0f, 1280.0f, 720.0f, UiAlignment::Center4x3Safe);
+    UiRect rWide = UiTimeline::EvaluateElementRect(el, 0.0f, 1280.0f, 720.0f, UiAlignment::WidescreenEdge);
+    Expect(rWide.x < rSafe.x, "WidescreenEdge pins TopLeft element further left than Center4x3Safe");
+
+    // 4. UTF-8, Persian/Arabic shaping & RTL visual reordering
+    const std::string persian = "\xD8\xB3\xD9\x84\xD8\xA7\xD9\x85 2004"; // "سلام 2004"
+    auto visual = FontEngine::PrepareVisualText(persian);
+    Expect(!visual.empty() && FontEngine::ContainsRtl(visual), "Persian RTL text shaped & reordered");
+    // Verify embedded digits "2004" stayed LTR
+    std::string visUtf8 = FontEngine::EncodeUtf8(visual);
+    Expect(visUtf8.find("2004") != std::string::npos, "Embedded LTR digits preserved in RTL line");
+
+    // Optional TrueType atlas check if system font is present
+    const char* sysFonts[] = {
+        "C:\\Windows\\Fonts\\tahoma.ttf",
+        "C:\\Windows\\Fonts\\arial.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
+    };
+    for (const char* f : sysFonts) {
+        if (std::filesystem::exists(f, ec)) {
+            FontEngine fe;
+            if (fe.LoadTrueTypeFile(f)) {
+                std::vector<GlyphQuad> quads;
+                float w = 0.0f;
+                Expect(fe.LayoutText("OpenNexus 2004", 24.0f, quads, w) && !quads.empty() && w > 0.0f,
+                       "TrueType font layout & rasterization");
+                break;
+            }
+        }
+    }
+
+    // 5. NullHeadless render backend contract
+    auto nullRen = CreateNullRenderBackend();
+    Expect(nullRen->Initialize(nullptr, 320, 240, opts, err), "NullHeadless init");
+    CameraState cam{};
+    SceneLightState lights{};
+    const float clear[4] = {0.1f, 0.1f, 0.15f, 1.0f};
+    nullRen->BeginFrame(cam, lights, clear);
+    nullRen->EndFrame();
+    nullRen->Shutdown();
+}
+
 int RunE2E(const std::string& mode, const std::vector<std::string>& args) {
+    if (mode == "lpac" && args.size() == 2) {
+        std::vector<LpacChunk> chunks;
+        std::string err;
+        if (!LpacReader::LoadFile(args[0], chunks, err)) {
+            std::cerr << "[E2E FAIL] lpac load: " << err << "\n";
+            return 1;
+        }
+        std::filesystem::path outDir = args[1];
+        int glbOk = 0, texOk = 0;
+        for (const auto& ch : chunks) {
+            if (ch.type == LpacType::MODEL_BSP && ch.name == "collision") {
+                ConvertedMesh m;
+                if (RwMeshToGlb::ParseRwWorld(ch.payload, ch.name, m, err)) {
+                    if (RwMeshToGlb::WriteGlb(outDir / "collision.glb", m, err)) {
+                        ++glbOk;
+                        BvhCollider bvh;
+                        bvh.BuildFromMesh(m);
+                        std::cout << "[E2E OK] collision.glb tris=" << bvh.TriangleCount()
+                                  << " nodes=" << bvh.NodeCount() << "\n";
+                        for (const auto& [attr, cnt] : bvh.CountByAttribute()) {
+                            std::cout << "  attr " << SurfaceAttributeName(attr) << "=" << cnt << "\n";
+                        }
+                    }
+                } else {
+                    std::cout << "[E2E WARN] collision World parse: " << err << "\n";
+                }
+            } else if ((ch.type == LpacType::MODEL || ch.type == LpacType::MODEL_TOON) && glbOk < 4) {
+                ConvertedMesh m;
+                if (RwMeshToGlb::ParseRwClump(ch.payload, ch.name, m, err)) {
+                    if (RwMeshToGlb::WriteGlb(outDir / (ch.name + ".glb"), m, err)) ++glbOk;
+                }
+            } else if ((ch.type == LpacType::TEXTURE_DICT || ch.type == LpacType::ADD_TEXTURE_DICT) && texOk == 0) {
+                std::vector<DecodedTexture> texs;
+                if (RwTextureToPng::DecodePITexDictionary(ch.payload, texs, err)) {
+                    for (const auto& t : texs) {
+                        RwTextureToPng::WritePngRgba(outDir / "textures" / (t.name + ".png"),
+                                                     t.rgbaPixels.data(), t.width, t.height, err);
+                        ++texOk;
+                    }
+                } else {
+                    std::cout << "[E2E INFO] PITexDict '" << ch.name << "' note: " << err << "\n";
+                }
+            }
+        }
+        std::cout << "[E2E OK] lpac chunks=" << chunks.size() << " glb=" << glbOk << " png=" << texOk << "\n";
+        return 0;
+    }
+    if (mode == "ui" && args.size() == 2) {
+        std::vector<LpacChunk> chunks;
+        std::string err;
+        if (!LpacReader::LoadFile(args[0], chunks, err)) {
+            std::cerr << "[E2E FAIL] ui lpac load: " << err << "\n";
+            return 1;
+        }
+        std::filesystem::path outDir = args[1];
+        int uiCount = 0;
+        for (const auto& ch : chunks) {
+            if (ch.type == LpacType::ANIM2D) {
+                auto tl = UiTimeline::FromMaestroChunk(ch.name, ch.payload);
+                if (tl.SaveToFile(outDir / (ch.name + ".ui.json"), err)) {
+                    std::cout << "[E2E OK] ui " << ch.name << ".ui.json labels=" << tl.extractedLabels.size() << "\n";
+                    ++uiCount;
+                }
+            }
+        }
+        return uiCount > 0 ? 0 : 1;
+    }
+    if (mode == "gl-render" && args.size() == 1) {
+        GraphicsOptions opts;
+        opts.ApplyPreset(GraphicsPreset::ModernRemasteredGTX1060);
+        auto gl = CreateGlRenderBackend();
+        std::string err;
+        if (!gl->Initialize(nullptr, 320, 240, opts, err)) {
+            std::cerr << "[E2E FAIL] gl-render init: " << err << "\n";
+            return 1;
+        }
+        MeshDesc md;
+        md.vertices = {
+            {{-0.6f, -0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {0.0f, 0.0f}, {0.2f, 0.8f, 0.3f, 1.0f}},
+            {{ 0.6f, -0.5f, 0.0f}, {0.0f, 0.0f, 1.0f}, {1.0f, 0.0f}, {0.2f, 0.7f, 0.3f, 1.0f}},
+            {{ 0.0f,  0.6f, 0.0f}, {0.0f, 0.2f, 1.0f}, {0.5f, 1.0f}, {0.4f, 0.95f, 0.45f, 1.0f}}
+        };
+        md.indices = {0, 1, 2};
+        MeshHandle mh = gl->CreateMesh(md);
+        CameraState cam{};
+        cam.viewProj[0] = 1.0f; cam.viewProj[5] = 1.0f; cam.viewProj[10] = 1.0f; cam.viewProj[15] = 1.0f;
+        cam.eyePos[0] = 0.0f; cam.eyePos[1] = 0.0f; cam.eyePos[2] = 2.0f;
+        SceneLightState lights{};
+        const float clear[4] = {0.08f, 0.10f, 0.14f, 1.0f};
+        gl->BeginFrame(cam, lights, clear);
+        DrawMeshCmd cmd;
+        cmd.mesh = mh;
+        gl->DrawMesh(cmd);
+        gl->EndFrame();
+
+        std::vector<uint8_t> rgba;
+        int rw = 0, rh = 0;
+        if (!gl->ReadbackFramebufferRGBA(rgba, rw, rh)) {
+            std::cerr << "[E2E FAIL] gl-render readback failed\n";
+            return 1;
+        }
+        std::size_t nonBg = 0;
+        for (std::size_t i = 0; i < rgba.size(); i += 4) {
+            if (rgba[i + 1] > 80) ++nonBg;
+        }
+        RwTextureToPng::WritePngRgba(args[0], rgba.data(), rw, rh, err);
+        std::cout << "[E2E OK] gl-render device='" << gl->DeviceName() << "' nonBgPixels=" << nonBg << "\n";
+        gl->Shutdown();
+        return nonBg > 1000 ? 0 : 1;
+    }
     if (mode == "audio" && args.size() == 2) {
         auto sum = AudioBankExtractor::ExtractAllRetailUsaAudio(args[0], args[1], false);
         if (!sum.ok) {
@@ -453,11 +670,12 @@ int main(int argc, char* argv[]) {
     TestSaveConversionAndDifficultyClamping();
     TestDetMathAndDecoupledGameMath64();
     TestWavOggAndAudioEngineLooping();
+    TestPhase3Systems();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) FAILED.\n";
         return 1;
     }
-    std::cout << "All OpenNexus Phase 1 & 2 unit tests PASSED.\n";
+    std::cout << "All OpenNexus Phase 1, 2 & 3 unit tests PASSED.\n";
     return 0;
 }

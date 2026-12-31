@@ -165,6 +165,10 @@ inline const void* IntToPtr(intptr_t v)       { return reinterpret_cast<const vo
 #undef UINT64_MAX
 #endif
 
+#ifdef SIZE_T_MAX
+#undef SIZE_T_MAX
+#endif
+
 #ifdef min
 #undef min
 #endif

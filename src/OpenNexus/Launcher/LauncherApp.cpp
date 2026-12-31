@@ -100,6 +100,7 @@ void LauncherApp::ApplyNeutralTheme() {
 }
 
 void LauncherApp::LoadLauncherConfig() {
+    m_gfxOpts.LoadFromFile(m_paths.configDir / "graphics.json");
     const auto cfgPath = m_paths.configDir / "launcher.json";
     std::ifstream ifs(cfgPath, std::ios::binary);
     if (!ifs.is_open()) return;
@@ -119,6 +120,7 @@ void LauncherApp::LoadLauncherConfig() {
 }
 
 void LauncherApp::SaveLauncherConfig() const {
+    m_gfxOpts.SaveToFile(m_paths.configDir / "graphics.json");
     std::error_code ec;
     std::filesystem::create_directories(m_paths.configDir, ec);
     const auto cfgPath = m_paths.configDir / "launcher.json";
@@ -368,11 +370,27 @@ void LauncherApp::RenderHomeTab() {
     ImGui::Text("Launch & Pre-Configuration");
     ImGui::Separator();
 
+    const char* presets[] = {
+        "Classic 2004", "Vanilla+ Crisp", "Modern Remastered [GTX 1060]", "Ultra", "Mobile / Battery Saver"
+    };
+    int presetIdx = static_cast<int>(m_gfxOpts.preset);
+    if (ImGui::Combo("Graphics Preset", &presetIdx, presets, 5)) {
+        m_gfxOpts.ApplyPreset(static_cast<GraphicsPreset>(presetIdx));
+        SaveLauncherConfig();
+    }
+
     const char* apis[] = {"Auto", "Vulkan", "OpenGL"};
-    int apiIdx = 0;
-    for (int i = 0; i < 3; ++i) if (m_config.graphicsApi == apis[i]) apiIdx = i;
+    int apiIdx = static_cast<int>(m_gfxOpts.api);
     if (ImGui::Combo("Graphics API", &apiIdx, apis, 3)) {
+        m_gfxOpts.api = static_cast<GraphicsApiPreference>(apiIdx);
         m_config.graphicsApi = apis[apiIdx];
+        SaveLauncherConfig();
+    }
+
+    const char* uiAligns[] = {"Center 4:3 Safe", "Widescreen Edge"};
+    int uiIdx = static_cast<int>(m_gfxOpts.uiAlignment);
+    if (ImGui::Combo("UI Alignment", &uiIdx, uiAligns, 2)) {
+        m_gfxOpts.uiAlignment = static_cast<UiAlignment>(uiIdx);
         SaveLauncherConfig();
     }
 
@@ -384,10 +402,38 @@ void LauncherApp::RenderHomeTab() {
         SaveLauncherConfig();
     }
 
-    if (ImGui::Checkbox("Borderless Fullscreen", &m_config.borderless)) SaveLauncherConfig();
+    if (ImGui::Checkbox("Borderless Fullscreen", &m_gfxOpts.borderless)) {
+        m_config.borderless = m_gfxOpts.borderless;
+        SaveLauncherConfig();
+    }
     ImGui::SameLine();
-    if (ImGui::Checkbox("VSync", &m_config.vsync)) SaveLauncherConfig();
+    if (ImGui::Checkbox("VSync", &m_gfxOpts.vsync)) {
+        m_config.vsync = m_gfxOpts.vsync;
+        SaveLauncherConfig();
+    }
     if (ImGui::Checkbox("Safe Mode (disable all mods on launch)", &m_config.safeMode)) SaveLauncherConfig();
+
+    if (ImGui::CollapsingHeader("Advanced Graphics")) {
+        auto& a = m_gfxOpts.advanced;
+        bool dirty = false;
+        dirty |= ImGui::SliderInt("Resolution Scale %", &a.resolutionScalePercent, 50, 200);
+        dirty |= ImGui::Checkbox("Alpha-to-Coverage AA", &a.alphaToCoverage);
+        dirty |= ImGui::SliderInt("Anisotropic Filtering", &a.anisotropicFiltering, 1, 16);
+        dirty |= ImGui::SliderFloat("Outline Thickness", &a.outlineThickness, 0.0f, 3.0f, "%.2f");
+        dirty |= ImGui::SliderInt("Toon Shadow Bands", &a.toonBands, 2, 6);
+        dirty |= ImGui::Checkbox("Soft PCF Shadows", &a.softPcfShadows);
+        dirty |= ImGui::Checkbox("Dynamic Point Lights", &a.dynamicPointLights);
+        dirty |= ImGui::Checkbox("Fresnel Rim Lighting", &a.fresnelRimLighting);
+        dirty |= ImGui::Checkbox("Hemisphere Bounce Light", &a.hemisphereBounceLighting);
+        dirty |= ImGui::Checkbox("Volumetric God Rays", &a.volumetricGodRays);
+        dirty |= ImGui::Checkbox("Atmospheric Height Fog", &a.atmosphericHeightFog);
+        dirty |= ImGui::Checkbox("SSAO", &a.ssao);
+        dirty |= ImGui::Checkbox("Bloom", &a.bloom);
+        dirty |= ImGui::Checkbox("Emissive Glow", &a.emissiveGlow);
+        dirty |= ImGui::Checkbox("Water Reflections", &a.waterReflections);
+        dirty |= ImGui::SliderFloat("FOV (Degrees)", &a.fovDegrees, 45.0f, 100.0f, "%.0f");
+        if (dirty) SaveLauncherConfig();
+    }
 
     ImGui::Spacing();
     if (ImGui::Button("Play OpenNexus", ImVec2(180, 38))) {

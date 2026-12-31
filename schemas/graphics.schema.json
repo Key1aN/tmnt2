@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennexus.dev/schemas/graphics.schema.json",
+  "title": "OpenNexus Two-Tier Graphics Options",
+  "type": "object",
+  "required": ["schema_version", "preset", "graphics_api", "advanced"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "preset": {
+      "type": "string",
+      "enum": ["Classic2004", "VanillaPlusCrisp", "ModernRemasteredGTX1060", "Ultra", "MobileBatterySaver"]
+    },
+    "graphics_api": { "type": "string", "enum": ["Auto", "Vulkan", "OpenGL"] },
+    "width": { "type": "integer", "minimum": 320 },
+    "height": { "type": "integer", "minimum": 240 },
+    "borderless": { "type": "boolean" },
+    "vsync": { "type": "boolean" },
+    "fps_limit": { "type": "integer", "minimum": 0 },
+    "brightness": { "type": "number", "minimum": 0.5, "maximum": 1.5 },
+    "ui_alignment": { "type": "string", "enum": ["Center4x3Safe", "WidescreenEdge"] },
+    "cutscene_aspect": { "type": "string", "enum": ["Original4x3", "FitWidescreen", "Stretch"] },
+    "advanced": { "type": "object" }
+  }
+}

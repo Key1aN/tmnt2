@@ -17,10 +17,6 @@ namespace opennexus {
 
 namespace {
 
-int16_t ReadI16LE(const uint8_t* p) {
-    return static_cast<int16_t>(static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8));
-}
-
 uint16_t ReadU16LE(const uint8_t* p) {
     return static_cast<uint16_t>(p[0]) | (static_cast<uint16_t>(p[1]) << 8);
 }
@@ -49,13 +45,6 @@ std::string BytesToHex(const uint8_t* data, std::size_t size) {
         out[i * 2 + 1] = kHex[data[i] & 0xF];
     }
     return out;
-}
-
-std::string ToLower(std::string s) {
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
-        return static_cast<char>(std::tolower(c));
-    });
-    return s;
 }
 
 struct SdWaveHdr {

@@ -13,13 +13,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Configure opennexus-win64
-        run: cmake --preset opennexus-win64
+        run: cmake -B build/ci_win64 -A x64 -DOPENNEXUS_BUILD_LEGACY_ENGINE=OFF -DOPENNEXUS_BUILD_CORE=ON -DBUILD_TESTING=ON
       - name: Build opennexus-win64-release
-        run: cmake --build --preset opennexus-win64-release --parallel
+        run: cmake --build build/ci_win64 --config Release --parallel
       - name: Run CTest
-        run: ctest --preset opennexus-win64-test --output-on-failure
+        run: ctest --test-dir build/ci_win64 -C Release --output-on-failure
       - name: Launcher smoke test
-        run: .\build\opennexus_win64\src\OpenNexus\Release\OpenNexus-Launcher.exe --smoke-test
+        run: .\build\ci_win64\src\OpenNexus\Release\OpenNexus-Launcher.exe --smoke-test
 
   linux-x64:
     runs-on: ubuntu-24.04

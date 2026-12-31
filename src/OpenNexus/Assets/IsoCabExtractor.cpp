@@ -148,7 +148,7 @@ class MsZipFolderReader {
 public:
     static constexpr std::size_t kDictSize = 32768;
 
-    MsZipFolderReader() : m_dict{}, m_dictPos(0), m_dictFilled(0) {}
+    MsZipFolderReader() : m_dict{}, m_dictFilled(0) {}
 
     bool DecompressBlock(
         const uint8_t* compData,
@@ -208,7 +208,6 @@ public:
 
 private:
     std::array<uint8_t, kDictSize> m_dict;
-    std::size_t m_dictPos;
     std::size_t m_dictFilled;
 };
 
