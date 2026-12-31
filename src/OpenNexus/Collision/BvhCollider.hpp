@@ -80,6 +80,7 @@ public:
 
     std::size_t TriangleCount() const { return m_triangles.size(); }
     std::size_t NodeCount() const { return m_nodes.size(); }
+    const std::vector<BvhTriangle>& Triangles() const { return m_triangles; }
     std::map<SurfaceAttribute, std::size_t> CountByAttribute() const;
 
 private:

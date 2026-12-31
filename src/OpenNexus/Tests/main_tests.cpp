@@ -7,20 +7,39 @@
 #include "Assets/UiTimeline.hpp"
 #include "Assets/WavOggWriter.hpp"
 #include "Audio/AudioEngine.hpp"
+#include "Browser/ModCatalog.hpp"
+#include "Browser/UriHandler.hpp"
 #include "Collision/BvhCollider.hpp"
 #include "Core/SemVer.hpp"
 #include "Core/Sha256.hpp"
 #include "Core/StoragePaths.hpp"
+#include "LevelBuilder/LevelBuilder.hpp"
+#include "Mcp/McpBridgeCore.hpp"
+#include "Mcp/McpHttpServer.hpp"
 #include "System/Common/Typedefs.hpp"
 #include "Game/System/Utils/MathFunction.hpp"
 #include "Math/DetMath.hpp"
+#include "Mod/ContentRegistries.hpp"
+#include "Mod/JsonPatcher.hpp"
+#include "Mod/ModConfigSchema.hpp"
 #include "Mod/ModManifest.hpp"
+#include "Mod/ModPackager.hpp"
+#include "Mod/ModProfileManager.hpp"
 #include "Mod/ModRegistry.hpp"
+#include "Modkit/AiClientConfigurator.hpp"
+#include "Modkit/AiContextPack.hpp"
 #include "Modkit/ModkitExporter.hpp"
+#include "Modkit/ModValidator.hpp"
 #include "Render/GraphicsOptions.hpp"
 #include "Render/RenderBackend.hpp"
 #include "Save/SaveConverter.hpp"
 #include "Save/SaveProfileManager.hpp"
+#include "Script/LuauRuntime.hpp"
+#include "Script/OnxApiReflection.hpp"
+#include "Social/AchievementManager.hpp"
+#include "Social/DiscordPresence.hpp"
+#include "Studio/FileWatcher.hpp"
+#include "Studio/StudioSession.hpp"
 #include "Text/FontEngine.hpp"
 #include "Vfs/VirtualFileSystem.hpp"
 
@@ -471,6 +490,275 @@ void TestPhase3Systems() {
     nullRen->Shutdown();
 }
 
+void TestPhase4Systems() {
+    auto tmp = std::filesystem::temp_directory_path() / "opennexus_unit_phase4";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp, ec);
+    std::filesystem::create_directories(tmp, ec);
+
+    // 1. Luau Sandbox, DetMath & CrashGuard
+    {
+        LuauRuntimeConfig cfg;
+        cfg.maxMemoryBytes = 4u * 1024u * 1024u;
+        cfg.maxInstructionsPerCall = 100000ull;
+        LuauRuntime rt(cfg);
+
+        int logCount = 0;
+        bool achUnlocked = false;
+        AchievementManager ach;
+        ScriptHostContext h;
+        h.onLog = [&](const std::string&, const std::string&, const std::string&) { ++logCount; };
+        h.onRegisterAchievement = [&](const std::string& id, const std::string& t, const std::string& d) {
+            return ach.Register(id, t, d);
+        };
+        h.onUnlockAchievement = [&](const std::string& id) {
+            achUnlocked = ach.Unlock(id);
+            return achUnlocked;
+        };
+        h.onIsAchievementUnlocked = [&](const std::string& id) { return ach.IsUnlocked(id); };
+        h.onReadModFile = [&](const std::string&, const std::string&, std::string& outText) {
+            outText = "{\"ok\":true}";
+            return true;
+        };
+        rt.SetHostContext(h);
+
+        ScriptError se;
+        bool ok = rt.ExecuteModScript("test.mod", "main.luau", R"(
+            assert(io == nil and os == nil and dofile == nil and loadfile == nil and package == nil)
+            math.randomseed(42)
+            local r1 = math.random(1, 100)
+            math.randomseed(42)
+            assert(r1 == math.random(1, 100))
+            assert(math.abs(math.sin(0)) < 0.001)
+            local j = onx.mod.read_json("data/info.json")
+            assert(j.ok == true)
+            onx.achievements.register("ach:test", "Test", "Test ach")
+            onx.achievements.unlock("ach:test")
+            assert(onx.achievements.is_unlocked("ach:test") == true)
+            onx.log("hello from luau")
+        )", se);
+        Expect(ok, "Luau sandbox + DetMath + onx.* script passed: " + se.message);
+        Expect(logCount == 1 && achUnlocked, "Luau onx.log and onx.achievements.unlock executed");
+
+        // Block ../ path traversal
+        Expect(!rt.ExecuteModScript("test.mod", "esc.luau", R"(onx.mod.read_json("../secret.json"))", se),
+               "Luau onx.mod.read_json blocks ../ traversal");
+
+        // Instruction limit catches infinite loop
+        Expect(!rt.ExecuteModScript("test.mod", "loop.luau", "while true do end", se) &&
+               se.message.find("instruction limit") != std::string::npos,
+               "Luau instruction limit caught runaway loop");
+
+        // CrashGuard round-trip
+        Expect(LuauRuntime::RecordModFault(tmp / "config", se), "CrashGuard record");
+        ScriptError loaded;
+        Expect(LuauRuntime::LoadLastModFault(tmp / "config", loaded) && loaded.modId == "test.mod",
+               "CrashGuard reload");
+        LuauRuntime::ClearModFault(tmp / "config");
+
+        // Achievement persistence + Discord payload formatting
+        Expect(ach.SaveProfileState(tmp / "saves" / "vanilla"), "Achievement save");
+        AchievementManager ach2;
+        ach2.Register("ach:test", "Test", "Test ach");
+        Expect(ach2.LoadProfileState(tmp / "saves" / "vanilla") && ach2.IsUnlocked("ach:test"),
+               "Achievement reload");
+        auto discJson = DiscordPresence::FormatActivityJson({"Sewers", "Leonardo", 2, 4});
+        Expect(discJson.find("Sewers") != std::string::npos && discJson.find("Leonardo") != std::string::npos,
+               "Discord RPC payload formatted");
+    }
+
+    // 2. Deep per-ID JSON patching & unlimited >8 character registry
+    {
+        nlohmann::ordered_json base = nlohmann::ordered_json::parse(R"({
+            "items": [{"id": "a", "val": 1}, {"id": "b", "val": 2}]
+        })");
+        std::unordered_map<std::string, std::string> owners;
+        std::vector<JsonFieldConflict> conflicts;
+        JsonPatcher::DeepMergeById(base, nlohmann::json::parse(R"({"items": [{"id": "a", "val": 10}]})"),
+                                   "mod.one", "data/items.json", owners, conflicts);
+        JsonPatcher::DeepMergeById(base, nlohmann::json::parse(R"({"items": [{"id": "a", "val": 99}, {"id": "b", "$delete": true}]})"),
+                                   "mod.two", "data/items.json", owners, conflicts);
+        Expect(base["items"].size() == 1 && base["items"][0]["val"] == 99, "DeepMergeById merge + $delete");
+        Expect(!conflicts.empty() && conflicts[0].losingMod == "mod.one" && conflicts[0].winningMod == "mod.two",
+               "DeepMergeById records exact same-field conflict");
+
+        ContentRegistries regs;
+        for (int i = 0; i < 5; ++i) {
+            regs.RegisterCharacter({"player:custom_" + std::to_string(i), "Custom " + std::to_string(i), "", "", 100, 1, 1, false});
+        }
+        Expect(regs.Characters().size() == 13, "Additive registry breaks 8-slot PLAYERID limit (13 chars)");
+    }
+
+    // 3. Config schema & Modpack round-trip
+    {
+        ModConfigSchema cs;
+        std::vector<std::string> errs;
+        Expect(ModConfigSchema::Parse(R"({
+            "schema_version": 1,
+            "settings": [{"key": "scale", "label": "Scale", "type": "number", "default": 1.5, "min": 0.5, "max": 3.0}]
+        })", cs, errs), "Config schema parse");
+        Expect(cs.ValidateValues(nlohmann::json::parse(R"({"scale": 2.0})"), errs), "Config schema valid");
+        Expect(!cs.ValidateValues(nlohmann::json::parse(R"({"scale": 9.0})"), errs), "Config schema rejects > max");
+
+        Modpack pack{"TestPack", "desc", "1.0.0", {{"mod.a", "1.0.0", true, "", nlohmann::ordered_json::object()}}};
+        std::string err;
+        Modpack loaded;
+        Expect(Modpack::FromJsonString(pack.ToJsonString(), loaded, err) && loaded.name == "TestPack", "Modpack round-trip");
+    }
+
+    // 4. Full modkit/ export & ALL 6 templates validated by ModValidator (opennexus-check)
+    const auto baseDir = tmp / "base";
+    const auto modkitDir = tmp / "modkit";
+    const auto modsDir = tmp / "mods";
+    std::filesystem::create_directories(baseDir, ec);
+    std::filesystem::create_directories(modsDir, ec);
+    auto mk = ModkitExporter::Export(baseDir, modkitDir);
+    Expect(mk.ok && mk.guidesWritten == 6 && mk.templatesWritten == 6, "ModkitExporter wrote 6 guides + 6 templates");
+    Expect(std::filesystem::exists(modkitDir / "AGENTS.md") &&
+           std::filesystem::exists(modkitDir / "SKILL.md") &&
+           std::filesystem::exists(modkitDir / "llms.txt") &&
+           std::filesystem::exists(modkitDir / "onx_api.d.luau"), "Modkit AI entrypoints present");
+
+    const char* tplNames[] = {
+        "01_custom_character", "02_custom_enemy_ai", "03_custom_difficulty",
+        "04_custom_shader", "05_custom_level", "06_custom_ui_achievement"
+    };
+    for (const char* t : tplNames) {
+        auto rep = ModValidator::Validate(modkitDir / "templates" / t, modkitDir, true);
+        Expect(rep.ok, std::string("Template validated OK: ") + t);
+    }
+
+    // Reject bad retail filename inside a mod
+    const auto badMod = tmp / "bad_retail_mod";
+    WriteTextFile(badMod / "mod.json", R"({"id":"bad.retail","name":"Bad","version":"1.0.0","engine_api":"1.x"})");
+    WriteTextFile(badMod / "TMNT.DAT", "fake");
+    Expect(!ModValidator::Validate(badMod, modkitDir, true).ok, "ModValidator blocks retail TMNT.DAT");
+
+    // Package template -> .onx and validate archive directly
+    std::string err;
+    const auto onxOut = tmp / "tpl01.onx";
+    Expect(ModPackager::PackageFolderToOnx(modkitDir / "templates" / "01_custom_character", onxOut, err), "Package .onx");
+    Expect(ModValidator::Validate(onxOut, modkitDir, true).ok, "ModValidator passes .onx bundle");
+
+    // 5. AI Client Configurator backup/merge/disconnect + Context Pack
+    {
+        const auto cfgFile = tmp / "claude_config.json";
+        WriteTextFile(cfgFile, R"({"mcpServers":{"other":{"command":"echo"}}})");
+        std::filesystem::path bak;
+        Expect(AiClientConfigurator::AutoConfigure(AiClientKind::Claude, cfgFile, "opennexus-mcp.exe", tmp, bak, err),
+               "AiClientConfigurator AutoConfigure");
+        Expect(std::filesystem::exists(bak), "Backup .opennexus.bak created");
+        Expect(AiClientConfigurator::Disconnect(cfgFile, err), "AiClientConfigurator Disconnect");
+
+        std::filesystem::path ctxOut;
+        Expect(AiContextPack::Export(ContextPackTopic::Character, modkitDir, ctxOut, err) &&
+               std::filesystem::exists(ctxOut), "AI Context Pack exported");
+    }
+
+    // 6. MCP Bridge Core & localhost HTTP server (port 0)
+    {
+        McpBridgeCore core(modsDir, modkitDir);
+        std::string pingReply = core.HandleJsonRpc(R"({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"opennexus_ping","arguments":{}}})");
+        Expect(pingReply.find("\"ok\":true") != std::string::npos || pingReply.find("\\\"ok\\\":true") != std::string::npos,
+               "MCP ping reply OK");
+        Expect(core.IsConnectionVerified(), "MCP Connection Verified flag set");
+
+        std::string escReply = core.HandleJsonRpc(R"({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"opennexus_validate_mod","arguments":{"path":"../../outside"}}})");
+        Expect(escReply.find("Access denied") != std::string::npos, "MCP blocks path traversal outside mods/");
+
+        McpHttpServer srv(core);
+        Expect(srv.Start(0, err) && srv.BoundPort() > 0, "McpHttpServer bound ephemeral 127.0.0.1 port");
+        srv.Stop();
+    }
+
+    // 7. Mod Browser Catalog, SHA-256 verification, dependencies & opennexus:// URI
+    {
+        const std::string catJson = R"({
+            "schema_version": 1,
+            "catalog_name": "Test Curated",
+            "verified_feed": true,
+            "mods": [
+                {"id": "dep.lib", "name": "Dep Lib", "version": "1.0.0", "author": "A", "engine_api": "1.x", "download_url": "file:///a", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "ai_assisted": false},
+                {"id": "main.mod", "name": "Main", "version": "1.0.0", "author": "B", "engine_api": "1.x", "download_url": "file:///b", "sha256": "0000000000000000000000000000000000000000000000000000000000000000", "ai_assisted": true, "ai_disclosure": "Luau", "dependencies": [{"id": "dep.lib", "version": "1.x"}]}
+            ]
+        })";
+        ModCatalog cat;
+        Expect(ModCatalog::ParseCuratedCatalogJson(catJson, cat, err), "Parse curated catalog");
+        Expect(cat.FilterIndices(AiFilterMode::AiAssistedOnly).size() == 1, "Catalog AI filter");
+        auto plan = cat.ResolveInstallPlan("main.mod", {});
+        Expect(plan.size() == 2 && plan[0] == "dep.lib" && plan[1] == "main.mod", "Dependency install plan order");
+
+        // Reject SHA-256 mismatch
+        std::ifstream ifs(onxOut, std::ios::binary | std::ios::ate);
+        auto sz = ifs.tellg();
+        std::vector<uint8_t> onxBytes(static_cast<std::size_t>(sz));
+        ifs.seekg(0, std::ios::beg);
+        ifs.read(reinterpret_cast<char*>(onxBytes.data()), static_cast<std::streamsize>(onxBytes.size()));
+        const std::string goodHash = Sha256::HashBuffer(onxBytes.data(), onxBytes.size());
+
+        CatalogModEntry entry;
+        entry.id = "tpl01.test";
+        entry.downloadUrl = "mock://tpl01.onx";
+        entry.sha256 = "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff";
+        auto mockFn = [&](const std::string&) { return HttpResponse{true, 200, onxBytes, ""}; };
+        Expect(!ModCatalog::InstallEntry(entry, modsDir, modkitDir, false, false, mockFn).ok, "Catalog rejects bad SHA-256");
+
+        entry.sha256 = goodHash;
+        Expect(ModCatalog::InstallEntry(entry, modsDir, modkitDir, false, false, mockFn).ok, "Catalog installs valid SHA-256 + validated .onx");
+
+        auto uri = UriHandler::Parse("opennexus://install?id=foo.bar&url=https%3A%2F%2Fexample.com%2Ffoo.onx&sha256=abc");
+        Expect(uri.valid && uri.action == "install" && uri.id == "foo.bar", "opennexus:// URI parsed");
+    }
+
+    // 8. Studio Session Console/REPL & Hot-Reload + FileWatcher
+    {
+        StudioSession studio;
+        studio.ExecuteCommandOrRepl("god");
+        Expect(studio.debug.godMode, "Studio console toggled godMode");
+        studio.ExecuteCommandOrRepl("warp stage:st14n");
+        Expect(studio.debug.currentStage == "stage:st14n", "Studio console warped stage");
+        studio.ExecuteCommandOrRepl("spawn enemy:shredder 1 0 2");
+        Expect(studio.entities.size() >= 3, "Studio console spawned entity");
+
+        const auto scriptPath = modsDir / "watch_test.luau";
+        WriteTextFile(scriptPath, "onx.log('v1')");
+        FileWatcher fw(modsDir);
+        Expect(studio.HotReloadLuauFile("watch", scriptPath, err), "HotReload valid script");
+        WriteTextFile(scriptPath, "function broken(");
+        Expect(!studio.HotReloadLuauFile("watch", scriptPath, err), "HotReload rejects broken script & preserves prior state");
+    }
+
+    // 9. Level Builder / Creative Sandbox + CutoutVolume + export verified by ModValidator
+    {
+        BvhCollider baseStage;
+        std::vector<BvhTriangle> baseTris;
+        baseTris.push_back({{-5,0,-5}, {5,0,5}, {5,0,-5}, {0,1,0}, {255,255,255,255}, "grass", SurfaceAttribute::Grass});
+        baseStage.Build(std::move(baseTris));
+
+        LevelBuilderEngine lb;
+        lb.doc.name = "Unit Arena";
+        ModularPiece wall;
+        wall.id = "wall_j"; wall.kind = ModularPieceKind::Wall;
+        wall.pos = {10, 4, 0}; wall.scale = {2, 8, 8}; wall.surfaceTag = "jump";
+        lb.AddPiece(wall);
+        Expect(lb.Undo() && lb.doc.pieces.empty(), "LevelBuilder Undo");
+        Expect(lb.Redo() && lb.doc.pieces.size() == 1, "LevelBuilder Redo");
+        lb.AddCutout({"cut1", {-10, -2, -10}, {10, 2, 10}});
+
+        auto bvh = lb.BuildPlaytestBvh(&baseStage);
+        CollisionHit hit;
+        Expect(!bvh.IntersectLine({0, 5, 0}, {0, -5, 0}, hit), "CutoutVolume suppressed base triangle");
+        Expect(bvh.IntersectLine({10, 10, 0}, {10, 0, 0}, hit) && hit.attribute == SurfaceAttribute::Jump,
+               "LevelBuilder wall-jump surface tag preserved in BVH");
+
+        std::filesystem::path exportedDir;
+        Expect(lb.ExportAsMod(modsDir, "custom.unit_arena", false, "", exportedDir, err), "LevelBuilder ExportAsMod");
+        Expect(ModValidator::Validate(exportedDir, modkitDir, true).ok, "Exported level mod passes opennexus-check");
+    }
+
+    std::filesystem::remove_all(tmp, ec);
+}
+
 int RunE2E(const std::string& mode, const std::vector<std::string>& args) {
     if (mode == "lpac" && args.size() == 2) {
         std::vector<LpacChunk> chunks;
@@ -671,11 +959,12 @@ int main(int argc, char* argv[]) {
     TestDetMathAndDecoupledGameMath64();
     TestWavOggAndAudioEngineLooping();
     TestPhase3Systems();
+    TestPhase4Systems();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) FAILED.\n";
         return 1;
     }
-    std::cout << "All OpenNexus Phase 1, 2 & 3 unit tests PASSED.\n";
+    std::cout << "All OpenNexus Phase 1, 2, 3 & 4 unit tests PASSED.\n";
     return 0;
 }

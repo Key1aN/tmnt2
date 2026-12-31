@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennexus.dev/schemas/difficulty.schema.json",
+  "title": "OpenNexus Custom Difficulty Definition",
+  "type": "object",
+  "required": ["id", "display_name"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^difficulty:[a-z0-9_.-]+$" },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "description": { "type": "string", "default": "" },
+    "enemy_hp_scale": { "type": "number", "minimum": 0.1, "default": 1.0 },
+    "enemy_damage_scale": { "type": "number", "minimum": 0.1, "default": 1.0 },
+    "enemy_speed_scale": { "type": "number", "minimum": 0.1, "default": 1.0 },
+    "player_damage_scale": { "type": "number", "minimum": 0.1, "default": 1.0 },
+    "one_hit_ko": { "type": "boolean", "default": false }
+  },
+  "additionalProperties": true
+}

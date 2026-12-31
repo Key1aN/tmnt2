@@ -5,6 +5,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <optional>
@@ -13,12 +14,21 @@
 int main(int argc, char* argv[]) {
     std::optional<std::filesystem::path> overrideRoot;
     bool smokeTest = false;
+    bool enableAiBridge = false;
+    int aiBridgePort = 39471;
+    std::string pendingUri;
 
     for (int i = 1; i < argc; ++i) {
         if (std::strcmp(argv[i], "--smoke-test") == 0) {
             smokeTest = true;
         } else if (std::strcmp(argv[i], "--root") == 0 && i + 1 < argc) {
             overrideRoot = std::filesystem::path(argv[++i]);
+        } else if (std::strcmp(argv[i], "--ai-bridge") == 0) {
+            enableAiBridge = true;
+        } else if (std::strcmp(argv[i], "--ai-bridge-port") == 0 && i + 1 < argc) {
+            aiBridgePort = std::atoi(argv[++i]);
+        } else if (std::strncmp(argv[i], "opennexus://", 12) == 0) {
+            pendingUri = argv[i];
         }
     }
 
@@ -29,6 +39,12 @@ int main(int argc, char* argv[]) {
 
     opennexus::LauncherApp app(exeDir, overrideRoot);
     app.Initialize();
+    if (enableAiBridge) {
+        app.SetAiBridgeEnabled(true, static_cast<uint16_t>(aiBridgePort));
+    }
+    if (!pendingUri.empty()) {
+        app.HandleUriArgument(pendingUri);
+    }
 
     if (smokeTest) {
         if (!app.SmokeTestCheck()) return 1;
@@ -41,8 +57,8 @@ int main(int argc, char* argv[]) {
 
     SDL_Window* window = SDL_CreateWindow(
         "OpenNexus Launcher",
-        1040,
-        660,
+        1120,
+        720,
         SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (!window) {
         SDL_Quit();

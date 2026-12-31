@@ -1,0 +1,45 @@
+name: Validate OpenNexus Catalog PR
+
+on:
+  pull_request:
+    paths:
+      - "catalog.json"
+      - "mods/**"
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate catalog schema, AI disclosure, copyright blocklist, and SHA-256 pinning
+        run: |
+          python3 - <<'PY'
+          import json, re, sys
+
+          with open("catalog.json", "r", encoding="utf-8") as f:
+              cat = json.load(f)
+
+          assert cat.get("schema_version") == 1, "schema_version must be 1"
+          assert isinstance(cat.get("mods"), list), "mods must be an array"
+
+          FORBIDDEN = re.compile(r"(TMNT\.DAT|TMNTE\.DAT|TMNT2V\d\d\.DAT|WaveData\.bin|strbgm.*\.vas|tmntsave\.dat)", re.I)
+          SHA_RE = re.compile(r"^[0-9a-fA-F]{64}$")
+
+          for m in cat["mods"]:
+              mid = m.get("id", "<missing>")
+              for req in ("id", "name", "version", "author", "engine_api", "download_url", "sha256", "ai_assisted"):
+                  assert req in m, f"{mid}: missing required field '{req}'"
+              assert isinstance(m["ai_assisted"], bool), f"{mid}: ai_assisted must be boolean (explicit disclosure required)"
+              assert SHA_RE.match(m["sha256"]), f"{mid}: invalid sha256 pin"
+              assert not FORBIDDEN.search(m["download_url"]), f"{mid}: forbidden retail asset reference"
+              if m["ai_assisted"]:
+                  assert m.get("ai_disclosure", "").strip(), f"{mid}: ai_disclosure required when ai_assisted=true"
+          print(f"OK: validated {len(cat['mods'])} catalog entries.")
+          PY
+      - name: Run opennexus-check on any submitted mod archives (when binary is installed)
+        run: |
+          if command -v opennexus-check >/dev/null 2>&1; then
+            find mods -maxdepth 3 \( -name "*.onx" -o -name "*.zip" \) -print0 | xargs -0 -r -n1 opennexus-check --strict-retail-check --json
+          else
+            echo "opennexus-check not preinstalled in template runner; configure release download step in opennexus-catalog repo."
+          fi

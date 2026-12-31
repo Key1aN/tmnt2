@@ -8,6 +8,8 @@ namespace opennexus {
 struct ModkitExportResult {
     bool ok = false;
     std::size_t schemasCopied = 0;
+    std::size_t guidesWritten = 0;
+    std::size_t templatesWritten = 0;
     std::size_t baseFilesIndexed = 0;
     std::size_t moviesIndexed = 0;
     std::size_t audioBanksIndexed = 0;

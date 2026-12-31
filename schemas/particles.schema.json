@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennexus.dev/schemas/particles.schema.json",
+  "title": "OpenNexus Particle Effect Definition",
+  "type": "object",
+  "required": ["id", "max_particles", "lifetime_sec"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^effect:[a-z0-9_.-]+$" },
+    "texture": { "type": "string" },
+    "max_particles": { "type": "integer", "minimum": 1, "maximum": 4096 },
+    "lifetime_sec": { "type": "number", "minimum": 0.01 },
+    "soft_depth_fade": { "type": "boolean", "default": true },
+    "emissive": { "type": "boolean", "default": false },
+    "color_start": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 },
+    "color_end": { "type": "array", "items": { "type": "number" }, "minItems": 4, "maxItems": 4 }
+  },
+  "additionalProperties": true
+}

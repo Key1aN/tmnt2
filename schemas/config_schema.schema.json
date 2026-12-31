@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennexus.dev/schemas/config_schema.schema.json",
+  "title": "OpenNexus Per-Mod Config Schema",
+  "description": "Defines user-configurable settings rendered automatically inside OpenNexus-Launcher and the in-game Mod Manager.",
+  "type": "object",
+  "required": ["settings"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1, "default": 1 },
+    "settings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["key", "label", "type", "default"],
+        "properties": {
+          "key": { "type": "string", "pattern": "^[a-zA-Z0-9._-]{1,64}$" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 96 },
+          "description": { "type": "string", "default": "" },
+          "category": { "type": "string", "default": "General" },
+          "type": { "type": "string", "enum": ["boolean", "integer", "number", "string", "enum"] },
+          "default": {},
+          "min": { "type": "number" },
+          "max": { "type": "number" },
+          "step": { "type": "number" },
+          "options": {
+            "type": "array",
+            "items": { "type": "string" }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennexus.dev/schemas/enemy.schema.json",
+  "title": "OpenNexus Enemy / Boss Definition",
+  "type": "object",
+  "required": ["id", "display_name", "hp"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^enemy:[a-z0-9_.-]+$" },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "model": { "type": "string" },
+    "script": { "type": "string" },
+    "is_boss": { "type": "boolean", "default": false },
+    "hp": { "type": "number", "minimum": 1 },
+    "damage": { "type": "number", "minimum": 0, "default": 10 },
+    "ai_archetype": { "type": "string", "default": "melee_basic" },
+    "drop_table": { "type": "array", "items": { "type": "string" }, "default": [] }
+  },
+  "additionalProperties": true
+}

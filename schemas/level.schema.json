@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennexus.dev/schemas/level.schema.json",
+  "title": "OpenNexus Custom Level / Creative Sandbox Document",
+  "type": "object",
+  "required": ["schema_version", "id", "name", "base_arena"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "id": { "type": "string", "pattern": "^stage:[a-z0-9_.-]+$" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 96 },
+    "base_arena": { "type": "string" },
+    "pieces": { "type": "array", "items": { "type": "object" }, "default": [] },
+    "props": { "type": "array", "items": { "type": "object" }, "default": [] },
+    "hidden_triangles": { "type": "array", "items": { "type": "integer", "minimum": 0 }, "default": [] },
+    "cutout_volumes": { "type": "array", "items": { "type": "object" }, "default": [] },
+    "player_spawns": { "type": "array", "items": { "type": "object" }, "default": [] },
+    "enemy_spawns": { "type": "array", "items": { "type": "object" }, "default": [] },
+    "wave_triggers": { "type": "array", "items": { "type": "object" }, "default": [] },
+    "gimmicks": { "type": "array", "items": { "type": "object" }, "default": [] },
+    "camera_zones": { "type": "array", "items": { "type": "object" }, "default": [] },
+    "checkpoints": { "type": "array", "items": { "type": "object" }, "default": [] },
+    "exit_portals": { "type": "array", "items": { "type": "object" }, "default": [] },
+    "atmosphere": {
+      "type": "object",
+      "properties": {
+        "bgm_id": { "type": "string" },
+        "weather": { "type": "string", "enum": ["none", "rain", "snow"] },
+        "fog_enabled": { "type": "boolean" },
+        "light_dir": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "sky_color": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 },
+        "ground_color": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+      }
+    }
+  },
+  "additionalProperties": true
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennexus.dev/schemas/character.schema.json",
+  "title": "OpenNexus Playable Character Definition",
+  "type": "object",
+  "required": ["id", "display_name", "model"],
+  "properties": {
+    "id": { "type": "string", "pattern": "^player:[a-z0-9_.-]+$" },
+    "display_name": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "model": { "type": "string" },
+    "script": { "type": "string" },
+    "stats": {
+      "type": "object",
+      "properties": {
+        "max_hp": { "type": "number", "minimum": 1 },
+        "move_speed": { "type": "number", "minimum": 0.1 },
+        "attack_power": { "type": "number", "minimum": 0.1 },
+        "defense": { "type": "number", "minimum": 0.0 },
+        "jump_height": { "type": "number", "minimum": 0.1 }
+      }
+    },
+    "costumes": { "type": "array", "items": { "type": "string" }, "default": [] },
+    "hitboxes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["move_id", "start_frame", "end_frame", "damage", "radius"],
+        "properties": {
+          "move_id": { "type": "string" },
+          "start_frame": { "type": "integer", "minimum": 0 },
+          "end_frame": { "type": "integer", "minimum": 0 },
+          "damage": { "type": "number", "minimum": 0 },
+          "radius": { "type": "number", "minimum": 0.01 },
+          "offset": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+        }
+      },
+      "default": []
+    }
+  },
+  "additionalProperties": true
+}

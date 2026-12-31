@@ -65,7 +65,19 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 
-FetchContent_MakeAvailable(nlohmann_json SDL3)
+set(LUAU_BUILD_CLI OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(LUAU_BUILD_WEB OFF CACHE BOOL "" FORCE)
+set(LUAU_EXTERN_C OFF CACHE BOOL "" FORCE)
+set(LUAU_WERROR OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+    luau_src
+    GIT_REPOSITORY https://github.com/luau-lang/luau.git
+    GIT_TAG 0.751
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_MakeAvailable(nlohmann_json SDL3 luau_src)
 
 FetchContent_GetProperties(stb_src)
 if(NOT stb_src_POPULATED)
@@ -204,6 +216,27 @@ add_library(opennexus_core STATIC
     Text/FontEngine.cpp
     Save/SaveConverter.cpp
     Save/SaveProfileManager.cpp
+    Script/OnxApiReflection.cpp
+    Script/LuauRuntime.cpp
+    Mod/JsonPatcher.cpp
+    Mod/ContentRegistries.cpp
+    Mod/ModConfigSchema.cpp
+    Mod/ModProfileManager.cpp
+    Mod/ModPackager.cpp
+    Modkit/ModValidator.cpp
+    Modkit/AiContextPack.cpp
+    Modkit/AiClientConfigurator.cpp
+    Mcp/McpBridgeCore.cpp
+    Mcp/McpHttpServer.cpp
+    Browser/HttpClient.cpp
+    Browser/ModCatalog.cpp
+    Browser/UriHandler.cpp
+    Studio/FileWatcher.cpp
+    Studio/StudioSession.cpp
+    Studio/AssetStudioTools.cpp
+    LevelBuilder/LevelBuilder.cpp
+    Social/AchievementManager.cpp
+    Social/DiscordPresence.cpp
 )
 target_include_directories(opennexus_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -217,8 +250,13 @@ target_link_libraries(opennexus_core PUBLIC
     miniz
     ogg
     vorbis
+    Luau.Compiler
+    Luau.VM
     SDL3::SDL3-static
 )
+if(WIN32)
+    target_link_libraries(opennexus_core PUBLIC ws2_32 winhttp)
+endif()
 if(MSVC)
     target_compile_options(opennexus_core PRIVATE /W4 /utf-8 /EHsc /fp:precise)
     target_compile_definitions(opennexus_core PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
@@ -278,12 +316,32 @@ else()
     add_executable(OpenNexus-Launcher
         Launcher/main.cpp
         Launcher/LauncherApp.cpp
+        Studio/StudioDashboardUi.cpp
+        LevelBuilder/LevelBuilderUi.cpp
     )
     target_link_libraries(OpenNexus-Launcher PRIVATE
         opennexus_core
         imgui
         SDL3::SDL3-static
     )
+
+    add_executable(opennexus-check
+        Tools/opennexus_check_main.cpp
+    )
+    target_link_libraries(opennexus-check PRIVATE opennexus_core)
+    if(MSVC)
+        target_compile_options(opennexus-check PRIVATE /W4 /utf-8 /EHsc)
+        target_compile_definitions(opennexus-check PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
+
+    add_executable(opennexus-mcp
+        Tools/opennexus_mcp_main.cpp
+    )
+    target_link_libraries(opennexus-mcp PRIVATE opennexus_core)
+    if(MSVC)
+        target_compile_options(opennexus-mcp PRIVATE /W4 /utf-8 /EHsc)
+        target_compile_definitions(opennexus-mcp PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
     if(WIN32)
         set_target_properties(OpenNexus-Launcher PROPERTIES WIN32_EXECUTABLE TRUE)
         target_compile_definitions(OpenNexus-Launcher PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)

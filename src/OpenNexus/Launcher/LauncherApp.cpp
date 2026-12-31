@@ -1,11 +1,20 @@
 #include "Launcher/LauncherApp.hpp"
 
+#include "Browser/HttpClient.hpp"
+#include "Browser/UriHandler.hpp"
 #include "Core/SemVer.hpp"
+#include "LevelBuilder/LevelBuilderUi.hpp"
+#include "Mod/ModPackager.hpp"
+#include "Mod/ModProfileManager.hpp"
+#include "Modkit/AiClientConfigurator.hpp"
+#include "Modkit/AiContextPack.hpp"
 #include "Modkit/ModkitExporter.hpp"
+#include "Studio/StudioDashboardUi.hpp"
 
 #include <imgui.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <cstdio>
 #include <cstring>
 #include <fstream>
@@ -52,6 +61,7 @@ LauncherApp::LauncherApp(
     , m_paths(StoragePaths::Resolve(exeDir, overrideRoot)) {}
 
 LauncherApp::~LauncherApp() {
+    if (m_mcpServer) m_mcpServer->Stop();
     if (m_extractThread.joinable()) {
         m_extractThread.join();
     }
@@ -61,7 +71,18 @@ void LauncherApp::Initialize() {
     std::string err;
     m_paths.EnsureDirectories(err);
     m_saveMgr = std::make_unique<SaveProfileManager>(m_paths.savesDir);
+    m_mcpCore = std::make_unique<McpBridgeCore>(m_paths.modsDir, m_paths.modkitDir);
+    McpBridgeCallbacks cb;
+    cb.onHotReload = [this]() { RefreshState(); return true; };
+    cb.onReadConsole = [this]() { return m_studio.ConsoleLines(); };
+    cb.onExecConsole = [this](const std::string& cmd) { return m_studio.ExecuteCommandOrRepl(cmd); };
+    m_mcpCore->SetCallbacks(std::move(cb));
+    m_mcpServer = std::make_unique<McpHttpServer>(*m_mcpCore);
+
     LoadLauncherConfig();
+    m_discord.enabled = m_config.discordPresence;
+    m_achievements.LoadProfileState(m_paths.savesDir / m_config.activeProfile);
+    m_hasLastFault = LuauRuntime::LoadLastModFault(m_paths.configDir, m_lastFault);
     RefreshState();
 
     m_setupChoosePortable = m_paths.isPortable ? 1 : 0;
@@ -69,6 +90,46 @@ void LauncherApp::Initialize() {
 
     if (auto detected = SaveProfileManager::AutoDetectLegacySave({m_exeDir, m_paths.root, std::filesystem::current_path()})) {
         CopyToBuf(m_legacySaveBuf, sizeof(m_legacySaveBuf), detected->string());
+    }
+}
+
+void LauncherApp::SetAiBridgeEnabled(bool enabled, uint16_t port) {
+    m_aiBridgePort = port;
+    if (!m_mcpServer) return;
+    if (enabled) {
+        std::string err;
+        if (m_mcpServer->Start(port, err)) {
+            m_aiBridgeEnabled = true;
+            m_aiBridgePort = m_mcpServer->BoundPort();
+            m_statusMessage = "AI Bridge listening on http://127.0.0.1:" + std::to_string(m_aiBridgePort) + "/mcp";
+        } else {
+            m_aiBridgeEnabled = false;
+            m_statusMessage = "Failed starting AI Bridge: " + err;
+        }
+    } else {
+        m_mcpServer->Stop();
+        m_aiBridgeEnabled = false;
+        m_statusMessage = "AI Bridge stopped.";
+    }
+}
+
+void LauncherApp::HandleUriArgument(const std::string& uri) {
+    auto parsed = UriHandler::Parse(uri);
+    if (!parsed.valid) {
+        m_statusMessage = "Invalid opennexus:// URI: " + uri;
+        return;
+    }
+    if (parsed.action == "install") {
+        CatalogModEntry entry;
+        entry.id = parsed.id.empty() ? "uri.mod" : parsed.id;
+        entry.downloadUrl = parsed.url;
+        entry.sha256 = parsed.sha256;
+        auto res = ModCatalog::InstallEntry(entry, m_paths.modsDir, m_paths.modkitDir);
+        m_statusMessage = res.ok ? ("Installed from URI: " + res.installedPath.string())
+                                 : ("URI install failed: " + res.error);
+        RefreshState();
+    } else {
+        m_statusMessage = "Requested mod: " + parsed.id;
     }
 }
 
@@ -82,7 +143,7 @@ void LauncherApp::ApplyNeutralTheme() {
     style.FramePadding = ImVec2(8.0f, 5.0f);
     style.ItemSpacing = ImVec2(8.0f, 6.0f);
 
-    // Clean, minimal neutral slate palette (zero custom artwork/slop).
+    // Clean, minimal neutral slate palette (zero AI-generated artwork).
     ImVec4* c = style.Colors;
     c[ImGuiCol_WindowBg]         = ImVec4(0.11f, 0.12f, 0.13f, 1.00f);
     c[ImGuiCol_ChildBg]          = ImVec4(0.14f, 0.15f, 0.16f, 1.00f);
@@ -113,6 +174,8 @@ void LauncherApp::LoadLauncherConfig() {
         m_config.borderless = j.value("borderless", m_config.borderless);
         m_config.vsync = j.value("vsync", m_config.vsync);
         m_config.safeMode = j.value("safe_mode", m_config.safeMode);
+        m_config.discordPresence = j.value("discord_presence", m_config.discordPresence);
+        m_config.achievementToasts = j.value("achievement_toasts", m_config.achievementToasts);
         m_config.activeProfile = j.value("active_profile", m_config.activeProfile);
         m_config.engineExecutable = j.value("engine_executable", m_config.engineExecutable);
     } catch (...) {
@@ -132,6 +195,8 @@ void LauncherApp::SaveLauncherConfig() const {
         {"borderless", m_config.borderless},
         {"vsync", m_config.vsync},
         {"safe_mode", m_config.safeMode},
+        {"discord_presence", m_config.discordPresence},
+        {"achievement_toasts", m_config.achievementToasts},
         {"active_profile", m_config.activeProfile},
         {"engine_executable", m_config.engineExecutable}
     };
@@ -180,13 +245,9 @@ void LauncherApp::StartExtractionAsync() {
         };
 
         InstallResult res;
-        if (srcType == 0) {
-            res = RetailUsaInstaller::InstallFromFolder(usaFolder, baseDir, modkitDir, {}, progress);
-        } else if (srcType == 1) {
-            res = RetailUsaInstaller::InstallFromIsos(iso1, iso2, iso3, baseDir, modkitDir, {}, progress);
-        } else {
-            res = RetailUsaInstaller::InstallFromZip(zip, baseDir, modkitDir, {}, progress);
-        }
+        if (srcType == 0) res = RetailUsaInstaller::InstallFromFolder(usaFolder, baseDir, modkitDir, {}, progress);
+        else if (srcType == 1) res = RetailUsaInstaller::InstallFromIsos(iso1, iso2, iso3, baseDir, modkitDir, {}, progress);
+        else res = RetailUsaInstaller::InstallFromZip(zip, baseDir, modkitDir, {}, progress);
 
         {
             std::lock_guard<std::mutex> lock(m_extractMutex);
@@ -207,13 +268,34 @@ void LauncherApp::Render() {
 
     ImGui::Begin("OpenNexus Launcher", nullptr, kRootFlags);
 
-    // Header
     ImGui::Text("OpenNexus Launcher");
     ImGui::SameLine();
     ImGui::TextDisabled("|  v%s  |  Mod API %s  |  %s Mode",
                         kEngineVersion, kEngineApiVersion,
                         m_paths.isPortable ? "Portable" : "Standard");
+    if (m_mcpCore && m_mcpCore->IsConnectionVerified()) {
+        ImGui::SameLine();
+        ImGui::TextColored(ImVec4(0.30f, 0.85f, 0.45f, 1.0f), "  [AI Connection Verified]");
+    }
     ImGui::Separator();
+
+    if (m_hasLastFault) {
+        ImGui::TextColored(ImVec4(0.95f, 0.45f, 0.35f, 1.0f),
+                           "Crash-Safe Recovery: mod '%s' faulted at %s:%d (%s)",
+                           m_lastFault.modId.c_str(), m_lastFault.file.c_str(),
+                           m_lastFault.line, m_lastFault.message.c_str());
+        ImGui::SameLine();
+        if (ImGui::Button("Disable & Clear")) {
+            for (auto& e : m_modRegistry.Entries()) {
+                if (e.manifest.id == m_lastFault.modId) e.enabled = false;
+            }
+            m_modRegistry.SaveConfig(m_paths.configDir / "mods.json");
+            LuauRuntime::ClearModFault(m_paths.configDir);
+            m_hasLastFault = false;
+            RefreshState();
+        }
+        ImGui::Separator();
+    }
 
     if (m_extractDone.exchange(false)) {
         std::lock_guard<std::mutex> lock(m_extractMutex);
@@ -227,11 +309,8 @@ void LauncherApp::Render() {
         }
     }
 
-    if (m_showSetupWizard) {
-        RenderSetupWizard();
-    } else {
-        RenderMainHub();
-    }
+    if (m_showSetupWizard) RenderSetupWizard();
+    else RenderMainHub();
 
     if (!m_statusMessage.empty()) {
         ImGui::Separator();
@@ -249,13 +328,8 @@ void LauncherApp::RenderSetupWizard() {
 
     if (m_setupStep == 0) {
         ImGui::Text("Step 1 — Install Mode");
-        ImGui::Spacing();
-        ImGui::RadioButton("Standard Install (OS user data directory — survives app updates)", &m_setupChoosePortable, 0);
-        ImGui::TextDisabled("  Path: %s", m_paths.root.string().c_str());
-        ImGui::Spacing();
-        ImGui::RadioButton("Portable Install (self-contained folder — creates portable.txt)", &m_setupChoosePortable, 1);
-        ImGui::TextDisabled("  Path: %s", m_exeDir.string().c_str());
-        ImGui::Spacing();
+        ImGui::RadioButton("Standard Install (OS user data directory)", &m_setupChoosePortable, 0);
+        ImGui::RadioButton("Portable Install (creates portable.txt beside executable)", &m_setupChoosePortable, 1);
         if (ImGui::Button("Continue")) {
             std::string err;
             if (m_setupChoosePortable) {
@@ -272,32 +346,25 @@ void LauncherApp::RenderSetupWizard() {
         }
     } else if (m_setupStep == 1) {
         ImGui::Text("Step 2 — Retail PC USA Source");
-        ImGui::RadioButton("Installed PC USA Folder", &m_setupSourceType, 0);
+        ImGui::RadioButton("Installed Folder", &m_setupSourceType, 0);
         ImGui::SameLine();
-        ImGui::RadioButton("3-Disc PC ISO Set (CD1/CD2/CD3)", &m_setupSourceType, 1);
+        ImGui::RadioButton("3-Disc ISOs", &m_setupSourceType, 1);
         ImGui::SameLine();
-        ImGui::RadioButton("PC ZIP Archive", &m_setupSourceType, 2);
-        ImGui::Spacing();
+        ImGui::RadioButton("ZIP Archive", &m_setupSourceType, 2);
 
-        if (m_setupSourceType == 0) {
-            ImGui::InputText("USA Folder", m_usaFolderBuf, sizeof(m_usaFolderBuf));
-        } else if (m_setupSourceType == 1) {
+        if (m_setupSourceType == 0) ImGui::InputText("USA Folder", m_usaFolderBuf, sizeof(m_usaFolderBuf));
+        else if (m_setupSourceType == 1) {
             ImGui::InputText("Disk 1 ISO", m_iso1Buf, sizeof(m_iso1Buf));
             ImGui::InputText("Disk 2 ISO", m_iso2Buf, sizeof(m_iso2Buf));
             ImGui::InputText("Disk 3 ISO", m_iso3Buf, sizeof(m_iso3Buf));
-        } else {
-            ImGui::InputText("PC ZIP File", m_zipBuf, sizeof(m_zipBuf));
-        }
+        } else ImGui::InputText("PC ZIP File", m_zipBuf, sizeof(m_zipBuf));
 
-        ImGui::Spacing();
         if (m_extractRunning.load()) {
             ImGui::ProgressBar(m_extractProgress.load(), ImVec2(-1.0f, 0.0f));
             std::lock_guard<std::mutex> lock(m_extractMutex);
             ImGui::TextDisabled("%s", m_extractLabel.c_str());
         } else {
-            if (ImGui::Button("Extract & Verify base/")) {
-                StartExtractionAsync();
-            }
+            if (ImGui::Button("Extract & Verify base/")) StartExtractionAsync();
             ImGui::SameLine();
             if (ImGui::Button("Back")) m_setupStep = 0;
             if (m_baseValid) {
@@ -307,17 +374,13 @@ void LauncherApp::RenderSetupWizard() {
         }
     } else {
         ImGui::Text("Step 3 — Legacy tmntsave.dat Import (Optional)");
-        ImGui::TextDisabled("Custom legacy difficulties (3/4/5) are automatically normalized to vanilla Hard (2).");
         ImGui::InputText("tmntsave.dat Path", m_legacySaveBuf, sizeof(m_legacySaveBuf));
         if (ImGui::Button("Import into Vanilla Profile")) {
             ModernSaveData imported;
             std::string err;
             if (m_saveMgr->ImportLegacySaveIntoProfile(m_legacySaveBuf, "vanilla", imported, err)) {
-                m_statusMessage = "Imported tmntsave.dat into Vanilla profile (difficulty=" +
-                                  std::to_string(imported.payload.option.play.difficulty) + ").";
-            } else {
-                m_statusMessage = "Import failed: " + err;
-            }
+                m_statusMessage = "Imported tmntsave.dat into Vanilla profile.";
+            } else m_statusMessage = "Import failed: " + err;
         }
         ImGui::SameLine();
         if (ImGui::Button("Finish Setup")) {
@@ -329,50 +392,29 @@ void LauncherApp::RenderSetupWizard() {
 
 void LauncherApp::RenderMainHub() {
     if (ImGui::BeginTabBar("MainTabs")) {
-        if (ImGui::BeginTabItem("Play / Home")) {
-            RenderHomeTab();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("Installed Mods")) {
-            RenderInstalledModsTab();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("Browse Mods")) {
-            RenderBrowseModsPlaceholderTab();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("Saves & Profiles")) {
-            RenderSavesTab();
-            ImGui::EndTabItem();
-        }
-        if (ImGui::BeginTabItem("Base Data & Repair")) {
-            RenderBaseDataTab();
-            ImGui::EndTabItem();
-        }
+        if (ImGui::BeginTabItem("Play / Home")) { RenderHomeTab(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Installed Mods")) { RenderInstalledModsTab(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Browse Mods")) { RenderBrowseModsTab(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Studio & Level Builder")) { RenderStudioTab(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Saves & Profiles")) { RenderSavesTab(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Base Data & Repair")) { RenderBaseDataTab(); ImGui::EndTabItem(); }
         ImGui::EndTabBar();
     }
 }
 
 void LauncherApp::RenderHomeTab() {
     ImGui::Spacing();
-
-    // Neutral banner placeholder (zero AI-generated artwork)
-    ImGui::BeginChild("HeroPlaceholder", ImVec2(0, 74), true);
+    ImGui::BeginChild("HeroPlaceholder", ImVec2(0, 62), true);
     ImGui::Text("OpenNexus — Pure Vanilla 2004 Baseline + Modern Modding Platform");
     ImGui::TextDisabled("Artwork slot: place user-supplied branding in D:\\OpenNexus\\OpenNexus-Private\\artwork\\");
-    ImGui::TextDisabled("Data root: %s", m_paths.root.string().c_str());
     ImGui::EndChild();
-
     ImGui::Spacing();
 
-    // Two-column layout: Launch & Pre-Config | Make a Mod (with AI) Placeholder
-    ImGui::BeginChild("LaunchColumn", ImVec2(ImGui::GetContentRegionAvail().x * 0.56f, 260), true);
+    ImGui::BeginChild("LaunchColumn", ImVec2(ImGui::GetContentRegionAvail().x * 0.50f, -1), true);
     ImGui::Text("Launch & Pre-Configuration");
     ImGui::Separator();
 
-    const char* presets[] = {
-        "Classic 2004", "Vanilla+ Crisp", "Modern Remastered [GTX 1060]", "Ultra", "Mobile / Battery Saver"
-    };
+    const char* presets[] = {"Classic 2004", "Vanilla+ Crisp", "Modern Remastered [GTX 1060]", "Ultra", "Mobile / Battery Saver"};
     int presetIdx = static_cast<int>(m_gfxOpts.preset);
     if (ImGui::Combo("Graphics Preset", &presetIdx, presets, 5)) {
         m_gfxOpts.ApplyPreset(static_cast<GraphicsPreset>(presetIdx));
@@ -402,16 +444,13 @@ void LauncherApp::RenderHomeTab() {
         SaveLauncherConfig();
     }
 
-    if (ImGui::Checkbox("Borderless Fullscreen", &m_gfxOpts.borderless)) {
-        m_config.borderless = m_gfxOpts.borderless;
-        SaveLauncherConfig();
-    }
+    if (ImGui::Checkbox("Borderless Fullscreen", &m_gfxOpts.borderless)) { m_config.borderless = m_gfxOpts.borderless; SaveLauncherConfig(); }
     ImGui::SameLine();
-    if (ImGui::Checkbox("VSync", &m_gfxOpts.vsync)) {
-        m_config.vsync = m_gfxOpts.vsync;
-        SaveLauncherConfig();
-    }
-    if (ImGui::Checkbox("Safe Mode (disable all mods on launch)", &m_config.safeMode)) SaveLauncherConfig();
+    if (ImGui::Checkbox("VSync", &m_gfxOpts.vsync)) { m_config.vsync = m_gfxOpts.vsync; SaveLauncherConfig(); }
+    if (ImGui::Checkbox("Safe Mode (disable mods)", &m_config.safeMode)) SaveLauncherConfig();
+    ImGui::SameLine();
+    if (ImGui::Checkbox("Discord Presence", &m_config.discordPresence)) { m_discord.enabled = m_config.discordPresence; SaveLauncherConfig(); }
+    if (ImGui::Checkbox("Achievement Notifications", &m_config.achievementToasts)) SaveLauncherConfig();
 
     if (ImGui::CollapsingHeader("Advanced Graphics")) {
         auto& a = m_gfxOpts.advanced;
@@ -425,44 +464,92 @@ void LauncherApp::RenderHomeTab() {
         dirty |= ImGui::Checkbox("Dynamic Point Lights", &a.dynamicPointLights);
         dirty |= ImGui::Checkbox("Fresnel Rim Lighting", &a.fresnelRimLighting);
         dirty |= ImGui::Checkbox("Hemisphere Bounce Light", &a.hemisphereBounceLighting);
-        dirty |= ImGui::Checkbox("Volumetric God Rays", &a.volumetricGodRays);
-        dirty |= ImGui::Checkbox("Atmospheric Height Fog", &a.atmosphericHeightFog);
         dirty |= ImGui::Checkbox("SSAO", &a.ssao);
         dirty |= ImGui::Checkbox("Bloom", &a.bloom);
-        dirty |= ImGui::Checkbox("Emissive Glow", &a.emissiveGlow);
-        dirty |= ImGui::Checkbox("Water Reflections", &a.waterReflections);
         dirty |= ImGui::SliderFloat("FOV (Degrees)", &a.fovDegrees, 45.0f, 100.0f, "%.0f");
         if (dirty) SaveLauncherConfig();
     }
 
     ImGui::Spacing();
-    if (ImGui::Button("Play OpenNexus", ImVec2(180, 38))) {
-        m_statusMessage = "64-bit OpenNexus engine binary arrives in Phase 2/3. Phase 1 Launcher & Core are ready.";
+    if (ImGui::Button("Play OpenNexus", ImVec2(180, 36))) {
+        m_statusMessage = "Phase 4 ready: Luau, AI SDK, Mod Browser, Live Studio & Level Builder active.";
     }
     ImGui::EndChild();
 
     ImGui::SameLine();
 
-    // Main-page "Make a Mod (with AI)" / "Connect AI" placeholder card (Section 9.1)
-    ImGui::BeginChild("ConnectAiCard", ImVec2(0, 260), true);
-    ImGui::Text("Make a Mod (with AI)  /  Connect AI");
+    // Guided "Connect an AI Assistant" Wizard (Section 9.1)
+    ImGui::BeginChild("ConnectAiWizard", ImVec2(0, -1), true);
+    ImGui::Text("Make a Mod (with AI) — Connect an AI Assistant");
     ImGui::Separator();
-    ImGui::TextWrapped(
-        "Phase 4 will provide the guided \"Connect an AI Assistant\" wizard for "
-        "Antigravity, Claude, ChatGPT / Codex, Gemini, Cursor / Windsurf / VS Code, "
-        "and any generic MCP client — plus 1-click AI Context Packs and live validation.");
-    ImGui::Spacing();
-    ImGui::TextDisabled("Local modkit/ path:");
-    ImGui::TextWrapped("%s", m_paths.modkitDir.string().c_str());
-    ImGui::Spacing();
+
+    const char* clients[] = {
+        "Antigravity", "Claude (Desktop / Code CLI)", "ChatGPT & Codex",
+        "Gemini (CLI / Web)", "Cursor / Windsurf / VS Code", "Any Other AI (Generic MCP)"
+    };
+    ImGui::Combo("AI Client", &m_aiClientIdx, clients, 6);
+    const auto clientKind = static_cast<AiClientKind>(m_aiClientIdx);
+    const auto mcpExe = m_exeDir / "opennexus-mcp.exe";
+
+    ImGui::TextWrapped("%s", AiClientConfigurator::BuildSetupInstructions(clientKind, mcpExe, m_paths.root, m_paths.modkitDir).c_str());
+
+    if (ImGui::Button("Copy MCP JSON Config")) {
+        ImGui::SetClipboardText(AiClientConfigurator::BuildMcpJsonSnippet(clientKind, mcpExe, m_paths.root, m_aiBridgePort).c_str());
+        m_statusMessage = "Copied MCP JSON config to clipboard.";
+    }
+    ImGui::SameLine();
+    bool bridgeToggle = m_aiBridgeEnabled;
+    if (ImGui::Checkbox("Enable 127.0.0.1 Bridge", &bridgeToggle)) {
+        SetAiBridgeEnabled(bridgeToggle, m_aiBridgePort);
+    }
+    if (m_mcpCore && m_mcpCore->IsConnectionVerified()) {
+        ImGui::TextColored(ImVec4(0.30f, 0.85f, 0.45f, 1.0f), "Status: Connection Verified");
+    } else {
+        ImGui::TextDisabled("Status: Waiting for AI ping (opennexus_ping)");
+    }
+
+    ImGui::InputText("External Config Path", m_aiConfigPathBuf, sizeof(m_aiConfigPathBuf));
+    if (ImGui::Button("Auto-Configure (Backup + Merge)") && m_aiConfigPathBuf[0] != '\0') {
+        std::filesystem::path bak;
+        std::string err;
+        if (AiClientConfigurator::AutoConfigure(clientKind, m_aiConfigPathBuf, mcpExe, m_paths.root, bak, err)) {
+            m_statusMessage = "Configured safely. Backup: " + bak.string();
+        } else m_statusMessage = "Auto-Configure failed: " + err;
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Disconnect") && m_aiConfigPathBuf[0] != '\0') {
+        std::string err;
+        if (AiClientConfigurator::Disconnect(m_aiConfigPathBuf, err)) m_statusMessage = "Disconnected opennexus MCP entry.";
+        else m_statusMessage = "Disconnect failed: " + err;
+    }
+
+    ImGui::Separator();
+    const char* goals[] = {"Custom Move", "Difficulty", "Texture / Model", "Boss AI", "Custom Stage", "Custom Idea"};
+    ImGui::Combo("Starter Prompt", &m_promptGoalIdx, goals, 6);
+    if (m_promptGoalIdx == 5) ImGui::InputText("Idea", m_customIdeaBuf, sizeof(m_customIdeaBuf));
+    if (ImGui::Button("Copy Starter Prompt")) {
+        auto prompt = AiClientConfigurator::BuildStarterPrompt(
+            static_cast<StarterPromptGoal>(m_promptGoalIdx), m_paths.modkitDir, m_customIdeaBuf);
+        ImGui::SetClipboardText(prompt.c_str());
+        m_statusMessage = "Copied Starter Prompt to clipboard.";
+    }
+    ImGui::SameLine();
+    const char* topics[] = {"Character", "Enemy / AI", "Level", "Shader", "Texture / Model", "Custom"};
+    ImGui::SetNextItemWidth(130.0f);
+    ImGui::Combo("##CtxTopic", &m_contextTopicIdx, topics, 6);
+    ImGui::SameLine();
+    if (ImGui::Button("Export AI Context Pack")) {
+        std::filesystem::path outP;
+        std::string err;
+        if (AiContextPack::Export(static_cast<ContextPackTopic>(m_contextTopicIdx), m_paths.modkitDir, outP, err)) {
+            m_statusMessage = "Exported Context Pack: " + outP.string();
+        } else m_statusMessage = "Export failed: " + err;
+    }
     if (ImGui::Button("Export / Refresh modkit/")) {
         auto res = ModkitExporter::Export(m_paths.baseDir, m_paths.modkitDir);
-        if (res.ok) {
-            m_statusMessage = "Exported modkit/: " + std::to_string(res.schemasCopied) + " schemas, " +
-                              std::to_string(res.baseFilesIndexed) + " base files indexed.";
-        } else {
-            m_statusMessage = "modkit export failed: " + res.error;
-        }
+        m_statusMessage = res.ok ? ("Exported modkit/: " + std::to_string(res.templatesWritten) + " templates, " +
+                                    std::to_string(res.guidesWritten) + " guides, " +
+                                    std::to_string(res.schemasCopied) + " schemas.") : ("modkit failed: " + res.error);
     }
     ImGui::EndChild();
 }
@@ -472,19 +559,23 @@ void LauncherApp::RenderInstalledModsTab() {
     ImGui::InputText("Search", m_modSearchBuf, sizeof(m_modSearchBuf));
     ImGui::SameLine();
     const char* aiFilters[] = {"All", "Hide AI-Assisted", "AI-Assisted Only"};
-    ImGui::SetNextItemWidth(170.0f);
+    ImGui::SetNextItemWidth(160.0f);
     ImGui::Combo("AI Filter", &m_aiFilterIdx, aiFilters, 3);
     ImGui::SameLine();
     if (ImGui::Button("Refresh")) RefreshState();
 
-    ImGui::TextDisabled("Supports both loose mods/<id>/ folders and direct-mounted .onx / .zip bundles.");
+    ImGui::InputText("Profile Name", m_profileNameBuf, sizeof(m_profileNameBuf));
+    ImGui::SameLine();
+    if (ImGui::Button("Save Modpack")) {
+        auto pack = ModProfileManager::CaptureFromRegistry(m_profileNameBuf, "", m_modRegistry);
+        std::string err;
+        m_statusMessage = ModProfileManager::SaveProfile(m_paths.configDir, pack, err)
+            ? ("Saved profile: " + std::string(m_profileNameBuf)) : ("Save failed: " + err);
+    }
     ImGui::Separator();
 
     const auto indices = m_modRegistry.FilterIndices(static_cast<AiFilterMode>(m_aiFilterIdx), m_modSearchBuf);
-    ImGui::BeginChild("ModsList", ImVec2(ImGui::GetContentRegionAvail().x * 0.48f, -1), true);
-    if (indices.empty()) {
-        ImGui::TextDisabled("No mods match the current filter.");
-    }
+    ImGui::BeginChild("ModsList", ImVec2(ImGui::GetContentRegionAvail().x * 0.45f, -1), true);
     for (std::size_t idx : indices) {
         auto& e = m_modRegistry.Entries()[idx];
         ImGui::PushID(static_cast<int>(idx));
@@ -513,73 +604,120 @@ void LauncherApp::RenderInstalledModsTab() {
     if (m_selectedModIdx >= 0 && static_cast<std::size_t>(m_selectedModIdx) < m_modRegistry.Entries().size()) {
         const auto& e = m_modRegistry.Entries()[m_selectedModIdx];
         ImGui::Text("%s  v%s", e.manifest.name.c_str(), e.manifest.version.c_str());
-        ImGui::TextDisabled("ID: %s  |  Author: %s  |  API: %s  |  %s",
-                            e.manifest.id.c_str(), e.manifest.author.c_str(),
-                            e.manifest.engineApi.c_str(), SourceKindLabel(e.sourceKind));
-        ImGui::Text("Status: %s", ModStatusLabel(e.status));
+        ImGui::TextDisabled("ID: %s  |  Author: %s  |  Status: %s",
+                            e.manifest.id.c_str(), e.manifest.author.c_str(), ModStatusLabel(e.status));
         if (e.manifest.aiAssisted) {
-            ImGui::TextColored(ImVec4(0.85f, 0.78f, 0.45f, 1.0f), "Badge: AI-Assisted");
-            if (!e.manifest.aiDisclosure.empty()) {
-                ImGui::TextWrapped("Disclosure: %s", e.manifest.aiDisclosure.c_str());
-            }
+            ImGui::TextColored(ImVec4(0.85f, 0.78f, 0.45f, 1.0f), "Badge: AI-Assisted (%s)", e.manifest.aiDisclosure.c_str());
         }
-        ImGui::Separator();
-        if (!e.manifest.summary.empty()) ImGui::TextWrapped("%s", e.manifest.summary.c_str());
-        if (!e.manifest.description.empty()) ImGui::TextWrapped("%s", e.manifest.description.c_str());
-        if (!e.manifest.screenshots.empty()) {
-            ImGui::Spacing();
-            ImGui::TextDisabled("Author-supplied screenshots: %zu", e.manifest.screenshots.size());
-        }
-        if (!e.diagnostics.empty()) {
-            ImGui::Spacing();
-            ImGui::Text("Diagnostics:");
-            for (const auto& d : e.diagnostics) ImGui::BulletText("%s", d.c_str());
-        }
-        ImGui::Spacing();
-        if (ImGui::Button("Move Up")) {
-            if (m_modRegistry.MovePriorityUp(static_cast<std::size_t>(m_selectedModIdx))) {
-                --m_selectedModIdx;
-                m_modRegistry.SaveConfig(m_paths.configDir / "mods.json");
-            }
+        if (e.sourceKind == ModSourceKind::LooseFolder && ImGui::Button("Export as .onx Bundle")) {
+            std::string err;
+            auto outOnx = m_paths.modsDir / (e.manifest.id + ".onx");
+            m_statusMessage = ModPackager::PackageFolderToOnx(e.sourcePath, outOnx, err)
+                ? ("Packaged: " + outOnx.string()) : ("Package failed: " + err);
         }
         ImGui::SameLine();
-        if (ImGui::Button("Move Down")) {
-            if (m_modRegistry.MovePriorityDown(static_cast<std::size_t>(m_selectedModIdx))) {
-                ++m_selectedModIdx;
-                m_modRegistry.SaveConfig(m_paths.configDir / "mods.json");
-            }
+        if (ImGui::Button("Move Up") && m_modRegistry.MovePriorityUp(static_cast<std::size_t>(m_selectedModIdx))) {
+            --m_selectedModIdx;
+            m_modRegistry.SaveConfig(m_paths.configDir / "mods.json");
         }
+        ImGui::SameLine();
+        if (ImGui::Button("Move Down") && m_modRegistry.MovePriorityDown(static_cast<std::size_t>(m_selectedModIdx))) {
+            ++m_selectedModIdx;
+            m_modRegistry.SaveConfig(m_paths.configDir / "mods.json");
+        }
+        if (!e.manifest.summary.empty()) { ImGui::Separator(); ImGui::TextWrapped("%s", e.manifest.summary.c_str()); }
+        for (const auto& d : e.diagnostics) ImGui::BulletText("%s", d.c_str());
     } else {
-        ImGui::TextDisabled("Select a mod to view its details, badges, and diagnostics.");
+        ImGui::TextDisabled("Select a mod to inspect details, badges, config_schema.json, or export .onx.");
     }
     ImGui::EndChild();
 }
 
-void LauncherApp::RenderBrowseModsPlaceholderTab() {
+void LauncherApp::RenderBrowseModsTab() {
     ImGui::Spacing();
-    ImGui::Text("Browse Mods  (Phase 4 — Zero-Cost Dusklight-Style Browser)");
-    ImGui::Separator();
-    ImGui::TextDisabled("No network calls or AI artwork in Phase 1. Placeholder layout:");
-    ImGui::Spacing();
-
-    static int dummySource = 0;
-    ImGui::RadioButton("Official Curated Catalog (Key1aN/opennexus-catalog)", &dummySource, 0);
+    ImGui::RadioButton("Official Curated (Key1aN/opennexus-catalog)", &m_browserSourceIdx, 0);
     ImGui::SameLine();
-    ImGui::RadioButton("GameBanana (Unverified Community)", &dummySource, 1);
+    ImGui::RadioButton("GameBanana (Unverified Community)", &m_browserSourceIdx, 1);
+    ImGui::SameLine();
+    ImGui::RadioButton("Custom Feed", &m_browserSourceIdx, 2);
+
+    ImGui::InputText("Feed URL", m_catalogUrlBuf, sizeof(m_catalogUrlBuf));
+    ImGui::SameLine();
+    if (ImGui::Button("Fetch Catalog")) {
+        std::string url = (m_browserSourceIdx == 1)
+            ? "https://gamebanana.com/apiv11/Mod/Index?_nPerpage=15"
+            : std::string(m_catalogUrlBuf);
+        auto resp = HttpClient::Get(url);
+        if (resp.ok) {
+            std::string body = resp.BodyAsString();
+            std::string err;
+            bool ok = (m_browserSourceIdx == 1)
+                ? ModCatalog::ParseGameBananaJson(body, m_catalog, err)
+                : ModCatalog::ParseCuratedCatalogJson(body, m_catalog, err);
+            if (ok) {
+                ModCatalog::SaveCatalogCache(m_paths.configDir / "browser_cache",
+                                             m_browserSourceIdx == 1 ? "gamebanana" : "curated", body);
+                m_statusMessage = "Loaded " + std::to_string(m_catalog.entries.size()) + " catalog entries.";
+            } else m_statusMessage = "Catalog parse error: " + err;
+        } else {
+            std::string cached;
+            if (ModCatalog::LoadCatalogCache(m_paths.configDir / "browser_cache",
+                                             m_browserSourceIdx == 1 ? "gamebanana" : "curated", cached)) {
+                std::string err;
+                if (m_browserSourceIdx == 1) ModCatalog::ParseGameBananaJson(cached, m_catalog, err);
+                else ModCatalog::ParseCuratedCatalogJson(cached, m_catalog, err);
+                m_statusMessage = "Offline: loaded cached catalog.";
+            } else m_statusMessage = "Fetch failed: " + resp.error;
+        }
+    }
 
     const char* aiFilters[] = {"All", "Hide AI-Assisted", "AI-Assisted Only"};
     ImGui::SetNextItemWidth(170.0f);
     ImGui::Combo("AI-Assisted Filter", &m_aiFilterIdx, aiFilters, 3);
-    ImGui::Spacing();
+    ImGui::Separator();
 
-    ImGui::BeginChild("BrowserPreview", ImVec2(0, -1), true);
-    ImGui::Text("Planned Phase 4 Capabilities:");
-    ImGui::BulletText("GitHub Pages catalog.json ($0 hosting) with PR CI (opennexus-check + copyright blocklist + SHA-256)");
-    ImGui::BulletText("Optional GameBanana public API tab & custom community catalog URLs");
-    ImGui::BulletText("Rich mod cards: icon, banner, screenshots[], changelog, dependencies & AI-Assisted badge");
-    ImGui::BulletText("Direct .onx / .zip installs without unpacking + desktop opennexus:// 1-Click Install URI handler");
-    ImGui::BulletText("Offline thumbnail/catalog cache and Android >50 MB download warning");
+    const auto idxs = m_catalog.FilterIndices(static_cast<AiFilterMode>(m_aiFilterIdx));
+    ImGui::BeginChild("CatalogGrid", ImVec2(ImGui::GetContentRegionAvail().x * 0.48f, -1), true);
+    if (idxs.empty()) ImGui::TextDisabled("No catalog entries loaded yet. Click 'Fetch Catalog' when online.");
+    for (std::size_t idx : idxs) {
+        const auto& e = m_catalog.entries[idx];
+        std::string label = e.name + " v" + e.version;
+        if (e.aiAssisted) label += " [AI-Assisted]";
+        if (e.unverifiedCommunity) label += " [Unverified]";
+        if (ImGui::Selectable(label.c_str(), m_selectedCatalogIdx == static_cast<int>(idx))) {
+            m_selectedCatalogIdx = static_cast<int>(idx);
+        }
+    }
     ImGui::EndChild();
+
+    ImGui::SameLine();
+    ImGui::BeginChild("CatalogDetail", ImVec2(0, -1), true);
+    if (m_selectedCatalogIdx >= 0 && static_cast<std::size_t>(m_selectedCatalogIdx) < m_catalog.entries.size()) {
+        const auto& e = m_catalog.entries[m_selectedCatalogIdx];
+        ImGui::Text("%s  v%s", e.name.c_str(), e.version.c_str());
+        ImGui::TextDisabled("Author: %s  |  %s", e.author.c_str(), e.verified ? "Verified Official" : "Unverified Community");
+        if (e.aiAssisted) ImGui::TextColored(ImVec4(0.85f, 0.78f, 0.45f, 1.0f), "AI-Assisted: %s", e.aiDisclosure.c_str());
+        ImGui::Separator();
+        ImGui::TextWrapped("%s", e.summary.c_str());
+        if (!e.description.empty()) ImGui::TextWrapped("%s", e.description.c_str());
+        if (!e.screenshotUrls.empty()) ImGui::TextDisabled("Screenshots: %zu (cached offline after view)", e.screenshotUrls.size());
+        if (ImGui::Button("Install & Validate (opennexus-check)")) {
+            auto r = ModCatalog::InstallEntry(e, m_paths.modsDir, m_paths.modkitDir);
+            m_statusMessage = r.ok ? ("Installed: " + r.installedPath.string()) : ("Install failed: " + r.error);
+            RefreshState();
+        }
+    } else {
+        ImGui::TextDisabled("Select a mod card to view screenshots, changelog, dependencies, and install.");
+    }
+    ImGui::EndChild();
+}
+
+void LauncherApp::RenderStudioTab() {
+    ImGui::Spacing();
+    RenderStudioDashboardUi(m_studio, m_paths.modsDir);
+    ImGui::Spacing();
+    ImGui::Separator();
+    RenderLevelBuilderUi(m_levelBuilder, m_paths.modsDir, m_statusMessage);
 }
 
 void LauncherApp::RenderSavesTab() {
@@ -595,10 +733,6 @@ void LauncherApp::RenderSavesTab() {
             ImGui::TextDisabled("Difficulty: %d (vanilla)  |  Secrets: %d  |  Antiques: %d  |  DB: %d",
                                 p.difficulty, p.summary.secretsUnlocked,
                                 p.summary.antiquesCollected, p.summary.databaseEntries);
-            if (p.normalizedFromLegacyDifficulty.has_value()) {
-                ImGui::TextDisabled("Normalized from legacy custom difficulty: %d -> 2 (Hard)",
-                                    *p.normalizedFromLegacyDifficulty);
-            }
         } else {
             ImGui::TextDisabled("No save.json yet.");
         }
@@ -611,64 +745,36 @@ void LauncherApp::RenderSavesTab() {
         ImGui::EndChild();
     }
 
-    ImGui::Spacing();
     ImGui::Separator();
     ImGui::Text("One-Way Legacy tmntsave.dat Importer");
     ImGui::InputText("Legacy Save Path", m_legacySaveBuf, sizeof(m_legacySaveBuf));
     if (ImGui::Button("Import into Vanilla")) {
         ModernSaveData imported;
         std::string err;
-        if (m_saveMgr->ImportLegacySaveIntoProfile(m_legacySaveBuf, "vanilla", imported, err)) {
-            m_statusMessage = "Imported tmntsave.dat into Vanilla profile.";
-        } else {
-            m_statusMessage = "Import failed: " + err;
-        }
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Import into Modded")) {
-        ModernSaveData imported;
-        std::string err;
-        if (m_saveMgr->ImportLegacySaveIntoProfile(m_legacySaveBuf, "modded", imported, err)) {
-            m_statusMessage = "Imported tmntsave.dat into Modded profile.";
-        } else {
-            m_statusMessage = "Import failed: " + err;
-        }
+        m_statusMessage = m_saveMgr->ImportLegacySaveIntoProfile(m_legacySaveBuf, "vanilla", imported, err)
+            ? "Imported tmntsave.dat into Vanilla profile." : ("Import failed: " + err);
     }
 }
 
 void LauncherApp::RenderBaseDataTab() {
     ImGui::Spacing();
-    ImGui::Text("Base Data & Integrity Verification");
-    ImGui::Separator();
     ImGui::Text("Base Directory: %s", m_paths.baseDir.string().c_str());
     ImGui::Text("Manifest Present: %s", m_baseValid ? "Yes" : "No");
-    ImGui::Spacing();
-
     if (ImGui::Button("Verify Base Files")) {
         auto vr = RetailUsaInstaller::VerifyBase(m_paths.baseDir);
-        if (vr.ok) {
-            m_verifySummary = "OK: verified " + std::to_string(vr.filesChecked) + " files (0 missing, 0 mismatched).";
-        } else if (!vr.error.empty()) {
-            m_verifySummary = "Error: " + vr.error;
-        } else {
-            m_verifySummary = "Failed: " + std::to_string(vr.missingFiles.size()) + " missing, " +
-                              std::to_string(vr.mismatchedFiles.size()) + " mismatched.";
-        }
+        m_verifySummary = vr.ok ? ("OK: verified " + std::to_string(vr.filesChecked) + " files.")
+                                : ("Failed: " + vr.error);
     }
     ImGui::SameLine();
     if (ImGui::Button("Re-run First-Run Setup")) {
         m_setupStep = 0;
         m_showSetupWizard = true;
     }
-
-    if (!m_verifySummary.empty()) {
-        ImGui::Spacing();
-        ImGui::TextWrapped("%s", m_verifySummary.c_str());
-    }
+    if (!m_verifySummary.empty()) ImGui::TextWrapped("%s", m_verifySummary.c_str());
 }
 
 bool LauncherApp::SmokeTestCheck() const {
-    return !m_paths.root.empty() && m_saveMgr != nullptr;
+    return !m_paths.root.empty() && m_saveMgr != nullptr && m_mcpCore != nullptr;
 }
 
 } // namespace opennexus
