@@ -22,6 +22,10 @@ jobs:
         run: |
           .\build\ci_win64\src\OpenNexus\Release\OpenNexus-Launcher.exe --smoke-test
           .\build\ci_win64\src\OpenNexus\Release\opennexus-check.exe --help
+          .\build\ci_win64\src\OpenNexus\Release\opennexus-convert.exe --help
+          .\build\ci_win64\src\OpenNexus\Release\opennexus-check.exe official_mods/training_mode --json
+          .\build\ci_win64\src\OpenNexus\Release\opennexus-check.exe official_mods/speedrun_timer --json
+          .\build\ci_win64\src\OpenNexus\Release\opennexus-check.exe official_mods/replay_recorder --json
 
   linux-x64:
     runs-on: ubuntu-24.04
@@ -41,6 +45,10 @@ jobs:
         run: |
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./build/opennexus_linux64/src/OpenNexus/OpenNexus-Launcher --smoke-test
           ./build/opennexus_linux64/src/OpenNexus/opennexus-check --help
+          ./build/opennexus_linux64/src/OpenNexus/opennexus-convert --help
+          ./build/opennexus_linux64/src/OpenNexus/opennexus-check official_mods/training_mode --json
+          ./build/opennexus_linux64/src/OpenNexus/opennexus-check official_mods/speedrun_timer --json
+          ./build/opennexus_linux64/src/OpenNexus/opennexus-check official_mods/replay_recorder --json
 
   android-arm64:
     runs-on: ubuntu-24.04

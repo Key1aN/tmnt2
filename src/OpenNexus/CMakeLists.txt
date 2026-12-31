@@ -77,7 +77,52 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 
+FetchContent_Declare(
+    enet_src
+    GIT_REPOSITORY https://github.com/lsalzman/enet.git
+    GIT_TAG v1.3.18
+    GIT_SHALLOW TRUE
+)
+
 FetchContent_MakeAvailable(nlohmann_json SDL3 luau_src)
+
+FetchContent_GetProperties(enet_src)
+if(NOT enet_src_POPULATED)
+    FetchContent_Populate(enet_src)
+endif()
+
+set(ENET_SOURCES
+    "${enet_src_SOURCE_DIR}/callbacks.c"
+    "${enet_src_SOURCE_DIR}/compress.c"
+    "${enet_src_SOURCE_DIR}/host.c"
+    "${enet_src_SOURCE_DIR}/list.c"
+    "${enet_src_SOURCE_DIR}/packet.c"
+    "${enet_src_SOURCE_DIR}/peer.c"
+    "${enet_src_SOURCE_DIR}/protocol.c"
+)
+if(WIN32)
+    list(APPEND ENET_SOURCES "${enet_src_SOURCE_DIR}/win32.c")
+else()
+    list(APPEND ENET_SOURCES "${enet_src_SOURCE_DIR}/unix.c")
+endif()
+add_library(enet STATIC ${ENET_SOURCES})
+target_include_directories(enet PUBLIC "${enet_src_SOURCE_DIR}/include")
+if(WIN32)
+    target_compile_options(enet PRIVATE /W0)
+    target_compile_definitions(enet PRIVATE _WINSOCK_DEPRECATED_NO_WARNINGS)
+    target_link_libraries(enet PUBLIC ws2_32 winmm)
+else()
+    target_compile_options(enet PRIVATE -w)
+    target_compile_definitions(enet PRIVATE
+        HAS_SOCKLEN_T=1
+        HAS_FCNTL=1
+        HAS_POLL=1
+        HAS_GETADDRINFO=1
+        HAS_GETNAMEINFO=1
+        HAS_INET_PTON=1
+        HAS_INET_NTOP=1
+    )
+endif()
 
 FetchContent_GetProperties(stb_src)
 if(NOT stb_src_POPULATED)
@@ -237,6 +282,12 @@ add_library(opennexus_core STATIC
     LevelBuilder/LevelBuilder.cpp
     Social/AchievementManager.cpp
     Social/DiscordPresence.cpp
+    Net/CoopProtocol.cpp
+    Net/CoopTransport.cpp
+    Converter/LegacyModConverter.cpp
+    Assets/RetailEuInstaller.cpp
+    Assets/Ps2DvdImporter.cpp
+    Android/AndroidPlatform.cpp
 )
 target_include_directories(opennexus_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
@@ -244,12 +295,14 @@ target_include_directories(opennexus_core PUBLIC
 )
 target_compile_definitions(opennexus_core PUBLIC
     OPENNEXUS_REPO_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
+    OPENNEXUS_REPO_OFFICIAL_MODS_DIR="${CMAKE_SOURCE_DIR}/official_mods"
 )
 target_link_libraries(opennexus_core PUBLIC
     nlohmann_json::nlohmann_json
     miniz
     ogg
     vorbis
+    enet
     Luau.Compiler
     Luau.VM
     SDL3::SDL3-static
@@ -341,6 +394,15 @@ else()
     if(MSVC)
         target_compile_options(opennexus-mcp PRIVATE /W4 /utf-8 /EHsc)
         target_compile_definitions(opennexus-mcp PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+    endif()
+
+    add_executable(opennexus-convert
+        Tools/opennexus_convert_main.cpp
+    )
+    target_link_libraries(opennexus-convert PRIVATE opennexus_core)
+    if(MSVC)
+        target_compile_options(opennexus-convert PRIVATE /W4 /utf-8 /EHsc)
+        target_compile_definitions(opennexus-convert PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
     endif()
     if(WIN32)
         set_target_properties(OpenNexus-Launcher PROPERTIES WIN32_EXECUTABLE TRUE)

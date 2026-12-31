@@ -1,0 +1,15 @@
+{
+  "schema_version": 1,
+  "name": "replay_hud",
+  "duration_frames": 60,
+  "elements": [
+    {
+      "id": "replay_badge",
+      "anchor": "top_right",
+      "x": -20,
+      "y": 16,
+      "w": 160,
+      "h": 28
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "schema_version": 1,
+  "settings": [
+    { "key": "auto_record", "label": "Auto-Record Runs", "type": "boolean", "default": false },
+    { "key": "show_timeline_hud", "label": "Show Replay Timeline HUD", "type": "boolean", "default": true }
+  ]
+}

@@ -1,5 +1,8 @@
+#include "Android/AndroidPlatform.hpp"
 #include "Assets/AudioBankExtractor.hpp"
 #include "Assets/LpacReader.hpp"
+#include "Assets/Ps2DvdImporter.hpp"
+#include "Assets/RetailEuInstaller.hpp"
 #include "Assets/RetailUsaInstaller.hpp"
 #include "Assets/RwMeshToGlb.hpp"
 #include "Assets/RwTextureToPng.hpp"
@@ -10,6 +13,7 @@
 #include "Browser/ModCatalog.hpp"
 #include "Browser/UriHandler.hpp"
 #include "Collision/BvhCollider.hpp"
+#include "Converter/LegacyModConverter.hpp"
 #include "Core/SemVer.hpp"
 #include "Core/Sha256.hpp"
 #include "Core/StoragePaths.hpp"
@@ -30,6 +34,8 @@
 #include "Modkit/AiContextPack.hpp"
 #include "Modkit/ModkitExporter.hpp"
 #include "Modkit/ModValidator.hpp"
+#include "Net/CoopProtocol.hpp"
+#include "Net/CoopTransport.hpp"
 #include "Render/GraphicsOptions.hpp"
 #include "Render/RenderBackend.hpp"
 #include "Save/SaveConverter.hpp"
@@ -46,6 +52,8 @@
 #include <miniz.h>
 
 #include <cassert>
+#include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -120,6 +128,7 @@ void TestStoragePaths() {
     Expect(std::filesystem::exists(tmp / "modkit"), "modkit dir created");
     std::filesystem::remove_all(tmp, ec);
 }
+
 
 void TestDualModeVfsAndModRegistry() {
     auto tmp = std::filesystem::temp_directory_path() / "opennexus_unit_vfs";
@@ -231,6 +240,7 @@ void TestDualModeVfsAndModRegistry() {
 
     std::filesystem::remove_all(tmp, ec);
 }
+
 
 void TestSaveConversionAndDifficultyClamping() {
     ModernSaveData orig = ModernSaveData::CreateDefault("vanilla");
@@ -390,6 +400,7 @@ void TestWavOggAndAudioEngineLooping() {
     engine.Shutdown();
     std::filesystem::remove_all(tmp, ec);
 }
+
 
 void TestPhase3Systems() {
     // 1. Two-tier GraphicsOptions presets + JSON round-trip
@@ -759,6 +770,194 @@ void TestPhase4Systems() {
     std::filesystem::remove_all(tmp, ec);
 }
 
+void TestPhase5Systems() {
+    auto tmp = std::filesystem::temp_directory_path() / "opennexus_unit_phase5";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp, ec);
+    std::filesystem::create_directories(tmp, ec);
+
+    // 1. Co-op RoomCode, FrameInput, Lockstep & Desync detection
+    {
+        DetMath::Prng rng;
+        rng.Seed(0x2004u);
+        std::string code = RoomCode::Generate(rng);
+        Expect(RoomCode::IsValid(code), "Generated ONX-XXXX-XXX room code valid: " + code);
+        Expect(!RoomCode::IsValid("BAD-123"), "Invalid room code rejected");
+
+        FrameInput fi;
+        fi.frame = 12; fi.slot = 0; fi.buttons = 0x15u; fi.moveX = -1234; fi.moveY = 9876;
+        fi.rngStateHash = 0xCAFEBABE1234ull;
+        fi.inputHash = fi.ComputeInputHash();
+        auto bytes = fi.Serialize();
+        FrameInput rt;
+        Expect(FrameInput::Deserialize(bytes.data(), bytes.size(), rt) &&
+               rt.frame == 12 && rt.moveX == -1234 && rt.rngStateHash == fi.rngStateHash,
+               "FrameInput binary round-trip");
+
+        LockstepSession ls(2);
+        FrameInput p0 = fi; p0.frame = 0; p0.slot = 0; p0.rngStateHash = 0xAAull;
+        FrameInput p1 = fi; p1.frame = 0; p1.slot = 1; p1.rngStateHash = 0xAAull;
+        ls.SubmitInput(p0);
+        ls.SubmitInput(p1);
+        uint32_t outF = 99;
+        std::vector<FrameInput> outIns;
+        DesyncReport ds;
+        Expect(ls.TryAdvanceFrame(outF, outIns, ds) && outF == 0 && !ds.desynced, "Lockstep advance synced");
+
+        p0.frame = 1; p0.rngStateHash = 0x11ull;
+        p1.frame = 1; p1.rngStateHash = 0x22ull;
+        ls.SubmitInput(p0);
+        ls.SubmitInput(p1);
+        Expect(ls.TryAdvanceFrame(outF, outIns, ds) && ds.desynced && ds.frame == 1, "Lockstep desync detected");
+
+        CoopLobbyOptions opts;
+        std::string err;
+        CoopLobbyOptions optsRt;
+        Expect(CoopLobbyOptions::FromJsonString(opts.ToJsonString(), optsRt, err) &&
+               optsRt.classicVanillaSharedScreen, "CoopLobbyOptions JSON round-trip");
+
+        ModRegistry regA, regB;
+        auto hA = ModListHandshake::FromRegistry(regA, kEngineApiVersion);
+        auto hB = ModListHandshake::FromRegistry(regB, kEngineApiVersion);
+        std::string diff;
+        Expect(ModListHandshake::VerifyMatch(hA, hB, diff), "ModListHandshake empty match");
+    }
+
+    // 2. Real ENet loopback LAN host <-> client
+    {
+        EnetCoopTransport server, client;
+        std::string err;
+        Expect(server.Host(39481, 4, err), "ENet host started");
+        Expect(client.Connect("127.0.0.1", 39481, err), "ENet client connecting");
+        bool connected = false;
+        for (int i = 0; i < 40 && !connected; ++i) {
+            for (const auto& ev : server.Poll(10)) if (ev.kind == CoopNetEventKind::Connected) connected = true;
+            for (const auto& ev : client.Poll(10)) if (ev.kind == CoopNetEventKind::Connected) connected = true;
+        }
+        Expect(connected, "ENet loopback connected");
+
+        const char msg[] = "ONX_HELLO";
+        client.SendReliable(msg, sizeof(msg) - 1);
+        bool gotPacket = false;
+        for (int i = 0; i < 20 && !gotPacket; ++i) {
+            for (const auto& ev : server.Poll(10)) {
+                if (ev.kind == CoopNetEventKind::Packet && !ev.payload.empty()) gotPacket = true;
+            }
+            client.Poll(5);
+        }
+        Expect(gotPacket, "ENet loopback reliable packet received");
+        client.Disconnect();
+        server.Disconnect();
+    }
+
+    // 3. Real UDP Relay server <-> 2 clients loopback
+    {
+        UdpRelayServer relay;
+        std::string err;
+        Expect(relay.Start(0, err) && relay.BoundPort() > 0, "UdpRelayServer bound ephemeral port");
+        UdpRelayClient c1, c2;
+        Expect(c1.Open("127.0.0.1", relay.BoundPort(), err) && c2.Open("127.0.0.1", relay.BoundPort(), err), "Relay clients open");
+        const std::string room = "ONX-TEST-001";
+        c1.RegisterRoom(room);
+        c2.JoinRoom(room);
+        std::vector<uint8_t> tmpPay;
+        std::string kind;
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        c1.PollPacket(tmpPay, kind);
+        c2.PollPacket(tmpPay, kind);
+
+        const std::vector<uint8_t> payload = {1, 2, 3, 4};
+        c1.SendRelay(room, payload);
+        bool relayed = false;
+        for (int i = 0; i < 20 && !relayed; ++i) {
+            if (c2.PollPacket(tmpPay, kind) && kind == "D" && tmpPay == payload) relayed = true;
+            else std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        }
+        Expect(relayed, "UDP relay forwarded packet between peers");
+        c1.Close();
+        c2.Close();
+        relay.Stop();
+    }
+
+    // 4. Separate official mods validated by opennexus-check
+#if defined(OPENNEXUS_REPO_OFFICIAL_MODS_DIR)
+    {
+        const std::filesystem::path offDir = OPENNEXUS_REPO_OFFICIAL_MODS_DIR;
+        for (const char* m : {"training_mode", "speedrun_timer", "replay_recorder"}) {
+            auto rep = ModValidator::Validate(offDir / m, {}, true);
+            Expect(rep.ok, std::string("Official mod validated OK: ") + m);
+        }
+    }
+#endif
+
+    // 5. Standalone Legacy Mod Converter (.t2mod v1 + 3 presets)
+    {
+        const auto modsOut = tmp / "converted_mods";
+        const auto t2modPath = tmp / "sample_slashuur.t2mod";
+        Expect(CreateZipWithEntries(t2modPath, {
+            {"manifest.json", R"({
+                "schemaVersion": 1,
+                "id": "Ultimate_Slashuur",
+                "displayName": "Ultimate Slashuur",
+                "version": "1.0.0",
+                "description": "Playable Slashuur legacy test package.",
+                "resources": [{"id": "feature:playable-slashuur", "mode": "exclusive"}],
+                "operations": [{"type": "apply-t2delta", "target": "TMNT2.exe", "payload": "payload/test.t2delta"}]
+            })"}
+        }), "Create synthetic .t2mod");
+
+        auto cRep = LegacyModConverter::ConvertT2ModPackage(t2modPath, modsOut);
+        Expect(cRep.ok && cRep.modId == "legacy.ultimate_slashuur", "ConvertT2ModPackage succeeded");
+        Expect(!cRep.warnings.empty(), "apply-t2delta flagged with no-binary-patching notice");
+
+        for (const char* p : {"ultimate_slashuur", "extended_difficulties", "cold_breath"}) {
+            auto pr = LegacyModConverter::GenerateLegacyPresetMod(p, modsOut);
+            Expect(pr.ok, std::string("Legacy preset mod validated OK: ") + p);
+        }
+    }
+
+    // 6. PS2 DVD Importer decoders (SPU2 VAG, GS CSM1 CLUT, VIF mesh)
+    {
+        std::vector<uint8_t> vag(32, 0);
+        vag[0] = 0x00; vag[1] = 0x04; // loop start block 0
+        vag[16] = 0x00; vag[17] = 0x01; // loop end block 1
+        DecodedVagAudio vagOut;
+        Expect(Ps2DvdImporter::DecodeSpu2Vag(vag, vagOut) && vagOut.samples.size() == 56 &&
+               vagOut.loopStartSample == 0 && vagOut.loopLengthSamples == 56, "PS2 SPU2 VAG decode + loop");
+
+        std::vector<uint8_t> idx(16, 8); // index 8 swaps with 16 in CSM1
+        std::vector<uint8_t> clut(256 * 4, 0);
+        clut[16 * 4 + 0] = 200; clut[16 * 4 + 3] = 64; // swapped into index 8, alpha 64 -> 128
+        std::vector<uint8_t> rgba;
+        Expect(Ps2DvdImporter::DecodeGsIndexedTexture(idx.data(), clut.data(), 4, 4, rgba) &&
+               rgba[0] == 200 && rgba[3] == 128, "PS2 GS CSM1 CLUT unswizzle + alpha*2");
+
+        ConvertedMesh ps2Mesh;
+        Expect(Ps2DvdImporter::UnpackVifVerticesToMesh({0,0,0, 1,0,0, 0,1,0}, "ps2_tri", "water", ps2Mesh) &&
+               ps2Mesh.primitives.size() == 1, "PS2 VIF V3-32 mesh unpack");
+    }
+
+    // 7. Android Touch Layout, Gamepad Auto-Hide & 5-device Input Prompts
+    {
+        TouchLayoutConfig touch;
+        Expect(touch.ShouldRenderTouchControls(), "Touch visible without gamepad");
+        touch.gamepadConnected = true;
+        Expect(!touch.ShouldRenderTouchControls(), "Touch auto-hidden when gamepad connected");
+        std::string err;
+        TouchLayoutConfig touchRt;
+        Expect(TouchLayoutConfig::FromJsonString(touch.ToJsonString(), touchRt, err) && !touchRt.buttons.empty(),
+               "TouchLayoutConfig JSON round-trip");
+
+        Expect(InputRemapProfile::PromptLabelForAction(InputDeviceKind::Xbox, "jump") == "A", "Xbox prompt");
+        Expect(InputRemapProfile::PromptLabelForAction(InputDeviceKind::PlayStation, "jump") == "Cross", "PS prompt");
+        Expect(InputRemapProfile::PromptLabelForAction(InputDeviceKind::Switch, "jump") == "B", "Switch prompt");
+        Expect(InputRemapProfile::PromptLabelForAction(InputDeviceKind::KeyboardMouse, "jump") == "Space", "KB/M prompt");
+        Expect(InputRemapProfile::PromptLabelForAction(InputDeviceKind::Touch, "jump") == "Jump", "Touch prompt");
+    }
+
+    std::filesystem::remove_all(tmp, ec);
+}
+
 int RunE2E(const std::string& mode, const std::vector<std::string>& args) {
     if (mode == "lpac" && args.size() == 2) {
         std::vector<LpacChunk> chunks;
@@ -960,11 +1159,12 @@ int main(int argc, char* argv[]) {
     TestWavOggAndAudioEngineLooping();
     TestPhase3Systems();
     TestPhase4Systems();
+    TestPhase5Systems();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) FAILED.\n";
         return 1;
     }
-    std::cout << "All OpenNexus Phase 1, 2, 3 & 4 unit tests PASSED.\n";
+    std::cout << "All OpenNexus Phase 1, 2, 3, 4 & 5 unit tests PASSED.\n";
     return 0;
 }

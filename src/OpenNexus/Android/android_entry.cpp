@@ -1,6 +1,8 @@
+#include "Android/AndroidPlatform.hpp"
 #include "Core/SemVer.hpp"
 #include "Core/StoragePaths.hpp"
 #include "Math/DetMath.hpp"
+#include "Net/CoopProtocol.hpp"
 
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -14,13 +16,17 @@ int main(int, char**) {
     const auto paths = opennexus::StoragePaths::Resolve(".");
     opennexus::DetMath::Prng prng;
     prng.Seed(0x2004u);
-    const uint32_t sample = prng.Next();
+    const std::string room = opennexus::RoomCode::Generate(prng);
 
-    SDL_Log("OpenNexus v%s (API %s) Android ARM64 ready. root=%s prng=%u",
+    opennexus::TouchLayoutConfig touch;
+    touch.gamepadConnected = false;
+
+    SDL_Log("OpenNexus v%s (API %s) Android ARM64 ready. root=%s coop=%s touch=%s",
             opennexus::kEngineVersion,
             opennexus::kEngineApiVersion,
             paths.root.string().c_str(),
-            sample);
+            room.c_str(),
+            touch.ShouldRenderTouchControls() ? "visible" : "auto-hidden");
 
     SDL_Quit();
     return 0;

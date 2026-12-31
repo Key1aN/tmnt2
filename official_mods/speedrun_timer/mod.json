@@ -1,0 +1,12 @@
+{
+  "id": "official.speedrun_timer",
+  "name": "Speedrun Timer / LiveSplit",
+  "version": "1.0.0",
+  "engine_api": "1.x",
+  "author": "OpenNexus",
+  "category": "tool",
+  "summary": "Separate official speedrun timer with IGT/RTA tracking, stage auto-splits, and LiveSplit hook option.",
+  "config_schema": "config_schema.json",
+  "ai_assisted": true,
+  "ai_disclosure": "Scaffolded as an official OpenNexus Phase 5 separate mod."
+}

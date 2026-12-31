@@ -1,0 +1,12 @@
+{
+  "id": "official.training_mode",
+  "name": "Training / Practice Mode",
+  "version": "1.0.0",
+  "engine_api": "1.x",
+  "author": "OpenNexus",
+  "category": "mode",
+  "summary": "Separate official practice mod with infinite HP, dummy regen, hitbox toggle, and instant reset.",
+  "config_schema": "config_schema.json",
+  "ai_assisted": true,
+  "ai_disclosure": "Scaffolded as an official OpenNexus Phase 5 separate mod."
+}

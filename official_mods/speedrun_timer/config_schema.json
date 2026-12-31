@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "settings": [
+    { "key": "show_igt", "label": "Show In-Game Time (IGT)", "type": "boolean", "default": true },
+    { "key": "auto_split", "label": "Auto-Split on Stage Clear", "type": "boolean", "default": true },
+    { "key": "livesplit_enabled", "label": "Enable LiveSplit Bridge", "type": "boolean", "default": false }
+  ]
+}

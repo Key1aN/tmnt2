@@ -8,6 +8,7 @@
 #include "Mcp/McpHttpServer.hpp"
 #include "Mod/ModConfigSchema.hpp"
 #include "Mod/ModRegistry.hpp"
+#include "Net/CoopProtocol.hpp"
 #include "Render/GraphicsOptions.hpp"
 #include "Save/SaveProfileManager.hpp"
 #include "Script/LuauRuntime.hpp"
@@ -63,6 +64,7 @@ private:
     void RenderHomeTab();
     void RenderInstalledModsTab();
     void RenderBrowseModsTab();
+    void RenderCoopTab();
     void RenderStudioTab();
     void RenderSavesTab();
     void RenderBaseDataTab();
@@ -82,6 +84,12 @@ private:
     AchievementManager m_achievements;
     DiscordPresence m_discord;
     ModCatalog m_catalog;
+    CoopLobbyOptions m_coopOpts;
+    char m_roomCodeBuf[32] = "ONX-2004-NEX";
+    char m_euFolderBuf[512]{};
+    char m_ps2IsoBuf[512]{};
+    char m_legacyModInputBuf[512]{};
+    bool m_deleteSourcesAfterVerify = false;
     bool m_hasLastFault = false;
     ScriptError m_lastFault;
 

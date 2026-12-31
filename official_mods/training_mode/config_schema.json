@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "settings": [
+    { "key": "infinite_hp", "label": "Infinite Player HP", "type": "boolean", "default": true },
+    { "key": "dummy_regen", "label": "Auto-Regen Training Dummy", "type": "boolean", "default": true },
+    { "key": "show_hitboxes", "label": "Show Hitboxes", "type": "boolean", "default": false }
+  ]
+}

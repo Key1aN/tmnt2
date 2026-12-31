@@ -16,6 +16,7 @@
 !CMakePresets.json
 !schemas/**/*.json
 !docs/**/*.json
+!official_mods/**/*.json
 
 # OpenNexus retail asset & local runtime guardrails (NEVER commit retail files)
 *.DAT

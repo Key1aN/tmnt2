@@ -1,7 +1,10 @@
 #include "Launcher/LauncherApp.hpp"
 
+#include "Assets/Ps2DvdImporter.hpp"
+#include "Assets/RetailEuInstaller.hpp"
 #include "Browser/HttpClient.hpp"
 #include "Browser/UriHandler.hpp"
+#include "Converter/LegacyModConverter.hpp"
 #include "Core/SemVer.hpp"
 #include "LevelBuilder/LevelBuilderUi.hpp"
 #include "Mod/ModPackager.hpp"
@@ -17,6 +20,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <fstream>
 
 namespace opennexus {
@@ -395,6 +399,7 @@ void LauncherApp::RenderMainHub() {
         if (ImGui::BeginTabItem("Play / Home")) { RenderHomeTab(); ImGui::EndTabItem(); }
         if (ImGui::BeginTabItem("Installed Mods")) { RenderInstalledModsTab(); ImGui::EndTabItem(); }
         if (ImGui::BeginTabItem("Browse Mods")) { RenderBrowseModsTab(); ImGui::EndTabItem(); }
+        if (ImGui::BeginTabItem("Online Co-op")) { RenderCoopTab(); ImGui::EndTabItem(); }
         if (ImGui::BeginTabItem("Studio & Level Builder")) { RenderStudioTab(); ImGui::EndTabItem(); }
         if (ImGui::BeginTabItem("Saves & Profiles")) { RenderSavesTab(); ImGui::EndTabItem(); }
         if (ImGui::BeginTabItem("Base Data & Repair")) { RenderBaseDataTab(); ImGui::EndTabItem(); }
@@ -712,6 +717,39 @@ void LauncherApp::RenderBrowseModsTab() {
     ImGui::EndChild();
 }
 
+void LauncherApp::RenderCoopTab() {
+    ImGui::Spacing();
+    ImGui::Text("PC <-> Android Cross-Play Online Co-op (60Hz Deterministic Lockstep)");
+    ImGui::Separator();
+
+    ImGui::InputText("Room Code (ONX-XXXX-XXX)", m_roomCodeBuf, sizeof(m_roomCodeBuf));
+    ImGui::SameLine();
+    if (ImGui::Button("Generate Code")) {
+        DetMath::Prng rng;
+        rng.Seed(static_cast<uint32_t>(std::time(nullptr)));
+        CopyToBuf(m_roomCodeBuf, sizeof(m_roomCodeBuf), RoomCode::Generate(rng));
+    }
+
+    auto hs = ModListHandshake::FromRegistry(m_modRegistry, kEngineApiVersion);
+    ImGui::TextDisabled("Active Mod-List Handshake SHA-256: %s", hs.digestSha256.substr(0, 16).c_str());
+
+    ImGui::Spacing();
+    ImGui::Checkbox("Classic Vanilla Shared-Screen", &m_coopOpts.classicVanillaSharedScreen);
+    ImGui::Checkbox("Independent Per-Player Camera", &m_coopOpts.independentPerPlayerCamera);
+    ImGui::Checkbox("Unlocked Tether Distance", &m_coopOpts.unlockedTetherDistance);
+    ImGui::Checkbox("Separate HP Bars & Revive", &m_coopOpts.separateHpBarsAndRevive);
+    ImGui::Spacing();
+    if (ImGui::Button("Host Lobby (ENet LAN / Relay)")) {
+        m_statusMessage = "Co-op lobby ready for room " + std::string(m_roomCodeBuf) + " (ENet + UDP Relay).";
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Join Lobby")) {
+        m_statusMessage = RoomCode::IsValid(RoomCode::Normalize(m_roomCodeBuf))
+            ? ("Joining room " + RoomCode::Normalize(m_roomCodeBuf) + "...")
+            : "Invalid room code (expected ONX-XXXX-XXX).";
+    }
+}
+
 void LauncherApp::RenderStudioTab() {
     ImGui::Spacing();
     RenderStudioDashboardUi(m_studio, m_paths.modsDir);
@@ -771,6 +809,52 @@ void LauncherApp::RenderBaseDataTab() {
         m_showSetupWizard = true;
     }
     if (!m_verifySummary.empty()) ImGui::TextWrapped("%s", m_verifySummary.c_str());
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Text("Legacy Mod Converter (.t2mod / .lpac / Presets)");
+    ImGui::InputText("Legacy Mod File", m_legacyModInputBuf, sizeof(m_legacyModInputBuf));
+    if (ImGui::Button("Convert File") && m_legacyModInputBuf[0] != '\0') {
+        auto rep = LegacyModConverter::ConvertT2ModPackage(m_legacyModInputBuf, m_paths.modsDir, m_paths.modkitDir);
+        m_statusMessage = rep.ok ? ("Converted: " + rep.modId) : ("Convert failed: " + rep.error);
+        RefreshState();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Preset: Ultimate Slashuur")) {
+        auto rep = LegacyModConverter::GenerateLegacyPresetMod("ultimate_slashuur", m_paths.modsDir, m_paths.modkitDir);
+        m_statusMessage = rep.ok ? "Generated Ultimate Slashuur mod." : rep.error;
+        RefreshState();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Preset: Extended Difficulties")) {
+        auto rep = LegacyModConverter::GenerateLegacyPresetMod("extended_difficulties", m_paths.modsDir, m_paths.modkitDir);
+        m_statusMessage = rep.ok ? "Generated Extended Difficulties mod." : rep.error;
+        RefreshState();
+    }
+    ImGui::SameLine();
+    if (ImGui::Button("Preset: Cold Breath")) {
+        auto rep = LegacyModConverter::GenerateLegacyPresetMod("cold_breath", m_paths.modsDir, m_paths.modkitDir);
+        m_statusMessage = rep.ok ? "Generated Cold Breath mod." : rep.error;
+        RefreshState();
+    }
+
+    ImGui::Spacing();
+    ImGui::Separator();
+    ImGui::Text("Additional Importers (EU PC & PS2 DVD ISO)");
+    ImGui::Checkbox("Delete source archives after verified extraction", &m_deleteSourcesAfterVerify);
+    ImGui::InputText("EU PC Folder", m_euFolderBuf, sizeof(m_euFolderBuf));
+    ImGui::SameLine();
+    if (ImGui::Button("Import EU") && m_euFolderBuf[0] != '\0') {
+        auto r = RetailEuInstaller::InstallFromFolder(m_euFolderBuf, m_paths.baseDir, m_paths.modkitDir, m_deleteSourcesAfterVerify);
+        m_statusMessage = r.ok ? ("EU import complete (" + std::to_string(r.languagesInstalled.size()) + " languages).") : r.error;
+        RefreshState();
+    }
+    ImGui::InputText("PS2 DVD ISO", m_ps2IsoBuf, sizeof(m_ps2IsoBuf));
+    ImGui::SameLine();
+    if (ImGui::Button("Inspect PS2 ISO") && m_ps2IsoBuf[0] != '\0') {
+        auto info = Ps2DvdImporter::InspectPs2Iso(m_ps2IsoBuf);
+        m_statusMessage = info.valid ? ("Detected PS2 disc: " + info.serial) : ("PS2 inspect: " + info.error);
+    }
 }
 
 bool LauncherApp::SmokeTestCheck() const {

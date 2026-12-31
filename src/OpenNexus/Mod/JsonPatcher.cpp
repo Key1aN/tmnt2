@@ -79,7 +79,7 @@ void JsonPatcher::DeepMergeById(
                 DeepMergeById(base[static_cast<std::size_t>(foundIdx)], item, layerName, virtualPath,
                               fieldOwners, outConflicts, itemPtr);
             } else {
-                base.push_back(item);
+                base.push_back(nlohmann::ordered_json(item));
                 fieldOwners[itemPtr] = layerName;
             }
         }
