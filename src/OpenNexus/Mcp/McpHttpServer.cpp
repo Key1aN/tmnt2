@@ -15,6 +15,7 @@ static void CloseSock(SocketHandle s) { closesocket(s); }
 #else
 #include <arpa/inet.h>
 #include <netinet/in.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -153,15 +154,33 @@ void McpHttpServer::Stop() {
     SocketHandle sock = static_cast<SocketHandle>(m_listenSocket);
     m_listenSocket = static_cast<intptr_t>(kInvalidSocket);
     if (sock != kInvalidSocket) {
-        CloseSock(sock);
+#if defined(_WIN32)
+        shutdown(sock, SD_BOTH);
+#else
+        shutdown(sock, SHUT_RDWR);
+#endif
     }
     if (m_thread.joinable()) m_thread.join();
+    if (sock != kInvalidSocket) {
+        CloseSock(sock);
+    }
     m_boundPort = 0;
 }
 
 void McpHttpServer::ServerLoop() {
     SocketHandle listenSock = static_cast<SocketHandle>(m_listenSocket);
     while (m_running.load()) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(listenSock, &rfds);
+        timeval tv{};
+        tv.tv_sec = 0;
+        tv.tv_usec = 50000;
+        int ready = select(static_cast<int>(listenSock) + 1, &rfds, nullptr, nullptr, &tv);
+        if (ready <= 0) {
+            if (!m_running.load()) break;
+            continue;
+        }
         sockaddr_in clientAddr{};
         socklen_t clen = sizeof(clientAddr);
         SocketHandle client = accept(listenSock, reinterpret_cast<sockaddr*>(&clientAddr), &clen);

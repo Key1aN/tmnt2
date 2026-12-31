@@ -16,6 +16,7 @@ static void CloseUdp(UdpSock s) { closesocket(s); }
 #include <arpa/inet.h>
 #include <fcntl.h>
 #include <netinet/in.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <unistd.h>
 using UdpSock = int;
@@ -218,8 +219,15 @@ void UdpRelayServer::Stop() {
     if (!m_running.exchange(false)) return;
     UdpSock s = static_cast<UdpSock>(m_sock);
     m_sock = static_cast<intptr_t>(kInvalidUdp);
-    if (s != kInvalidUdp) CloseUdp(s);
+    if (s != kInvalidUdp) {
+#if defined(_WIN32)
+        shutdown(s, SD_BOTH);
+#else
+        shutdown(s, SHUT_RDWR);
+#endif
+    }
     if (m_thread.joinable()) m_thread.join();
+    if (s != kInvalidUdp) CloseUdp(s);
     m_boundPort = 0;
 }
 
@@ -230,6 +238,17 @@ void UdpRelayServer::Loop() {
     std::map<std::string, std::vector<sockaddr_in>> rooms;
     uint8_t buf[2048];
     while (m_running.load()) {
+        fd_set rfds;
+        FD_ZERO(&rfds);
+        FD_SET(s, &rfds);
+        timeval tv{};
+        tv.tv_sec = 0;
+        tv.tv_usec = 50000;
+        int ready = select(static_cast<int>(s) + 1, &rfds, nullptr, nullptr, &tv);
+        if (ready <= 0) {
+            if (!m_running.load()) break;
+            continue;
+        }
         sockaddr_in from{};
         socklen_t flen = sizeof(from);
         int n = static_cast<int>(recvfrom(s, reinterpret_cast<char*>(buf), sizeof(buf), 0,
