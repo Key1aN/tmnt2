@@ -13,6 +13,9 @@
 *.idb
 *.bt
 *.json
+!CMakePresets.json
+!schemas/**/*.json
+!docs/**/*.json
 
 # OpenNexus retail asset & local runtime guardrails (NEVER commit retail files)
 *.DAT

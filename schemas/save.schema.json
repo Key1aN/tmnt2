@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennexus.dev/schemas/save.schema.json",
+  "title": "OpenNexus Save Data",
+  "description": "Versioned JSON save format storing vanilla-normalized TMNT2_SAVE_DATA (0x578 bytes).",
+  "type": "object",
+  "required": ["schema_version", "profile", "options", "record"],
+  "properties": {
+    "schema_version": { "type": "integer", "const": 1 },
+    "profile": { "type": "string", "minLength": 1 },
+    "normalized_from_legacy_difficulty": {
+      "type": ["integer", "null"],
+      "description": "Original legacy fork difficulty value if clamped to vanilla Hard (2), otherwise null."
+    },
+    "options": {
+      "type": "object",
+      "required": ["play", "sound", "display", "gamepads", "keyboard"],
+      "properties": {
+        "play": {
+          "type": "object",
+          "required": ["difficulty", "autosave"],
+          "properties": {
+            "difficulty": { "type": "integer", "minimum": 0, "maximum": 2 },
+            "autosave": { "type": "boolean" }
+          }
+        },
+        "sound": {
+          "type": "object",
+          "required": ["mode", "se_volume", "bgm_volume", "voice_volume"],
+          "properties": {
+            "mode": { "type": "integer" },
+            "se_volume": { "type": "integer" },
+            "bgm_volume": { "type": "integer" },
+            "voice_volume": { "type": "integer" }
+          }
+        },
+        "display": {
+          "type": "object",
+          "required": ["player_marker", "font_effect", "help", "videomode_no"],
+          "properties": {
+            "player_marker": { "type": "boolean" },
+            "font_effect": { "type": "boolean" },
+            "help": { "type": "boolean" },
+            "videomode_no": { "type": "integer" }
+          }
+        },
+        "gamepads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["button_assign", "vibration"],
+            "properties": {
+              "button_assign": { "type": "array", "items": { "type": "integer" } },
+              "vibration": { "type": "boolean" }
+            }
+          }
+        },
+        "keyboard": {
+          "type": "object",
+          "required": ["key_assign"],
+          "properties": {
+            "key_assign": { "type": "array", "items": { "type": "integer" } }
+          }
+        }
+      }
+    },
+    "record": {
+      "type": "object",
+      "required": ["timestamp_init", "raw_hex"],
+      "properties": {
+        "timestamp_init": { "type": "integer" },
+        "raw_hex": { "type": "string", "description": "Exact hex encoding of the 0x464-byte CGameRecord::RAWDATA for lossless round-trip compatibility." },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "secrets_unlocked": { "type": "integer" },
+            "antiques_collected": { "type": "integer" },
+            "database_entries": { "type": "integer" },
+            "attack_enhance": { "type": "number" },
+            "defence_enhance": { "type": "number" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,14 @@
 cmake_minimum_required(VERSION 3.26)
 
+option(OPENNEXUS_BUILD_LEGACY_ENGINE
+    "Build legacy 32-bit RenderWare/CRI TMNT2 engine" ON
+)
+
+option(OPENNEXUS_BUILD_CORE
+    "Build 64-bit C++20 OpenNexus core, Launcher, and tests" OFF
+)
+
+if(OPENNEXUS_BUILD_LEGACY_ENGINE)
 set(PROJ_NAME "TMNT2")
 set(EXEC_NAME "TMNT2")
 
@@ -165,3 +174,15 @@ foreach(CONFIG DEBUG RELEASE MINSIZEREL RELWITHDEBINFO)
         RUNTIME_OUTPUT_DIRECTORY_${CONFIG} "${DIR_ROOT}/bin/${TARGET_OS_NAME}/${RWDRV}/${CONFIG_LOWER}/${OPT_BIN_DIR}"
     )
 endforeach()
+endif() # OPENNEXUS_BUILD_LEGACY_ENGINE
+
+if(NOT OPENNEXUS_BUILD_LEGACY_ENGINE)
+    project(OpenNexus LANGUAGES C CXX)
+endif()
+
+if(OPENNEXUS_BUILD_CORE)
+    if(BUILD_TESTING)
+        enable_testing()
+    endif()
+    add_subdirectory(src/OpenNexus)
+endif()

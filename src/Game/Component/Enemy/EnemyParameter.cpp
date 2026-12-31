@@ -1,13 +1,12 @@
 #include "EnemyParameter.hpp"
 
-#include "Game/Component/GameData/GameData.hpp"
-#include "Game/Component/GameMain/ExtendedDifficulty.hpp"
 #include "Game/Component/GameMain/GameProperty.hpp"
 #include "Game/Component/GameMain/GameTypes.hpp"
 
+#include <vector>
+
 
 static const char* ENEMYPARAM_FILEHEADER = "EPB_Ver1.0     ";
-static const int32 ENEMYPARAM_MAX = 594; // (enemy max - 2) * pattern max
 
 
 struct ENEMYPARAMCONTAINER
@@ -34,7 +33,7 @@ struct ENEMYPARAM
 };
 
 
-static ENEMYPARAM s_aEnemyParam[ENEMYPARAM_MAX] = {};
+static std::vector<ENEMYPARAM> s_vecEnemyParam;
 
 
 static inline void Rate(uint8* pFreqParam, float fRate)
@@ -69,31 +68,28 @@ static void CompensationParameter(ENEMYPARAMCONTAINER* pEnemyParam)
 
     case GAMETYPES::DIFFICULTY_HARD:
         {
-            GAMETYPES::DIFFICULTY optionDifficulty = CGameData::Option().Play().GetDifficulty();
-            float fAggressionScale = EXTENDEDDIFFICULTY::GetEPBAggressionScale(optionDifficulty);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_A],          1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_AA],         1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_AAA],        1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_B],          1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_C],          1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_RUN],        1.05f);
 
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_A],          fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_AA],         fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_AAA],        fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_B],          fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_C],          fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_ATTACK_RUN],        fAggressionScale);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_A],           1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_B],           1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_SHOT],        1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_JUMP_ATTACK], 1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_RUN_ATTACK],  1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_THROW],       1.05f);
 
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_A],           fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_B],           fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_SHOT],        fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_JUMP_ATTACK], fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_RUN_ATTACK],  fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_GUARD_THROW],       fAggressionScale);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_FIRE_CONVERGENCE],  1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_FIRE_RANGE_RATE],   1.05f);
+            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_FIRE_REPEATABLE],   1.05f);
 
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_FIRE_CONVERGENCE],  fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_FIRE_RANGE_RATE],   fAggressionScale);
-            Rate(&pEnemyParam->m_auFrequency[CEnemyParameter::FREQUENCY_FIRE_REPEATABLE],   fAggressionScale);
-
-            pEnemyParam->m_AICharacteristic.m_fThinkingFrequency *= fAggressionScale;
-            pEnemyParam->m_AICharacteristic.m_fRatioOfActivity   *= fAggressionScale;
-            pEnemyParam->m_AICharacteristic.m_fRatioOfFrontView  *= fAggressionScale;
-            pEnemyParam->m_AICharacteristic.m_fRatioOfRearView   *= fAggressionScale;
+            pEnemyParam->m_AICharacteristic.m_fThinkingFrequency *= 1.05f;
+            pEnemyParam->m_AICharacteristic.m_fRatioOfActivity   *= 1.05f;
+            pEnemyParam->m_AICharacteristic.m_fRatioOfFrontView  *= 1.05f;
+            pEnemyParam->m_AICharacteristic.m_fRatioOfRearView   *= 1.05f;
         }
         break;
 
@@ -105,17 +101,13 @@ static void CompensationParameter(ENEMYPARAMCONTAINER* pEnemyParam)
 
 /*static*/ void CEnemyParameter::Initialize(void)
 {
-    for (int32 i = 0; i < COUNT_OF(s_aEnemyParam); ++i)
-    {
-        s_aEnemyParam[i].m_bExist = false;
-        std::memset(&s_aEnemyParam[i].m_container, 0x00, sizeof(s_aEnemyParam[i].m_container));
-    };
+    s_vecEnemyParam.clear();
 };
 
 
 /*static*/ void CEnemyParameter::Terminate(void)
 {
-    ;
+    s_vecEnemyParam.clear();
 };
 
 
@@ -130,7 +122,6 @@ static void CompensationParameter(ENEMYPARAMCONTAINER* pEnemyParam)
 
     ptr += (std::strlen(ENEMYPARAM_FILEHEADER) + 1);
 
-    int32 ParamNo = 0;
     uint32 ReadPos = 0;
     ENEMYPARAMCONTAINER tempContainer;
     while (ReadPos < BufferSize)
@@ -146,12 +137,12 @@ static void CompensationParameter(ENEMYPARAMCONTAINER* pEnemyParam)
             ASSERT(tempContainer.m_eID >= ENEMYID::ID_START);
             ASSERT(tempContainer.m_eID <  ENEMYID::ID_MAX);
 
-            s_aEnemyParam[ParamNo].m_bExist = true;
-            std::memcpy(&s_aEnemyParam[ParamNo].m_container, &tempContainer, sizeof(tempContainer));
+            ENEMYPARAM param;
+            param.m_bExist = true;
+            std::memcpy(&param.m_container, &tempContainer, sizeof(tempContainer));
 
-			CompensationParameter(&s_aEnemyParam[ParamNo].m_container);
-
-            ++ParamNo;
+            CompensationParameter(&param.m_container);
+            s_vecEnemyParam.push_back(param);
         };
 
         ReadPos += sizeof(ENEMYPARAMCONTAINER);
@@ -161,16 +152,16 @@ static void CompensationParameter(ENEMYPARAMCONTAINER* pEnemyParam)
 
 /*static*/ int32 CEnemyParameter::Search(ENEMYID::VALUE id, int32 pattern)
 {
-    for (int32 i = 0; i < COUNT_OF(s_aEnemyParam); ++i)
+    for (size_t i = 0; i < s_vecEnemyParam.size(); ++i)
     {
-        if (!s_aEnemyParam[i].m_bExist)
+        if (!s_vecEnemyParam[i].m_bExist)
             continue;
 
-        if (s_aEnemyParam[i].m_container.m_eID != id)
+        if (s_vecEnemyParam[i].m_container.m_eID != id)
             continue;
 
-        if (s_aEnemyParam[i].m_container.m_iPattern == pattern)
-            return i;
+        if (s_vecEnemyParam[i].m_container.m_iPattern == pattern)
+            return static_cast<int32>(i);
     };
 
     return -1;
@@ -180,22 +171,22 @@ static void CompensationParameter(ENEMYPARAMCONTAINER* pEnemyParam)
 /*static*/ int32 CEnemyParameter::GetHP(int32 index)
 {
     ASSERT(index >= 0);
-    ASSERT(index < COUNT_OF(s_aEnemyParam));
-    ASSERT(s_aEnemyParam[index].m_bExist);
+    ASSERT(static_cast<size_t>(index) < s_vecEnemyParam.size());
+    ASSERT(s_vecEnemyParam[index].m_bExist);
 
-    return s_aEnemyParam[index].m_container.m_iHP;
+    return s_vecEnemyParam[index].m_container.m_iHP;
 };
 
 
 /*static*/ uint8 CEnemyParameter::GetFrequency(int32 index, int32 num)
 {
     ASSERT(index >= 0);
-    ASSERT(index < COUNT_OF(s_aEnemyParam));
-    ASSERT(s_aEnemyParam[index].m_bExist);
+    ASSERT(static_cast<size_t>(index) < s_vecEnemyParam.size());
+    ASSERT(s_vecEnemyParam[index].m_bExist);
     ASSERT(num >= 0);
     ASSERT(num < COUNT_OF(ENEMYPARAMCONTAINER::m_auFrequency));
 
-    return s_aEnemyParam[index].m_container.m_auFrequency[num];
+    return s_vecEnemyParam[index].m_container.m_auFrequency[num];
 };
 
 
@@ -208,21 +199,21 @@ static void CompensationParameter(ENEMYPARAMCONTAINER* pEnemyParam)
 /*static*/ const ENEMYTYPES::CHARACTERISTIC& CEnemyParameter::GetAICharacteristic(int32 index)
 {
     ASSERT(index >= 0);
-    ASSERT(index < COUNT_OF(s_aEnemyParam));
-    ASSERT(s_aEnemyParam[index].m_bExist);
+    ASSERT(static_cast<size_t>(index) < s_vecEnemyParam.size());
+    ASSERT(s_vecEnemyParam[index].m_bExist);
 
-    return s_aEnemyParam[index].m_container.m_AICharacteristic;
+    return s_vecEnemyParam[index].m_container.m_AICharacteristic;
 };
 
 
 /*static*/ bool CEnemyParameter::Exist(ENEMYID::VALUE id)
 {
-    for (int32 i = 0; i < COUNT_OF(s_aEnemyParam); ++i)
+    for (size_t i = 0; i < s_vecEnemyParam.size(); ++i)
     {
-        if (!s_aEnemyParam[i].m_bExist)
+        if (!s_vecEnemyParam[i].m_bExist)
             continue;
 
-        if (s_aEnemyParam[i].m_container.m_eID != id)
+        if (s_vecEnemyParam[i].m_container.m_eID != id)
             continue;
 
         return true;

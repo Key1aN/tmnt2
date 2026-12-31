@@ -4,12 +4,8 @@
 
 #include "Game/System/Texture/TextureManager.hpp"
 
-
-#ifdef _DEBUG
-#define MODEL_CLUMP_NUM (256)
-#else
-#define MODEL_CLUMP_NUM (80)
-#endif
+#include <deque>
+#include <string>
 
 
 class CClumpContainer
@@ -29,7 +25,7 @@ public:
         CToonManager::PATTERN GetPattern(void) const;
 
     private:
-        char m_szName[16];
+        std::string m_strName;
         RpClump* m_pClump;
         CModelManager::MODELTYPE m_type;
         CToonManager::PATTERN m_toonpattern;
@@ -45,7 +41,7 @@ public:
     CClump* FindClump(const char* pszName);
     
 private:
-    CClump m_aClump[MODEL_CLUMP_NUM];
+    std::deque<CClump> m_storageClump;
     CList<CClump> m_listFree;
     CList<CClump> m_listUse;
     int32 m_iGeneration;
@@ -58,12 +54,13 @@ private:
 
 
 CClumpContainer::CClump::CClump(void)
-: m_pClump(nullptr)
+: m_strName()
+, m_pClump(nullptr)
 , m_type(CModelManager::MODELTYPE_INVALID)
 , m_toonpattern(CToonManager::PATTERN_MAX)
 , m_iGeneration(-1)
 {
-    m_szName[0] = '\0';
+    ;
 };
 
 
@@ -84,8 +81,8 @@ void CClumpContainer::CClump::Read(const char* pszName,
     ASSERT((modeltype == CModelManager::MODELTYPE_TOON) ||
            (modeltype == CModelManager::MODELTYPE_NORMAL));
 
-    ASSERT(std::strlen(pszName) < COUNT_OF(m_szName));
-    std::strcpy(m_szName, pszName);
+    ASSERT(pszName);
+    m_strName = pszName;
 
     m_type        = modeltype;
     m_iGeneration = iGeneration;
@@ -115,7 +112,7 @@ void CClumpContainer::CClump::Cleanup(void)
         m_pClump = nullptr;
     };
 
-    m_szName[0]     = '\0';
+    m_strName.clear();
     m_type          = CModelManager::MODELTYPE_INVALID;
     m_iGeneration   = -1;
     m_toonpattern   = CToonManager::PATTERN_MAX;
@@ -167,7 +164,7 @@ RpClump* CClumpContainer::CClump::ReadRpClump(void* pBuffer, uint32 uBufferSize)
 
 const char* CClumpContainer::CClump::GetName(void) const
 {
-    return m_szName;
+    return m_strName.c_str();
 };
 
 
@@ -191,8 +188,7 @@ CToonManager::PATTERN CClumpContainer::CClump::GetPattern(void) const
 CClumpContainer::CClumpContainer(void)
 : m_iGeneration(0)
 {
-    for (int32 i = 0; i < COUNT_OF(m_aClump); ++i)
-        m_listFree.push_back(&m_aClump[i]);
+    ;
 };
 
 
@@ -200,6 +196,9 @@ CClumpContainer::~CClumpContainer(void)
 {
     for (CClump& it : m_listUse)
         it.Cleanup();
+
+    m_listUse.clear();
+    m_listFree.clear();
 };
 
 
@@ -224,10 +223,17 @@ CClumpContainer::CClump* CClumpContainer::GetClump(const char* pszName)
 
 CClumpContainer::CClump* CClumpContainer::AllocClump(void)
 {
-    ASSERT(!m_listFree.empty());
-
-    CClump* pNode = m_listFree.front();
-    m_listFree.erase(pNode);
+    CClump* pNode = nullptr;
+    if (!m_listFree.empty())
+    {
+        pNode = m_listFree.front();
+        m_listFree.erase(pNode);
+    }
+    else
+    {
+        m_storageClump.emplace_back();
+        pNode = &m_storageClump.back();
+    };
     m_listUse.push_back(pNode);
 
     return pNode;

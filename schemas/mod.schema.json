@@ -1,0 +1,147 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://opennexus.dev/schemas/mod.schema.json",
+  "title": "OpenNexus Mod Manifest",
+  "description": "Metadata manifest (mod.json) placed at the root of a loose mod folder or .onx/.zip bundle.",
+  "type": "object",
+  "required": ["id", "name", "version", "engine_api"],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$",
+      "description": "Stable lowercase slug identifying the mod."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$",
+      "description": "Semantic version (MAJOR.MINOR.PATCH)."
+    },
+    "engine_api": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Required OpenNexus Mod API SemVer range (e.g. '1.0', '1.x', '^1.0.0')."
+    },
+    "author": {
+      "type": "string",
+      "default": "Unknown"
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 240,
+      "default": ""
+    },
+    "description": {
+      "type": "string",
+      "default": ""
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "gameplay",
+        "character",
+        "stage",
+        "difficulty",
+        "mode",
+        "visual",
+        "texture",
+        "model",
+        "audio",
+        "ui",
+        "shader",
+        "tool",
+        "localization",
+        "other"
+      ],
+      "default": "other"
+    },
+    "tags": {
+      "type": "array",
+      "items": { "type": "string", "minLength": 1, "maxLength": 32 },
+      "default": []
+    },
+    "icon": {
+      "type": "string",
+      "description": "Relative path inside mod to square icon PNG/image."
+    },
+    "banner": {
+      "type": "string",
+      "description": "Relative path inside mod to wide banner PNG/image."
+    },
+    "screenshots": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": [],
+      "description": "Relative paths inside mod to real author-supplied screenshots."
+    },
+    "homepage": {
+      "type": "string"
+    },
+    "changelog": {
+      "type": "string",
+      "default": ""
+    },
+    "update_url": {
+      "type": "string",
+      "description": "Optional GitHub Releases API or catalog JSON URL for update checks."
+    },
+    "config_schema": {
+      "type": "string",
+      "description": "Optional relative path to config_schema.json."
+    },
+    "dependencies": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "version"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$" },
+          "version": { "type": "string", "minLength": 1 },
+          "optional": { "type": "boolean", "default": false }
+        },
+        "additionalProperties": false
+      },
+      "default": []
+    },
+    "conflicts": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": []
+    },
+    "supersedes": {
+      "type": "array",
+      "items": { "type": "string" },
+      "default": [],
+      "description": "Used primarily by built-in core_modules/ to list standalone mod IDs graduated into the engine."
+    },
+    "superseded_by": {
+      "oneOf": [
+        { "type": "string" },
+        {
+          "type": "object",
+          "properties": {
+            "engine_version": { "type": "string" },
+            "core_module": { "type": "string" }
+          },
+          "additionalProperties": false
+        }
+      ],
+      "description": "Marks a standalone mod as graduated/replaced by an engine release or core module."
+    },
+    "ai_assisted": {
+      "type": "boolean",
+      "default": false,
+      "description": "Must be true if an AI assistant/model created or materially assisted with this mod."
+    },
+    "ai_disclosure": {
+      "type": "string",
+      "default": "",
+      "description": "Optional scope/note describing how AI assistance was used (e.g. code, JSON balancing, shaders)."
+    }
+  },
+  "additionalProperties": true
+}

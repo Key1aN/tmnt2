@@ -6,6 +6,9 @@
 #include "Game/System/Misc/UVAnim.hpp"
 #include "System/Common/RenderState.hpp"
 
+#include <deque>
+#include <string>
+
 
 class CMapClumpModelContainer
 {
@@ -38,7 +41,7 @@ private:
         CModel* m_pModel;
         void* m_hUVAnim;
         MODE m_mode;
-        char m_szName[16];
+        std::string m_strName;
         bool m_bDrawEnable;
     };
     
@@ -54,7 +57,7 @@ private:
     CMapModelInfo* findModelInfoFromName(const char* pszName);
 
 private:
-    CMapModelInfo m_aMapModelInfo[32];
+    std::deque<CMapModelInfo> m_storageMapModelInfo;
     CList<CMapModelInfo> m_listFree;
     CList<CMapModelInfo> m_listAlloc;
 };
@@ -64,9 +67,10 @@ CMapClumpModelContainer::CMapModelInfo::CMapModelInfo(void)
 : m_pModel(nullptr)
 , m_hUVAnim(nullptr)
 , m_mode(MODE_ALPHA)
+, m_strName()
 , m_bDrawEnable(true)
 {
-    m_szName[0] = '\0';
+    ;
 };
 
 
@@ -95,10 +99,9 @@ void CMapClumpModelContainer::CMapModelInfo::Cleanup(void)
 void CMapClumpModelContainer::CMapModelInfo::SetName(const char* pszName, MODE mode)
 {
     ASSERT(pszName);
-    ASSERT(std::strlen(pszName) < COUNT_OF(m_szName));
     ASSERT(mode >= 0 && mode < MODEMAX);
 
-    std::strcpy(m_szName, pszName);
+    m_strName = pszName;
     m_mode = mode;
 };
 
@@ -172,14 +175,13 @@ void CMapClumpModelContainer::CMapModelInfo::Draw(void)
 
 const char* CMapClumpModelContainer::CMapModelInfo::GetName(void) const
 {
-    return m_szName;
+    return m_strName.c_str();
 };
 
 
 CMapClumpModelContainer::CMapClumpModelContainer(void)
 {
-    for (int32 i = 0; i < COUNT_OF(m_aMapModelInfo); ++i)
-        m_listFree.push_back(&m_aMapModelInfo[i]);
+    ;
 };
 
 
@@ -187,15 +189,25 @@ CMapClumpModelContainer::~CMapClumpModelContainer(void)
 {
     for (CMapModelInfo& it : m_listAlloc)
         it.Cleanup();
+
+    m_listAlloc.clear();
+    m_listFree.clear();
 };
 
 
 void CMapClumpModelContainer::Regist(const char* pszName, int32 mode)
 {
-    ASSERT(!m_listFree.empty());
-
-    CMapModelInfo* pNode = m_listFree.front();
-    m_listFree.erase(pNode);
+    CMapModelInfo* pNode = nullptr;
+    if (!m_listFree.empty())
+    {
+        pNode = m_listFree.front();
+        m_listFree.erase(pNode);
+    }
+    else
+    {
+        m_storageMapModelInfo.emplace_back();
+        pNode = &m_storageMapModelInfo.back();
+    };
     m_listAlloc.push_back(pNode);
 
     pNode->SetName(pszName, MODE(mode));

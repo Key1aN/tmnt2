@@ -25,22 +25,7 @@ rwNoEvalCameraEndUpdate(RwCamera* camera)
 
 void rwevalInitialize(void)
 {
-    if (CConfigure::CheckArg("noeval"))
-    {
-        cameraEndUpdate = &rwNoEvalCameraEndUpdate;
-    }
-    else
-    {
-        RwCamera* camera = RwCameraCreate();
-        if (camera != NULL)
-        {
-            cameraEndUpdate = camera->endUpdate;
-            RwCameraDestroy(camera);
-        };
-
-        if (cameraEndUpdate == NULL)
-            cameraEndUpdate = &rwNoEvalCameraEndUpdate;
-    };
+    cameraEndUpdate = &rwNoEvalCameraEndUpdate;
 };
 
 

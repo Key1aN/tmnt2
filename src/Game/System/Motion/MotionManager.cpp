@@ -3,6 +3,9 @@
 
 #include "rtanim.h"
 
+#include <deque>
+#include <string>
+
 
 class CHAnimationContainer
 {
@@ -19,7 +22,7 @@ public:
         RtAnimAnimation* GetAnimation(void) const;
 
     private:
-        char m_szName[16];
+        std::string m_strName;
         RtAnimAnimation* m_pHAnimation;
     };
 
@@ -37,7 +40,7 @@ public:
         CHAnimationSet* GetParent(void) const;
         
     private:
-        char m_szName[16];
+        std::string m_strName;
         CList<CHAnimation> m_listHAnimation;
         CHAnimationSet* m_pParentSet;
         int32 m_iGeneration;
@@ -56,13 +59,8 @@ public:
     void FreeHAnimation(CHAnimation* pHAnimation);
 
 private:
-    CHAnimationSet m_aHAnimationSet[16];
-    /*
-     * Retail content fits narrowly inside 384 animation records. Character
-     * mods can add motions that remain resident while a stage transition
-     * streams the next package, so keep enough headroom for those additions.
-     */
-    CHAnimation m_aHAnimation[512];
+    std::deque<CHAnimationSet> m_storageSet;
+    std::deque<CHAnimation> m_storageHAnimation;
     CList<CHAnimationSet> m_listFreeSet;
     CList<CHAnimationSet> m_listAllocSet;
     CList<CHAnimation> m_listHAnimationPool;
@@ -78,9 +76,10 @@ private:
 
 
 CHAnimationContainer::CHAnimation::CHAnimation(void)
-: m_pHAnimation(nullptr)
+: m_strName()
+, m_pHAnimation(nullptr)
 {
-    m_szName[0] = '\0';
+    ;
 };
 
 
@@ -92,11 +91,11 @@ CHAnimationContainer::CHAnimation::~CHAnimation(void)
 
 void CHAnimationContainer::CHAnimation::Read(const char* pszName, void* pBuffer, uint32 uBufferSize)
 {
+    ASSERT(pszName);
     ASSERT(pBuffer);
     ASSERT(uBufferSize);
-    ASSERT(std::strlen(pszName) < COUNT_OF(m_szName));
 
-    std::strcpy(m_szName, pszName);
+    m_strName = pszName;
     m_pHAnimation = ReadRpHAnimatin(pBuffer, uBufferSize);
     ASSERT(m_pHAnimation);
 };
@@ -112,7 +111,7 @@ void CHAnimationContainer::CHAnimation::Cleanup(void)
         m_pHAnimation = nullptr;
     };
 
-    m_szName[0] = '\0';
+    m_strName.clear();
 };
 
 
@@ -144,7 +143,7 @@ RtAnimAnimation* CHAnimationContainer::CHAnimation::ReadRpHAnimatin(void* pBuffe
 
 const char* CHAnimationContainer::CHAnimation::GetName(void) const
 {
-    return m_szName;
+    return m_strName.c_str();
 };
 
 
@@ -160,10 +159,11 @@ RtAnimAnimation* CHAnimationContainer::CHAnimation::GetAnimation(void) const
 
 
 CHAnimationContainer::CHAnimationSet::CHAnimationSet(void)
-: m_pParentSet(nullptr)
+: m_strName()
+, m_pParentSet(nullptr)
 , m_iGeneration(-1)
 {
-    m_szName[0] = '\0';    
+    ;
 };
 
 
@@ -176,9 +176,8 @@ CHAnimationContainer::CHAnimationSet::~CHAnimationSet(void)
 void CHAnimationContainer::CHAnimationSet::Initialize(const char* pszName, CHAnimationSet* pParentSet)
 {
     ASSERT(pszName);
-    ASSERT(std::strlen(pszName) < COUNT_OF(m_szName));
 
-    std::strcpy(m_szName, pszName);
+    m_strName = pszName;
     m_pParentSet = pParentSet;
 };
 
@@ -220,7 +219,7 @@ CHAnimationContainer::CHAnimation* CHAnimationContainer::CHAnimationSet::GetHAni
 
 const char* CHAnimationContainer::CHAnimationSet::GetName(void) const
 {
-    return m_szName;
+    return m_strName.c_str();
 };
 
 
@@ -245,12 +244,6 @@ CHAnimationContainer::CHAnimationContainer(void)
 : m_pCurrentSet(nullptr)
 , m_iGeneration(0)
 {
-    for (int32 i = 0; i < COUNT_OF(m_aHAnimation); ++i)
-        m_listHAnimationPool.push_back(&m_aHAnimation[i]);
-
-    for (int32 i = 0; i < COUNT_OF(m_aHAnimationSet); ++i)
-        m_listFreeSet.push_back(&m_aHAnimationSet[i]);
-
     m_GlobalSet.Initialize(CMotionManager::GLOBAL_SET, nullptr);
     m_pCurrentSet = &m_GlobalSet;
 };
@@ -262,15 +255,25 @@ CHAnimationContainer::~CHAnimationContainer(void)
         it.Cleanup(this);
 
     m_GlobalSet.Cleanup(this);
+    m_listAllocSet.clear();
+    m_listFreeSet.clear();
+    m_listHAnimationPool.clear();
 };
 
 
 void CHAnimationContainer::AllocHAnimationSet(const char* pszSetName, const char* pszParentSetName)
 {
-    ASSERT(!m_listFreeSet.empty());
-
-    CHAnimationSet* pHAnimationSet = m_listFreeSet.front();
-    m_listFreeSet.erase(pHAnimationSet);
+    CHAnimationSet* pHAnimationSet = nullptr;
+    if (!m_listFreeSet.empty())
+    {
+        pHAnimationSet = m_listFreeSet.front();
+        m_listFreeSet.erase(pHAnimationSet);
+    }
+    else
+    {
+        m_storageSet.emplace_back();
+        pHAnimationSet = &m_storageSet.back();
+    };
 	m_listAllocSet.push_back(pHAnimationSet);
 
     CHAnimationSet* pHAnimationSetParent = nullptr;
@@ -363,12 +366,15 @@ CHAnimationContainer::CHAnimationSet* CHAnimationContainer::FindHAnmationSet(con
 
 CHAnimationContainer::CHAnimation* CHAnimationContainer::AllocHAnimation(void)
 {
-    ASSERT(!m_listHAnimationPool.empty());
+    if (!m_listHAnimationPool.empty())
+    {
+        CHAnimation* pNode = m_listHAnimationPool.front();
+        m_listHAnimationPool.erase(pNode);
+        return pNode;
+    };
 
-    CHAnimation* pNode = m_listHAnimationPool.front();
-    m_listHAnimationPool.erase(pNode);
-
-    return pNode;
+    m_storageHAnimation.emplace_back();
+    return &m_storageHAnimation.back();
 };
 
 

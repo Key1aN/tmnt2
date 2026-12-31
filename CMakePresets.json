@@ -63,6 +63,26 @@
             "name": "web-release",
             "inherits": "base-web",
             "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+        },
+        {
+            "name": "opennexus-win64",
+            "displayName": "OpenNexus Win64 (C++20 Core + Launcher)",
+            "generator": "Visual Studio 17 2022",
+            "binaryDir": "${sourceDir}/build/opennexus_win64",
+            "architecture": {
+                "value": "x64",
+                "strategy": "set"
+            },
+            "cacheVariables": {
+                "OPENNEXUS_BUILD_LEGACY_ENGINE": "OFF",
+                "OPENNEXUS_BUILD_CORE": "ON",
+                "BUILD_TESTING": "ON"
+            },
+            "condition": {
+                "type": "equals",
+                "lhs": "${hostSystemName}",
+                "rhs": "Windows"
+            }
         }
     ],
     "buildPresets": [
@@ -92,6 +112,17 @@
         { "name": "vs2015-minsizerel",      "inherits": "base-minsizerel",      "configurePreset": "vs2015" },
 
         { "name": "web-debug",              "inherits": "base-debug",           "configurePreset": "web-debug"   },
-        { "name": "web-release",            "inherits": "base-release",         "configurePreset": "web-release" }
+        { "name": "web-release",            "inherits": "base-release",         "configurePreset": "web-release" },
+
+        { "name": "opennexus-win64-debug",   "inherits": "base-debug",   "configurePreset": "opennexus-win64" },
+        { "name": "opennexus-win64-release", "inherits": "base-release", "configurePreset": "opennexus-win64" }
+    ],
+    "testPresets": [
+        {
+            "name": "opennexus-win64-test",
+            "configurePreset": "opennexus-win64",
+            "configuration": "Release",
+            "output": { "outputOnFailure": true }
+        }
     ]
 }

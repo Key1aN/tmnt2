@@ -2,8 +2,11 @@
 #include "DataLoaderImpl.hpp"
 
 #include "System/Common/File/File.hpp"
-#include "System/Common/File/FileQueue.hpp"
 #include "System/Common/File/FileTypes.hpp"
+
+#include <deque>
+#include <queue>
+#include <string>
 
 
 extern IDataLoaderImpl* CreateDataLoaderImplement(void);
@@ -19,12 +22,6 @@ public:
         TYPE_ISO,
     };
 
-    union NAME
-    {
-        char  path[FILETYPES::FILE_NAME_MAX];
-        int32 id;
-    };
-
 public:
     COpenRequest(void);
     ~COpenRequest(void);
@@ -37,20 +34,14 @@ public:
 
 private:
     TYPE m_type;
-    NAME m_name;
+    std::string m_strPath;
+    int32 m_iFid;
     bool m_bList;
 };
 
 
 class CDataLoaderContainer
 {
-public:
-#ifdef _DEBUG    
-    static const int32 REQUEST_POOL = 128;
-#else /* _DEBUG */
-    static const int32 REQUEST_POOL = 16;
-#endif /* _DEBUG */
-    
 public:
     CDataLoaderContainer(void);
     ~CDataLoaderContainer(void);
@@ -64,8 +55,8 @@ public:
     void FreeOpenRequest(COpenRequest* pRequest);
 
 private:
-    CFileQueue<COpenRequest*> m_openQueue;
-    COpenRequest              m_aOpenRequest[REQUEST_POOL];
+    std::queue<COpenRequest*> m_openQueue;
+    std::deque<COpenRequest>  m_storageOpenRequest;
     CList<COpenRequest>       m_listOpenRequestFree;
     IDataLoaderImpl*          m_pDataLoaderImpl;
     IDataLoaderImpl*          m_pDataLoaderList;
@@ -76,10 +67,11 @@ private:
 
 COpenRequest::COpenRequest(void)
 : m_type(TYPE_ID)
-, m_name()
+, m_strPath()
+, m_iFid(-1)
 , m_bList(false)
 {
-    m_name.id = -1;
+    ;
 };
 
 
@@ -92,7 +84,7 @@ COpenRequest::~COpenRequest(void)
 void COpenRequest::SetFname(const char* pszFilename, bool bList)
 {
     m_type = TYPE_ISO;
-    std::strcpy(m_name.path, pszFilename);
+    m_strPath = pszFilename ? pszFilename : "";
     m_bList = bList;
 };
 
@@ -100,7 +92,7 @@ void COpenRequest::SetFname(const char* pszFilename, bool bList)
 void COpenRequest::SetFid(int32 fid)
 {
     m_type = TYPE_ID;
-    m_name.id = fid;
+    m_iFid = fid;
     m_bList = false;
 };
 
@@ -119,13 +111,13 @@ COpenRequest::TYPE COpenRequest::GetType(void) const
 
 int32 COpenRequest::GetFid(void) const
 {
-    return m_name.id;
+    return m_iFid;
 };
 
 
 const char* COpenRequest::GetFname(void) const
 {
-    return m_name.path;
+    return m_strPath.c_str();
 };
 
 
@@ -135,8 +127,8 @@ const char* COpenRequest::GetFname(void) const
 
 
 CDataLoaderContainer::CDataLoaderContainer(void)
-: m_openQueue(COUNT_OF(m_aOpenRequest))
-, m_aOpenRequest()
+: m_openQueue()
+, m_storageOpenRequest()
 , m_listOpenRequestFree()
 , m_pDataLoaderImpl(CreateDataLoaderImplement())
 , m_pDataLoaderList(CreateDataLoaderList())
@@ -144,9 +136,6 @@ CDataLoaderContainer::CDataLoaderContainer(void)
 , m_pCurrentRequest(nullptr)
 {
     ASSERT(m_pDataLoaderImpl);
-
-    for (int32 i = 0; i < COUNT_OF(m_aOpenRequest); ++i)
-        m_listOpenRequestFree.push_back(&m_aOpenRequest[i]);
 };
 
 
@@ -169,6 +158,8 @@ CDataLoaderContainer::~CDataLoaderContainer(void)
         delete m_pDataLoaderImpl;
         m_pDataLoaderImpl = nullptr;
     };
+
+    m_listOpenRequestFree.clear();
 };
 
 
@@ -194,7 +185,7 @@ void CDataLoaderContainer::Period(void)
     FreeOpenRequest(m_pCurrentRequest);
     m_pCurrentRequest = nullptr;
 
-    if (!m_openQueue.is_empty())
+    if (!m_openQueue.empty())
     {
         COpenRequest* pRequest = m_openQueue.front();
         m_openQueue.pop();
@@ -228,7 +219,7 @@ void CDataLoaderContainer::Regist(const char* fname, bool bList)
 
 bool CDataLoaderContainer::IsLoadEnd(void) const
 {
-    return (m_openQueue.is_empty() && !m_pCurrentRequest);
+    return (m_openQueue.empty() && !m_pCurrentRequest);
 };
 
 
@@ -270,13 +261,15 @@ void CDataLoaderContainer::OpenRequest(COpenRequest* pRequest)
 
 COpenRequest* CDataLoaderContainer::AllocOpenRequest(void)
 {
-    if (m_listOpenRequestFree.empty())
-        return nullptr;
+    if (!m_listOpenRequestFree.empty())
+    {
+        COpenRequest* pNode = m_listOpenRequestFree.front();
+        m_listOpenRequestFree.erase(pNode);
+        return pNode;
+    };
 
-    COpenRequest* pNode = m_listOpenRequestFree.front();
-    m_listOpenRequestFree.erase(pNode);
-
-    return pNode;
+    m_storageOpenRequest.emplace_back();
+    return &m_storageOpenRequest.back();
 };
 
 

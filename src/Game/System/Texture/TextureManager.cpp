@@ -2,12 +2,8 @@
 
 #include "rtpitexd.h"
 
-
-#ifdef _DEBUG
-#define TEXTURE_SET_NUM (256)
-#else
-#define TEXTURE_SET_NUM (32)
-#endif
+#include <deque>
+#include <string>
 
 
 class CTextureContainer
@@ -36,7 +32,7 @@ private:
         int32 Generation(void) const;
 
     protected:
-        char m_szName[TEX_NAME_MAX];
+        std::string m_strName;
         RwTexDictionary* m_pRwTexDictionary;
         int32 m_iGeneration;
     };
@@ -68,7 +64,7 @@ public:
     void GarbageCollection(void);
 
 private:
-    CTextureSet m_aTextureSet[TEXTURE_SET_NUM];
+    std::deque<CTextureSet> m_storageTextureSet;
     CList<CTextureSet> m_listFree;
     CList<CTextureSet> m_listUsing;
     CTextureSet* m_pCurrentSet;
@@ -99,10 +95,11 @@ private:
 
 
 CTextureContainer::CTextureSet::CTextureSet(void)
-: m_pRwTexDictionary(nullptr)
+: m_strName()
+, m_pRwTexDictionary(nullptr)
 , m_iGeneration(-1)
 {
-    m_szName[0] = '\0';
+    ;
 };
 
 
@@ -114,10 +111,10 @@ CTextureContainer::CTextureSet::~CTextureSet(void)
 
 void CTextureContainer::CTextureSet::Initialize(const char* pszName, void* pBuffer, uint32 uBufferSize, int32 iGeneration)
 {
+    ASSERT(pszName);
     ASSERT(!m_pRwTexDictionary);
-    ASSERT(strlen(pszName) < COUNT_OF(m_szName));
 
-    std::strcpy(m_szName, pszName);
+    m_strName = pszName;
     m_iGeneration = iGeneration;
 
     if (pBuffer)
@@ -135,9 +132,8 @@ void CTextureContainer::CTextureSet::Initialize(const char* pszName, RwTexDictio
     ASSERT(pTexDict);
 
     ASSERT(!m_pRwTexDictionary);
-    ASSERT(strlen(pszName) < COUNT_OF(m_szName));
 
-    std::strcpy(m_szName, pszName);
+    m_strName = pszName;
     m_iGeneration = iGeneration;
     m_pRwTexDictionary = pTexDict;
 };
@@ -151,7 +147,7 @@ void CTextureContainer::CTextureSet::Terminate(void)
         m_pRwTexDictionary = nullptr;
     };
 
-    m_szName[0] = '\0';
+    m_strName.clear();
     m_iGeneration = -1;
 };
 
@@ -231,7 +227,7 @@ RwTexDictionary* CTextureContainer::CTextureSet::TextureDictionary(void) const
 
 const char* CTextureContainer::CTextureSet::Name(void) const
 {
-    return m_szName;
+    return m_strName.c_str();
 };
 
 
@@ -251,7 +247,7 @@ int32 CTextureContainer::CTextureSet::Generation(void) const
 
 CTextureContainer::CNullTextureSet::CNullTextureSet(void)
 {
-    std::strcpy(m_szName, NAME);
+    m_strName = NAME;
 };
 
 
@@ -270,8 +266,7 @@ CTextureContainer::CTextureContainer(void)
 : m_pCurrentSet(nullptr)
 , m_iGeneration(0)
 {
-    for (int32 i = 0; i < COUNT_OF(m_aTextureSet); ++i)
-        m_listFree.push_back(&m_aTextureSet[i]);
+    ;
 };
 
 
@@ -279,6 +274,9 @@ CTextureContainer::~CTextureContainer(void)
 {
     for (auto& it : m_listUsing)
         it.Terminate();
+
+    m_listUsing.clear();
+    m_listFree.clear();
 };
 
 
@@ -297,10 +295,17 @@ void CTextureContainer::GenerationDec(void)
 
 void CTextureContainer::AddTextDict(const char* pszName, RwTexDictionary* pTexDict)
 {
-    ASSERT(!m_listFree.empty());
-
-    CTextureSet* pTextureSet = m_listFree.front();
-    m_listFree.erase(pTextureSet);
+    CTextureSet* pTextureSet = nullptr;
+    if (!m_listFree.empty())
+    {
+        pTextureSet = m_listFree.front();
+        m_listFree.erase(pTextureSet);
+    }
+    else
+    {
+        m_storageTextureSet.emplace_back();
+        pTextureSet = &m_storageTextureSet.back();
+    };
     m_listUsing.push_back(pTextureSet);
 
     pTextureSet->Initialize(pszName, pTexDict, m_iGeneration);
@@ -311,10 +316,17 @@ void CTextureContainer::AddTextDict(const char* pszName, RwTexDictionary* pTexDi
 
 void CTextureContainer::AllocTextureSet(const char* pszName, void* pBuffer, uint32 uBufferSize) 
 {
-    ASSERT(!m_listFree.empty());
-
-    CTextureSet* pTextureSet = m_listFree.front();
-    m_listFree.erase(pTextureSet);
+    CTextureSet* pTextureSet = nullptr;
+    if (!m_listFree.empty())
+    {
+        pTextureSet = m_listFree.front();
+        m_listFree.erase(pTextureSet);
+    }
+    else
+    {
+        m_storageTextureSet.emplace_back();
+        pTextureSet = &m_storageTextureSet.back();
+    };
     m_listUsing.push_back(pTextureSet);
 
     pTextureSet->Initialize(pszName, pBuffer, uBufferSize, m_iGeneration);
