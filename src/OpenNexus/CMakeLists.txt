@@ -25,6 +25,20 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 
+FetchContent_Declare(
+    ogg_src
+    GIT_REPOSITORY https://github.com/xiph/ogg.git
+    GIT_TAG v1.3.5
+    GIT_SHALLOW TRUE
+)
+
+FetchContent_Declare(
+    vorbis_src
+    GIT_REPOSITORY https://github.com/xiph/vorbis.git
+    GIT_TAG v1.3.7
+    GIT_SHALLOW TRUE
+)
+
 set(SDL_STATIC ON CACHE BOOL "" FORCE)
 set(SDL_SHARED OFF CACHE BOOL "" FORCE)
 set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
@@ -67,38 +81,105 @@ target_include_directories(miniz PUBLIC
 )
 if(MSVC)
     target_compile_options(miniz PRIVATE /W0)
+else()
+    target_compile_options(miniz PRIVATE -w)
 endif()
 
-FetchContent_GetProperties(imgui_src)
-if(NOT imgui_src_POPULATED)
-    FetchContent_Populate(imgui_src)
+FetchContent_GetProperties(ogg_src)
+if(NOT ogg_src_POPULATED)
+    FetchContent_Populate(ogg_src)
 endif()
 
-add_library(imgui STATIC
-    "${imgui_src_SOURCE_DIR}/imgui.cpp"
-    "${imgui_src_SOURCE_DIR}/imgui_draw.cpp"
-    "${imgui_src_SOURCE_DIR}/imgui_tables.cpp"
-    "${imgui_src_SOURCE_DIR}/imgui_widgets.cpp"
-    "${imgui_src_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
-    "${imgui_src_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp"
+set(OGG_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/ogg_gen")
+file(MAKE_DIRECTORY "${OGG_GEN_DIR}/ogg")
+file(WRITE "${OGG_GEN_DIR}/ogg/config_types.h"
+"#ifndef __CONFIG_TYPES_H__\n"
+"#define __CONFIG_TYPES_H__\n"
+"#include <stdint.h>\n"
+"typedef int16_t  ogg_int16_t;\n"
+"typedef uint16_t ogg_uint16_t;\n"
+"typedef int32_t  ogg_int32_t;\n"
+"typedef uint32_t ogg_uint32_t;\n"
+"typedef int64_t  ogg_int64_t;\n"
+"typedef uint64_t ogg_uint64_t;\n"
+"#endif\n"
 )
-target_include_directories(imgui PUBLIC
-    "${imgui_src_SOURCE_DIR}"
-    "${imgui_src_SOURCE_DIR}/backends"
+
+add_library(ogg STATIC
+    "${ogg_src_SOURCE_DIR}/src/bitwise.c"
+    "${ogg_src_SOURCE_DIR}/src/framing.c"
 )
-target_link_libraries(imgui PUBLIC SDL3::SDL3-static)
+target_include_directories(ogg PUBLIC
+    "${ogg_src_SOURCE_DIR}/include"
+    "${OGG_GEN_DIR}"
+)
+if(MSVC)
+    target_compile_options(ogg PRIVATE /W0)
+else()
+    target_compile_options(ogg PRIVATE -w)
+endif()
+
+FetchContent_GetProperties(vorbis_src)
+if(NOT vorbis_src_POPULATED)
+    FetchContent_Populate(vorbis_src)
+endif()
+
+add_library(vorbis STATIC
+    "${vorbis_src_SOURCE_DIR}/lib/analysis.c"
+    "${vorbis_src_SOURCE_DIR}/lib/bitrate.c"
+    "${vorbis_src_SOURCE_DIR}/lib/block.c"
+    "${vorbis_src_SOURCE_DIR}/lib/codebook.c"
+    "${vorbis_src_SOURCE_DIR}/lib/envelope.c"
+    "${vorbis_src_SOURCE_DIR}/lib/floor0.c"
+    "${vorbis_src_SOURCE_DIR}/lib/floor1.c"
+    "${vorbis_src_SOURCE_DIR}/lib/info.c"
+    "${vorbis_src_SOURCE_DIR}/lib/lookup.c"
+    "${vorbis_src_SOURCE_DIR}/lib/lpc.c"
+    "${vorbis_src_SOURCE_DIR}/lib/lsp.c"
+    "${vorbis_src_SOURCE_DIR}/lib/mapping0.c"
+    "${vorbis_src_SOURCE_DIR}/lib/mdct.c"
+    "${vorbis_src_SOURCE_DIR}/lib/psy.c"
+    "${vorbis_src_SOURCE_DIR}/lib/registry.c"
+    "${vorbis_src_SOURCE_DIR}/lib/res0.c"
+    "${vorbis_src_SOURCE_DIR}/lib/sharedbook.c"
+    "${vorbis_src_SOURCE_DIR}/lib/smallft.c"
+    "${vorbis_src_SOURCE_DIR}/lib/synthesis.c"
+    "${vorbis_src_SOURCE_DIR}/lib/vorbisenc.c"
+    "${vorbis_src_SOURCE_DIR}/lib/vorbisfile.c"
+    "${vorbis_src_SOURCE_DIR}/lib/window.c"
+)
+target_include_directories(vorbis PUBLIC
+    "${vorbis_src_SOURCE_DIR}/include"
+    PRIVATE "${vorbis_src_SOURCE_DIR}/lib"
+)
+target_link_libraries(vorbis PUBLIC ogg)
+if(UNIX)
+    target_link_libraries(vorbis PUBLIC m)
+endif()
+if(MSVC)
+    target_compile_options(vorbis PRIVATE /W0)
+    target_compile_definitions(vorbis PRIVATE _CRT_SECURE_NO_WARNINGS)
+else()
+    target_compile_options(vorbis PRIVATE -w)
+endif()
 
 add_library(opennexus_core STATIC
     Core/Sha256.cpp
     Core/StoragePaths.cpp
     Core/SemVer.cpp
+    Math/DetMath.cpp
+    Compat/RwMathOps.cpp
     Mod/ModManifest.cpp
     Mod/ModRegistry.cpp
     Vfs/VirtualFileSystem.cpp
     Modkit/ModkitExporter.cpp
     Assets/AfsExtractor.cpp
     Assets/IsoCabExtractor.cpp
+    Assets/WavOggWriter.cpp
+    Assets/AudioBankExtractor.cpp
+    Assets/SfdRemuxer.cpp
     Assets/RetailUsaInstaller.cpp
+    Audio/AudioEngine.cpp
     Save/SaveConverter.cpp
     Save/SaveProfileManager.cpp
 )
@@ -111,41 +192,102 @@ target_compile_definitions(opennexus_core PUBLIC
 target_link_libraries(opennexus_core PUBLIC
     nlohmann_json::nlohmann_json
     miniz
-)
-if(MSVC)
-    target_compile_options(opennexus_core PRIVATE /W4 /utf-8 /EHsc)
-    target_compile_definitions(opennexus_core PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
-else()
-    target_compile_options(opennexus_core PRIVATE -Wall -Wextra)
-endif()
-
-add_executable(OpenNexus-Launcher
-    Launcher/main.cpp
-    Launcher/LauncherApp.cpp
-)
-target_link_libraries(OpenNexus-Launcher PRIVATE
-    opennexus_core
-    imgui
+    ogg
+    vorbis
     SDL3::SDL3-static
 )
-if(WIN32)
-    set_target_properties(OpenNexus-Launcher PROPERTIES WIN32_EXECUTABLE TRUE)
-    target_compile_definitions(OpenNexus-Launcher PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
-    if(MSVC)
-        target_compile_options(OpenNexus-Launcher PRIVATE /W4 /utf-8 /EHsc)
-        target_link_options(OpenNexus-Launcher PRIVATE /ENTRY:mainCRTStartup)
-    endif()
+if(MSVC)
+    target_compile_options(opennexus_core PRIVATE /W4 /utf-8 /EHsc /fp:precise)
+    target_compile_definitions(opennexus_core PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+else()
+    target_compile_options(opennexus_core PRIVATE -Wall -Wextra -ffp-contract=off -fno-fast-math)
 endif()
 
-if(BUILD_TESTING)
-    enable_testing()
-    add_executable(opennexus_tests
-        Tests/main_tests.cpp
+# Dedicated 64-bit RenderWare-free gameplay math verification object.
+add_library(opennexus_gamemath64 OBJECT
+    "${CMAKE_SOURCE_DIR}/src/Game/System/Utils/MathFunction.cpp"
+)
+target_include_directories(opennexus_gamemath64 PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/Compat"
+    "${CMAKE_SOURCE_DIR}/src"
+)
+target_compile_definitions(opennexus_gamemath64 PRIVATE
+    OPENNEXUS_NO_RWSDK
+    TARGET_PC_NONE
+)
+if(MSVC)
+    target_compile_options(opennexus_gamemath64 PRIVATE /W3 /utf-8 /EHsc /fp:precise)
+    target_compile_definitions(opennexus_gamemath64 PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX)
+else()
+    target_compile_options(opennexus_gamemath64 PRIVATE -ffp-contract=off -fno-fast-math)
+endif()
+
+if(ANDROID)
+    add_library(OpenNexus SHARED
+        Android/android_entry.cpp
     )
-    target_link_libraries(opennexus_tests PRIVATE opennexus_core)
-    if(MSVC)
-        target_compile_options(opennexus_tests PRIVATE /W4 /utf-8 /EHsc)
-        target_compile_definitions(opennexus_tests PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(OpenNexus PRIVATE
+        opennexus_core
+        SDL3::SDL3-static
+        log
+    )
+else()
+    FetchContent_GetProperties(imgui_src)
+    if(NOT imgui_src_POPULATED)
+        FetchContent_Populate(imgui_src)
     endif()
-    add_test(NAME opennexus_unit_tests COMMAND opennexus_tests)
+
+    add_library(imgui STATIC
+        "${imgui_src_SOURCE_DIR}/imgui.cpp"
+        "${imgui_src_SOURCE_DIR}/imgui_draw.cpp"
+        "${imgui_src_SOURCE_DIR}/imgui_tables.cpp"
+        "${imgui_src_SOURCE_DIR}/imgui_widgets.cpp"
+        "${imgui_src_SOURCE_DIR}/backends/imgui_impl_sdl3.cpp"
+        "${imgui_src_SOURCE_DIR}/backends/imgui_impl_sdlrenderer3.cpp"
+    )
+    target_include_directories(imgui PUBLIC
+        "${imgui_src_SOURCE_DIR}"
+        "${imgui_src_SOURCE_DIR}/backends"
+    )
+    target_link_libraries(imgui PUBLIC SDL3::SDL3-static)
+
+    add_executable(OpenNexus-Launcher
+        Launcher/main.cpp
+        Launcher/LauncherApp.cpp
+    )
+    target_link_libraries(OpenNexus-Launcher PRIVATE
+        opennexus_core
+        imgui
+        SDL3::SDL3-static
+    )
+    if(WIN32)
+        set_target_properties(OpenNexus-Launcher PROPERTIES WIN32_EXECUTABLE TRUE)
+        target_compile_definitions(OpenNexus-Launcher PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+        if(MSVC)
+            target_compile_options(OpenNexus-Launcher PRIVATE /W4 /utf-8 /EHsc)
+            target_link_options(OpenNexus-Launcher PRIVATE /ENTRY:mainCRTStartup)
+        endif()
+    endif()
+
+    if(BUILD_TESTING)
+        add_executable(opennexus_tests
+            Tests/main_tests.cpp
+            $<TARGET_OBJECTS:opennexus_gamemath64>
+        )
+        target_include_directories(opennexus_tests PRIVATE
+            "${CMAKE_SOURCE_DIR}/src"
+        )
+        target_compile_definitions(opennexus_tests PRIVATE
+            OPENNEXUS_NO_RWSDK
+        )
+        target_link_libraries(opennexus_tests PRIVATE opennexus_core)
+        if(MSVC)
+            target_compile_options(opennexus_tests PRIVATE /W4 /utf-8 /EHsc /fp:precise)
+            target_compile_definitions(opennexus_tests PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+        else()
+            target_compile_options(opennexus_tests PRIVATE -Wall -Wextra -ffp-contract=off -fno-fast-math)
+        endif()
+        add_test(NAME opennexus_unit_tests COMMAND opennexus_tests)
+    endif()
 endif()

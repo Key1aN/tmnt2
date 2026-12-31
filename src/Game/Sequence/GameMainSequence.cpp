@@ -138,7 +138,7 @@ void CGameMainSequence::OnMove(bool bRet, const void* pReturnValue)
     {
         if (pReturnValue)
         {
-            m_iLabelNext = reinterpret_cast<int32>(pReturnValue);
+            m_iLabelNext = PtrToInt32(pReturnValue);
             if (m_iLabelNext == PROCESSTYPES::LABEL_EOL)
             {
                 Kill(PROCESSTYPES::LABEL_EOL);

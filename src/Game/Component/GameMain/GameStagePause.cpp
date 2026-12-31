@@ -171,7 +171,7 @@ void CMenuStagePause::Draw(void)
 
 void CTutorialStagePause::Start(void* param)
 {
-    int32 tutorialNo = reinterpret_cast<int32>(param);
+    int32 tutorialNo = PtrToInt32(param);
     ASSERT(tutorialNo >= 0);
     ASSERT(tutorialNo < COUNT_OF(m_aTutorialMessageInfo));    
 

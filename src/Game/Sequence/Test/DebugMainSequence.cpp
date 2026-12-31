@@ -34,7 +34,7 @@ static void CallSeq(void* param)
 {
     CGameData::Attribute().SetInteractive(false);
 
-    switch (reinterpret_cast<int32>(param))
+    switch (PtrToInt32(param))
     {
     case -1:
         {
@@ -50,7 +50,7 @@ static void CallSeq(void* param)
                 if (!CController::IsLocked(i))
                     CController::Lock(i);
             };
-            s_pDebugMainSeq->Call(reinterpret_cast<int32>(param));
+            s_pDebugMainSeq->Call(PtrToInt32(param));
         }
         break;
 
@@ -63,7 +63,7 @@ static void CallSeq(void* param)
         break;
 
     default:
-        s_pDebugMainSeq->Call(reinterpret_cast<int32>(param));
+        s_pDebugMainSeq->Call(PtrToInt32(param));
         break;
     };
 };
@@ -90,7 +90,7 @@ static void CallSeq(void* param)
 //
 static void CallArea(void* param)
 {
-    uint32 AreaParam = reinterpret_cast<uint32>(param);
+    uint32 AreaParam = PtrToUInt32(param);
 
     AREAID::VALUE idArea = AREAID::VALUE(CallAreaParamGetAreaId(AreaParam));
     //ASSERT(idArea >= AREAID::NORMALSTART);

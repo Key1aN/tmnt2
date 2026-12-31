@@ -2454,7 +2454,7 @@ bool CAreaSequence::OnAttach(const void* pParam)
             CGameData::Record().Area().SetAreaCleared(AREAID::VALUE(i), CAreaRecord::CLEAR_ROOT_C);
         };
 
-        int32 areaId = reinterpret_cast<int32>(pParam);
+        int32 areaId = PtrToInt32(pParam);
         CGameData::Record().Area().SetCurrentSelectedArea(AREAID::VALUE(areaId));
     };
 #endif /* _DEBUG */   

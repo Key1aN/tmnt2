@@ -338,7 +338,7 @@ void CRideCharacter::OnMessageShotHit(void)
 
 void CRideCharacter::OnMessageScoreAdd(void* param)
 {
-    RIDETYPES::SCOREKIND scorekind = static_cast<RIDETYPES::SCOREKIND>(reinterpret_cast<int32>(param));
+    RIDETYPES::SCOREKIND scorekind = static_cast<RIDETYPES::SCOREKIND>(PtrToInt32(param));
 
     ASSERT(scorekind >= 0);
     ASSERT(scorekind < COUNT_OF(m_aScore));

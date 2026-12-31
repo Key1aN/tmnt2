@@ -1,7 +1,14 @@
+#include "Assets/AudioBankExtractor.hpp"
 #include "Assets/RetailUsaInstaller.hpp"
+#include "Assets/SfdRemuxer.hpp"
+#include "Assets/WavOggWriter.hpp"
+#include "Audio/AudioEngine.hpp"
 #include "Core/SemVer.hpp"
 #include "Core/Sha256.hpp"
 #include "Core/StoragePaths.hpp"
+#include "System/Common/Typedefs.hpp"
+#include "Game/System/Utils/MathFunction.hpp"
+#include "Math/DetMath.hpp"
 #include "Mod/ModManifest.hpp"
 #include "Mod/ModRegistry.hpp"
 #include "Modkit/ModkitExporter.hpp"
@@ -12,6 +19,7 @@
 #include <miniz.h>
 
 #include <cassert>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -225,7 +233,162 @@ void TestSaveConversionAndDifficultyClamping() {
     Expect(ModernSaveData::NormalizeDifficulty(2, norm) == 2 && !norm.has_value(), "Vanilla 2 untouched");
 }
 
+void TestDetMathAndDecoupledGameMath64() {
+    constexpr double kPi = 3.14159265358979323846;
+    Sha256 sha;
+    auto feedFloat = [&](float v) {
+        uint32_t bits = 0;
+        std::memcpy(&bits, &v, sizeof(bits));
+        sha.Update(&bits, sizeof(bits));
+    };
+
+    double maxErr = 0.0;
+    for (int i = -200; i <= 200; ++i) {
+        const float x = static_cast<float>(i) * 0.05f;
+        const float s = DetMath::Sin(x);
+        const float c = DetMath::Cos(x);
+        const float sq = DetMath::Sqrt(DetMath::Fabs(x));
+        const float fm = DetMath::Fmod(x, 1.37f);
+        feedFloat(s);
+        feedFloat(c);
+        feedFloat(sq);
+        feedFloat(fm);
+        maxErr = std::max(maxErr, std::fabs(static_cast<double>(s) - std::sin(static_cast<double>(x))));
+        maxErr = std::max(maxErr, std::fabs(static_cast<double>(c) - std::cos(static_cast<double>(x))));
+        if (i >= -19 && i <= 19) {
+            const float u = static_cast<float>(i) * 0.05f;
+            const float as = DetMath::ASin(u);
+            const float ac = DetMath::ACos(u);
+            feedFloat(as);
+            feedFloat(ac);
+            maxErr = std::max(maxErr, std::fabs(static_cast<double>(as) - std::asin(static_cast<double>(u))));
+            maxErr = std::max(maxErr, std::fabs(static_cast<double>(ac) - std::acos(static_cast<double>(u))));
+        }
+    }
+    Expect(maxErr < 1e-4, "DetMath max trig error < 1e-4 (got " + std::to_string(maxErr) + ")");
+    Expect(std::fabs(DetMath::ATan2(1.0f, 1.0f) - (kPi * 0.25)) < 1e-4, "DetMath ATan2(1,1) ~ pi/4");
+
+    DetMath::Prng prng;
+    prng.Seed(0x2004u);
+    uint32_t r1 = prng.Next();
+    uint32_t r2 = prng.Next();
+    prng.Seed(0x2004u);
+    Expect(prng.Next() == r1 && prng.Next() == r2, "DetMath Prng repeatable");
+
+    // Exercise decoupled 64-bit src/Game/System/Utils/MathFunction.cpp (OPENNEXUS_NO_RWSDK)
+    Math::SRand(12345u);
+    float rf = Math::RandFloat();
+    Expect(rf >= 0.0f && rf <= 1.0f, "Math::RandFloat in [0,1]");
+
+    RwV3d a{1.0f, 2.0f, 3.0f};
+    RwV3d b{4.0f, -5.0f, 6.0f};
+    RwV3d c{};
+    Math::Vec3_Cross(&c, &a, &b);
+    Expect(std::fabs(Math::Vec3_Dot(&c, &a)) < 1e-4f, "Game Math::Vec3_Cross orthogonal to input");
+
+    RwMatrix mat{};
+    RwMatrixSetIdentity(&mat);
+    Math::Matrix_RotateY(&mat, 1.5707963f);
+    RwV3d outV{};
+    RwV3dTransformVectors(&outV, &Math::VECTOR3_AXIS_X, 1, &mat);
+    Expect(Math::Vec3_Length(&outV) > 0.99f && Math::Vec3_Length(&outV) < 1.01f, "Game RwMatrix rotate preserves length");
+
+    const std::string detHash = sha.FinalizeHex();
+    std::cout << "[INFO] DetMath IEEE-754 hash: " << detHash << "\n";
+}
+
+void TestWavOggAndAudioEngineLooping() {
+    auto tmp = std::filesystem::temp_directory_path() / "opennexus_unit_audio";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp, ec);
+    std::filesystem::create_directories(tmp, ec);
+
+    // Generate 1 second 22050Hz stereo sine wave with loop [2205, +11025]
+    constexpr uint32_t kRate = 22050;
+    constexpr uint16_t kCh = 2;
+    constexpr std::size_t kFrames = 22050;
+    std::vector<int16_t> pcm(kFrames * kCh);
+    for (std::size_t i = 0; i < kFrames; ++i) {
+        int16_t s = static_cast<int16_t>(12000.0 * std::sin(2.0 * 3.14159265358979323846 * 440.0 * i / kRate));
+        pcm[i * 2 + 0] = s;
+        pcm[i * 2 + 1] = static_cast<int16_t>(-s);
+    }
+
+    const auto wavPath = tmp / "loop.wav";
+    const auto oggPath = tmp / "loop.ogg";
+    std::string err;
+    Expect(WavOggWriter::WriteWavPcm16(wavPath, pcm.data(), pcm.size(), kRate, kCh, 2205, 11025, err), "Write looping WAV");
+    Expect(WavOggWriter::WriteOggVorbisPcm16(oggPath, pcm.data(), kFrames, kRate, kCh, 0.5f, 2205, 11025, err), "Write looping OGG");
+
+    auto readAll = [](const std::filesystem::path& p) {
+        std::ifstream ifs(p, std::ios::binary | std::ios::ate);
+        std::vector<uint8_t> b(static_cast<std::size_t>(ifs.tellg()));
+        ifs.seekg(0, std::ios::beg);
+        ifs.read(reinterpret_cast<char*>(b.data()), static_cast<std::streamsize>(b.size()));
+        return b;
+    };
+
+    DecodedAudio decWav, decOgg;
+    Expect(WavOggWriter::ReadWavPcm16(readAll(wavPath), decWav, err), "Read WAV back");
+    Expect(decWav.loopStartSample == 2205 && decWav.loopLengthSamples == 11025, "WAV loop metadata preserved");
+    Expect(WavOggWriter::ReadOggVorbisPcm16(readAll(oggPath), decOgg, err), "Read OGG back");
+    Expect(decOgg.loopStartSample == 2205 && decOgg.loopLengthSamples == 11025, "OGG LOOPSTART/LOOPLENGTH preserved");
+
+    // Mount inside a direct-mounted .onx bundle & render through headless AudioEngine across loop boundary
+    const auto onxPath = tmp / "music_mod.onx";
+    {
+        auto oggBytes = readAll(oggPath);
+        std::string oggStr(reinterpret_cast<const char*>(oggBytes.data()), oggBytes.size());
+        Expect(CreateZipWithEntries(onxPath, {
+            {"mod.json", R"({"id":"test.audio","name":"Audio Test","version":"1.0.0","engine_api":"1.x"})"},
+            {"audio/bgm/test_loop.ogg", oggStr}
+        }), "Create .onx audio bundle");
+    }
+
+    VirtualFileSystem vfs;
+    Expect(vfs.MountZipBundle("test.audio", onxPath, err), "Mount .onx audio bundle");
+
+    AudioEngine engine;
+    Expect(engine.InitializeHeadless(kRate), "AudioEngine headless init");
+    Expect(engine.PlayBgmFromVfs(vfs, "audio/bgm/test_loop.ogg", err), "PlayBgmFromVfs from .onx");
+
+    // Render 1.5 seconds (past loopEnd=13230 frames) and verify seamless looping
+    std::vector<float> mixed(33075 * 2, 0.0f);
+    engine.RenderFrames(mixed.data(), 33075);
+    Expect(engine.BgmLoopCount() >= 1, "BGM seamlessly looped at least once");
+    float peakTail = 0.0f;
+    for (std::size_t i = 30000 * 2; i < mixed.size(); ++i) peakTail = std::max(peakTail, std::fabs(mixed[i]));
+    Expect(peakTail > 0.05f, "Looping BGM audio remains non-silent after loop boundary");
+
+    engine.Shutdown();
+    std::filesystem::remove_all(tmp, ec);
+}
+
 int RunE2E(const std::string& mode, const std::vector<std::string>& args) {
+    if (mode == "audio" && args.size() == 2) {
+        auto sum = AudioBankExtractor::ExtractAllRetailUsaAudio(args[0], args[1], false);
+        if (!sum.ok) {
+            std::cerr << "[E2E FAIL] audio: " << sum.error << "\n";
+            return 1;
+        }
+        std::cout << "[E2E OK] audio sfx=" << sum.sfxWavesExtracted
+                  << " bgm=" << sum.bgmTracksExtracted
+                  << " bgm_looping=" << sum.bgmTracksLooping
+                  << " voice=" << sum.voiceClipsExtracted << "\n";
+        return 0;
+    }
+    if (mode == "sfd" && args.size() == 2) {
+        auto res = SfdRemuxer::Remux(args[0], args[1], 0.6f);
+        if (!res.ok) {
+            std::cerr << "[E2E FAIL] sfd: " << res.error << "\n";
+            return 1;
+        }
+        std::cout << "[E2E OK] sfd m1v_bytes=" << res.videoBytes
+                  << " rate=" << res.sampleRate
+                  << " ch=" << res.channels
+                  << " samples=" << res.totalSamples << "\n";
+        return 0;
+    }
     if (mode == "folder" && args.size() == 2) {
         std::filesystem::path src = args[0];
         std::filesystem::path dst = args[1];
@@ -288,11 +451,13 @@ int main(int argc, char* argv[]) {
     TestStoragePaths();
     TestDualModeVfsAndModRegistry();
     TestSaveConversionAndDifficultyClamping();
+    TestDetMathAndDecoupledGameMath64();
+    TestWavOggAndAudioEngineLooping();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) FAILED.\n";
         return 1;
     }
-    std::cout << "All OpenNexus Phase 1 unit tests PASSED.\n";
+    std::cout << "All OpenNexus Phase 1 & 2 unit tests PASSED.\n";
     return 0;
 }

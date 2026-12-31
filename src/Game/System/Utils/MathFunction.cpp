@@ -1,6 +1,13 @@
+#if defined(OPENNEXUS_NO_RWSDK)
+#include "System/Common/Typedefs.hpp"
+#include "Math/DetMath.hpp"
+#endif
+
 #include "MathFunction.hpp"
 
+#if !defined(OPENNEXUS_NO_RWSDK)
 #include "rprandom.h"
+#endif
 
 #include <math.h>
 
@@ -9,13 +16,21 @@ namespace Math
 {
     void SRand(uint32 seed)
     {
+#if defined(OPENNEXUS_NO_RWSDK)
+        opennexus::DetMath::Prng::Global().Seed(seed);
+#else
         RpRandomSeed(seed);
+#endif
     };
 
     
     uint32 Rand(void)
     {
+#if defined(OPENNEXUS_NO_RWSDK)
+        return opennexus::DetMath::Prng::Global().Next();
+#else
         return RpRandom();
+#endif
     };
 
 
@@ -50,10 +65,14 @@ namespace Math
 
     float Fmod(float x, float y)
     {
+#if defined(OPENNEXUS_NO_RWSDK)
+        return opennexus::DetMath::Fmod(x, y);
+#else
         if (y == 0.0f)
             return 0.0f;
 
         return std::fmod(x, y);
+#endif
     };
 
 
@@ -83,43 +102,71 @@ namespace Math
     
     float Sqrt(float x)
     {
+#if defined(OPENNEXUS_NO_RWSDK)
+        return opennexus::DetMath::Sqrt(x);
+#else
         return std::sqrt(x);
+#endif
     };
 
 
     float ACos(float x)
     {
+#if defined(OPENNEXUS_NO_RWSDK)
+        return opennexus::DetMath::ACos(Clamp(x, -1.0f, 1.0f));
+#else
         return std::acos(Clamp(x, -1.0f, 1.0f));
+#endif
     };
 
 
     float ASin(float x)
     {
+#if defined(OPENNEXUS_NO_RWSDK)
+        return opennexus::DetMath::ASin(Clamp(x, -1.0f, 1.0f));
+#else
         return std::asin(Clamp(x, -1.0f, 1.0f));
+#endif
     };
 
 
     float Sin(float x)
     {
+#if defined(OPENNEXUS_NO_RWSDK)
+        return opennexus::DetMath::Sin(x);
+#else
         return std::sin(x);
+#endif
     };
 
 
     float Cos(float x)
     {
+#if defined(OPENNEXUS_NO_RWSDK)
+        return opennexus::DetMath::Cos(x);
+#else
         return std::cos(x);
+#endif
     };
 
 
     float ATan2(float y, float x)
     {
+#if defined(OPENNEXUS_NO_RWSDK)
+        return opennexus::DetMath::ATan2(y, x);
+#else
         return std::atan2(y, x);
+#endif
     };
 
 
     float Tan(float x)
     {
+#if defined(OPENNEXUS_NO_RWSDK)
+        return opennexus::DetMath::Tan(x);
+#else
         return std::tan(x);
+#endif
     };
 
     

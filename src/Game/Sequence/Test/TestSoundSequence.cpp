@@ -28,7 +28,7 @@
     CTestSoundSequence::m_pQueue->push_back(CTestSoundSequence::REQUEST(type, __VA_ARGS__))
 
 #define CB_REQ_TRIGGER(type) \
-    [](void* param){ REQ_POST(type, reinterpret_cast<int32>(param)); }
+    [](void* param){ REQ_POST(type, PtrToInt32(param)); }
 
 #define CB_REQ_INT(type) \
     [](int32 value, bool trigger){ REQ_POST(type, value, trigger); }
@@ -83,7 +83,7 @@ public:
 
         /* trigger callback constructor with void* */
         inline REQUEST(int32 _id, void* param)
-            : id(_id), value(reinterpret_cast<int32>(param)), trigger(false) {};
+            : id(_id), value(PtrToInt32(param)), trigger(false) {};
 
         /* trigger callback constructor with int32 */
         inline REQUEST(int32 _id, int32 param)

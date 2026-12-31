@@ -492,7 +492,7 @@ uint32 CMapCollisionModelContainer::RegistCollisionModel(RpClump* pClump,
         std::strcpy(pModelInfo->m_szGimmickObjName, pszName);
     };
 
-    return reinterpret_cast<uint32>(pModelInfo);
+    return PtrToUInt32(pModelInfo);
 };
 
 

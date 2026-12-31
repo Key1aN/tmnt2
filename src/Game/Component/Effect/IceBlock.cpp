@@ -99,7 +99,7 @@ uint32 CIceBlockList::Play(const RwV3d* pvPosition)
     if (pWork)
         pWork->iceBlock.SetPosition(pvPosition);
 
-    return reinterpret_cast<uint32>(pWork);
+    return pWork ? static_cast<uint32>((pWork - m_aWork) + 1) : 0u;
 };
 
 
@@ -162,7 +162,10 @@ void CIceBlockList::WorkFree(WORK* pWork)
 
 CIceBlockList::WORK* CIceBlockList::WorkFromHandle(uint32 hIceblock) const
 {
-    return reinterpret_cast<WORK*>(hIceblock);
+    if (hIceblock == 0 || hIceblock > static_cast<uint32>(COUNT_OF(m_aWork)))
+        return nullptr;
+
+    return const_cast<WORK*>(&m_aWork[hIceblock - 1]);
 };
 
 

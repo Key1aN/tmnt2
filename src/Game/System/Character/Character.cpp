@@ -155,7 +155,7 @@ void CCharacter::MessageProc(int32 nMessageID, void* pParam)
         break;
         
     case CHARACTERTYPES::MESSAGEID_RECVDMG:
-        OnMessageReceivedDamage(reinterpret_cast<int32>(pParam));
+        OnMessageReceivedDamage(PtrToInt32(pParam));
         break;
         
     case CHARACTERTYPES::MESSAGEID_DEATHFLOOR:

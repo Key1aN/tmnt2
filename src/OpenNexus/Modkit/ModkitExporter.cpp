@@ -108,11 +108,11 @@ ModkitExportResult ModkitExporter::Export(
                 filesByCategory["afs_en"].push_back(relStr);
             } else if (low.rfind("movies/", 0) == 0) {
                 filesByCategory["movies"].push_back(relStr);
-                if (ext == ".sfd") {
+                if (ext == ".sfd" || ext == ".m1v" || ext == ".mp4" || ext == ".webm") {
                     movies.push_back({{"id", "movie:" + ToLower(stem)}, {"file", relStr}});
                     ++res.moviesIndexed;
                 }
-            } else if (low.rfind("audio_banks/", 0) == 0) {
+            } else if (low.rfind("audio_banks/", 0) == 0 || low.rfind("audio/", 0) == 0) {
                 filesByCategory["audio_banks"].push_back(relStr);
                 audioBanks.push_back({{"name", fname}, {"file", relStr}});
                 ++res.audioBanksIndexed;

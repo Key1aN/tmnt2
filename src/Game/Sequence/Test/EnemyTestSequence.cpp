@@ -135,7 +135,7 @@ CEnemyTestSequence::~CEnemyTestSequence(void)
 
 bool CEnemyTestSequence::OnAttach(const void* pParam)
 {
-    ENEMYID::VALUE eID = static_cast<ENEMYID::VALUE>(reinterpret_cast<int32>(pParam));
+    ENEMYID::VALUE eID = static_cast<ENEMYID::VALUE>(PtrToInt32(pParam));
     STAGEID::VALUE stageID = STAGEID::ID_STTEST;
 
     CGameData::PlayParam().Clear();

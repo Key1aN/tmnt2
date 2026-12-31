@@ -7,7 +7,7 @@
 using MVNAME = int32;
 
 #define mvname_cast(x) \
-    static_cast<MVNAME>(reinterpret_cast<int32>(x))
+    static_cast<MVNAME>(PtrToInt32(x))
 
 #define MVNAME_INVALID \
     (-1)

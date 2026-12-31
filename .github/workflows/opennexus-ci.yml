@@ -1,0 +1,53 @@
+name: OpenNexus CI
+
+on:
+  push:
+    branches: [ opennexus ]
+  pull_request:
+    branches: [ opennexus ]
+  workflow_dispatch:
+
+jobs:
+  windows-x64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure opennexus-win64
+        run: cmake --preset opennexus-win64
+      - name: Build opennexus-win64-release
+        run: cmake --build --preset opennexus-win64-release --parallel
+      - name: Run CTest
+        run: ctest --preset opennexus-win64-test --output-on-failure
+      - name: Launcher smoke test
+        run: .\build\opennexus_win64\src\OpenNexus\Release\OpenNexus-Launcher.exe --smoke-test
+
+  linux-x64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build & headless GL dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build cmake libx11-dev libxext-dev libwayland-dev libxkbcommon-dev libgl1-mesa-dev libgl1-mesa-dri xvfb
+      - name: Configure opennexus-linux64
+        run: cmake --preset opennexus-linux64
+      - name: Build opennexus-linux64-release
+        run: cmake --build --preset opennexus-linux64-release --parallel
+      - name: Run CTest
+        run: ctest --preset opennexus-linux64-test --output-on-failure
+      - name: Launcher headless smoke test
+        run: xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./build/opennexus_linux64/src/OpenNexus/OpenNexus-Launcher --smoke-test
+
+  android-arm64:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Configure opennexus-android-arm64
+        run: |
+          NDK="${ANDROID_NDK_HOME:-${ANDROID_NDK_LATEST_HOME}}"
+          echo "Using ANDROID_NDK_HOME=$NDK"
+          ANDROID_NDK_HOME="$NDK" cmake --preset opennexus-android-arm64
+      - name: Build opennexus-android-arm64-release
+        run: cmake --build --preset opennexus-android-arm64-release --parallel

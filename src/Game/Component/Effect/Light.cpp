@@ -159,7 +159,7 @@ uint32 CEffectLight::Regist(const RwV3d* pvPosition, float fRadius, const RwRGBA
         ASSERT(m_pTexture);
     };
 
-    return reinterpret_cast<uint32>(pWork);
+    return pWork ? static_cast<uint32>((pWork - m_aLightWork) + 1) : 0u;
 };
 
 
@@ -227,10 +227,10 @@ void CEffectLight::WorkFree(LIGHTWORK* pWork)
 
 CEffectLight::LIGHTWORK* CEffectLight::WorkFromHandle(uint32 hLight) const
 {
-    LIGHTWORK* pWork = reinterpret_cast<LIGHTWORK*>(hLight);
-
-    if (!pWork)
+    if (hLight == 0 || hLight > static_cast<uint32>(COUNT_OF(m_aLightWork)))
         return nullptr;
+
+    LIGHTWORK* pWork = const_cast<LIGHTWORK*>(&m_aLightWork[hLight - 1]);
 
     if (!pWork->bUse)
         return nullptr;

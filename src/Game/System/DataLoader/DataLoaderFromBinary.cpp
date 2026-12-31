@@ -524,8 +524,8 @@ void CDataLoaderFromBinary::Eval(void* pBufferOrg, uint32 sizeBuffer, const void
         pBuffer += uChunkSize;
 
         ASSERT((uChunkSize % CHUNK_ALIGNMENT_SIZE) == 0);
-        ASSERT((reinterpret_cast<uint32>(pBuffer) - reinterpret_cast<uint32>(pBufferOrg)) <= sizeBuffer);
-        ASSERT(((reinterpret_cast<uint32>(pBuffer) - reinterpret_cast<uint32>(pBufferOrg)) % CHUNK_ALIGNMENT_SIZE) == 0);
+        ASSERT((PtrToUInt32(pBuffer) - PtrToUInt32(pBufferOrg)) <= sizeBuffer);
+        ASSERT(((PtrToUInt32(pBuffer) - PtrToUInt32(pBufferOrg)) % CHUNK_ALIGNMENT_SIZE) == 0);
     };
 };
 

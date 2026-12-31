@@ -1,6 +1,6 @@
 #pragma once
 
-#if !defined(TARGET_PC)
+#if !defined(TARGET_PC) && !defined(OPENNEXUS_NO_RWSDK)
 #undef _MSC_VER
 #undef _WIN32
 #undef WIN32
@@ -17,6 +17,9 @@
 #undef __WINNT__
 #endif /* !defined(TARGET_PC) */
 
+#if defined(OPENNEXUS_NO_RWSDK)
+#include "Compat/RwMathTypes.hpp"
+#else
 #include "rwcore.h"
 #include "rt2d.h"
 
@@ -31,6 +34,7 @@ typedef struct Rt2dMaestro      Rt2dMaestro;
 typedef struct Rt2dAnim         Rt2dAnim;
 typedef struct Rt2dAnimProps    Rt2dAnimProps;
 typedef struct Rt2dMessage      Rt2dMessage;
+#endif /* defined(OPENNEXUS_NO_RWSDK) */
 
 #if defined(TMNT2_RWDRV_D3D9)
 
@@ -61,9 +65,26 @@ MACRO_STOP
 #include <cmath>
 #include <cfloat> // FLT_MIN/MAX, FLT_EPSILON
 #include <climits> // INT_MIN/MAX etc
+#include <cstdint>
+#include <cstring>
 #include <inttypes.h> // PRId32 etc
 
-#ifdef TARGET_PC
+#if defined(OPENNEXUS_NO_RWSDK)
+
+typedef uint8_t     uint8;
+typedef uint16_t    uint16;
+typedef uint32_t    uint32;
+typedef int8_t      int8;
+typedef int16_t     int16;
+typedef int32_t     int32;
+typedef wchar_t     wchar;
+typedef int64_t     int64;
+typedef uint64_t    uint64;
+
+#define UTEXT(text) reinterpret_cast<const wchar*>(L##text)
+#define UCHAR(ch)   static_cast<wchar>(L##ch)
+
+#elif defined(TARGET_PC)
 
 typedef unsigned char       uint8;
 typedef unsigned short      uint16;
@@ -102,8 +123,20 @@ typedef unsigned long long  uint64;
 
 #endif /* TARGET_WEB */
 
+#if !defined(OPENNEXUS_NO_RWSDK)
 #include "MemoryStd.hpp"
 #include "Debug.hpp"
+#else
+#include <cassert>
+#ifndef ASSERT
+#define ASSERT(cond, ...) assert(cond)
+#endif
+#endif
+
+// 64-bit safe pointer <-> 32-bit integer handle helpers
+inline int32       PtrToInt32(const void* p)  { return static_cast<int32>(reinterpret_cast<intptr_t>(p)); }
+inline uint32      PtrToUInt32(const void* p) { return static_cast<uint32>(reinterpret_cast<uintptr_t>(p)); }
+inline const void* IntToPtr(intptr_t v)       { return reinterpret_cast<const void*>(v); }
 
 #define CHECK_SIZE(type, targetSize)	static_assert(sizeof(type) == targetSize, "incorrect size")
 #define COUNT_OF(ptr)	            	static_cast<int32>(sizeof(ptr) / sizeof(ptr[0]))

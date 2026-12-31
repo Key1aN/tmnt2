@@ -177,7 +177,7 @@ void CDataLoaderContainer::Period(void)
     if (m_pCurrentRequest->IsList())
         m_pDataLoaderList->Eval(fdata, fsize, m_pCurrentRequest->GetFname());
     else
-        m_pDataLoaderImpl->Eval(fdata, fsize, reinterpret_cast<const void*>(m_pCurrentRequest->GetFid()));
+        m_pDataLoaderImpl->Eval(fdata, fsize, IntToPtr(m_pCurrentRequest->GetFid()));
 
     delete m_pCurrentFile;
     m_pCurrentFile = nullptr;

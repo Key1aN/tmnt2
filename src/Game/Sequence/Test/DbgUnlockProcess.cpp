@@ -29,7 +29,7 @@ bool CDbgUnlockProcess::Attach(void)
 
     PROCESSTYPES::MAIL mail;
     while (Mail().Recv(mail))
-        m_unlockFlag = reinterpret_cast<uint32>(mail.m_param);
+        m_unlockFlag = PtrToUInt32(mail.m_param);
 
     return true;
 };

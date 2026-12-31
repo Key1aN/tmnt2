@@ -28,7 +28,7 @@ CEndingSequence::~CEndingSequence(void)
 
 bool CEndingSequence::OnAttach(const void* pParam)
 {
-    m_iType = reinterpret_cast<int32>(pParam);
+    m_iType = PtrToInt32(pParam);
     m_step = STEP_INIT;
     return true;
 };
