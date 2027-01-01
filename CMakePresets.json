@@ -10,6 +10,9 @@
                 "value": "Win32",
                 "strategy": "set"
             },
+            "cacheVariables": {
+                "OPENNEXUS_BUILD_LEGACY_ENGINE": "ON"
+            },
             "condition": {
                 "type": "equals",
                 "lhs": "${hostSystemName}",

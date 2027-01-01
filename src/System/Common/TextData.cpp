@@ -125,7 +125,7 @@ CTextData::strncat(wchar* pDestString, const wchar* pSrcString, int32 maxCount)
 
 /*static*/ int32 CTextData::StrCmp(const wchar* pString1, const wchar* pString2)
 {
-#if defined(TARGET_PC)
+#if defined(TARGET_PC) || defined(TARGET_OPENNEXUS)
     return std::wcscmp(pString1, pString2);
 #elif defined(TARGET_WEB)
     return strncmp(pString1, pString2, MAXCOUNT);
@@ -137,7 +137,7 @@ CTextData::strncat(wchar* pDestString, const wchar* pSrcString, int32 maxCount)
 
 /*static*/ int32 CTextData::StrLen(const wchar* pString)
 {
-#if defined(TARGET_PC)
+#if defined(TARGET_PC) || defined(TARGET_OPENNEXUS)
     return static_cast<int32>(std::wcslen(pString));
 #elif defined(TARGET_WEB)
     return strnlen(pString, MAXCOUNT);
@@ -149,7 +149,7 @@ CTextData::strncat(wchar* pDestString, const wchar* pSrcString, int32 maxCount)
 
 /*static*/ wchar* CTextData::StrCpy(wchar* pDestString, const wchar* pSrcString)
 {
-#if defined(TARGET_PC)
+#if defined(TARGET_PC) || defined(TARGET_OPENNEXUS)
     return std::wcscpy(pDestString, pSrcString);
 #elif defined(TARGET_WEB)
     strncpy(pDestString, pSrcString, MAXCOUNT);
@@ -162,7 +162,7 @@ CTextData::strncat(wchar* pDestString, const wchar* pSrcString, int32 maxCount)
 
 /*static*/ wchar* CTextData::StrCat(wchar* pDestString, const wchar* pSrcString)
 {
-#if defined(TARGET_PC)
+#if defined(TARGET_PC) || defined(TARGET_OPENNEXUS)
     return std::wcscat(pDestString, pSrcString);
 #elif defined(TARGET_WEB)
     return strncat(pDestString, pSrcString, MAXCOUNT);
@@ -174,7 +174,7 @@ CTextData::strncat(wchar* pDestString, const wchar* pSrcString, int32 maxCount)
 
 /*static*/ int32 CTextData::Sprintf(wchar* pBuffer, const wchar* pFormat, ...)
 {
-#if defined(TARGET_PC)
+#if defined(TARGET_PC) || defined(TARGET_OPENNEXUS)
     va_list vl;
     va_start(vl, pFormat);
     int32 ret = std::vswprintf(pBuffer, static_cast<size_t>(MAXCOUNT), pFormat, vl);
@@ -280,7 +280,7 @@ CTextData::strncat(wchar* pDestString, const wchar* pSrcString, int32 maxCount)
 
 /*static*/ void CTextData::ToMultibyte(char* dst, size_t dstMaxCount, const wchar* src)
 {
-#if defined(TARGET_PC)
+#if defined(TARGET_PC) || defined(TARGET_OPENNEXUS)
     std::wcstombs(dst, src, dstMaxCount);
 #elif defined(TARGET_WEB)
     size_t count = 0;

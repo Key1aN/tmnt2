@@ -200,7 +200,8 @@ void CEnbuSequence::OnMove(bool bRet, const void* pReturnValue)
 #if defined(TARGET_PS2)
                 pszTextureSet = "toon";
 #elif (defined(TARGET_PC) || \
-       defined(TARGET_WEB))
+       defined(TARGET_WEB) || \
+       defined(TARGET_OPENNEXUS))
                 pszTextureSet = "toonPC";
 #else
 #error Not implemented for current target

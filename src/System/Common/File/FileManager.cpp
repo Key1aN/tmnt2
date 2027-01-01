@@ -74,7 +74,12 @@ void CFileManager::Sync(void)
                 m_pAccessData->Close();
                 m_pAccessData->ReleaseBuff();
 
+#if defined(TARGET_OPENNEXUS)
+                m_pAccessData = nullptr;
+                m_stat = STAT_READY;
+#else
                 OpenFile(m_pAccessData, m_id);
+#endif
             }
             break;
 

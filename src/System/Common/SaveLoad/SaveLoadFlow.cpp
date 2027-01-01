@@ -4,6 +4,8 @@
 #include "System/PC/SaveLoad/PCSaveLoadFlow.hpp"
 #elif defined(TARGET_WEB)
 #include "System/Web/SaveLoad/WebSaveLoadFlow.hpp"
+#elif defined(TARGET_OPENNEXUS)
+#include "System/OpenNexus/OnxSaveLoad.hpp"
 #endif
 
 
@@ -18,6 +20,8 @@
     pFlow = new CPCSaveLoadFlow(mode, pFrame, pData);
 #elif defined(TARGET_WEB)
     pFlow = new CWebSaveLoadFlow(mode, pFrame, pData);
+#elif defined(TARGET_OPENNEXUS)
+    pFlow = new COnxSaveLoadFlow(mode, pFrame, pData);
 #endif
 
     return pFlow;

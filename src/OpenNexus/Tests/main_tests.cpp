@@ -47,6 +47,7 @@
 #include "Studio/FileWatcher.hpp"
 #include "Studio/StudioSession.hpp"
 #include "Text/FontEngine.hpp"
+#include "Video/OnxMoviePlayer.hpp"
 #include "Vfs/VirtualFileSystem.hpp"
 
 #include <miniz.h>
@@ -1351,6 +1352,75 @@ int RunE2E(const std::string& mode, const std::vector<std::string>& args) {
 
 } // namespace
 
+void TestStage62MaestroAndMovie() {
+    // Build a minimal synthetic 0x01B1 Rt2dMaestro chunk with 640x480 bbox + 1 label + 1 rwID_TEXTURE ref.
+    std::vector<uint8_t> payload;
+    auto pushU32 = [&](uint32_t v) {
+        payload.push_back(static_cast<uint8_t>(v & 0xFF));
+        payload.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+        payload.push_back(static_cast<uint8_t>((v >> 16) & 0xFF));
+        payload.push_back(static_cast<uint8_t>((v >> 24) & 0xFF));
+    };
+    auto pushF32 = [&](float f) {
+        uint32_t u = 0;
+        std::memcpy(&u, &f, 4);
+        pushU32(u);
+    };
+    pushU32(0u);       // maestro version
+    pushF32(0.0f);     // bbox x
+    pushF32(0.0f);     // bbox y
+    pushF32(640.0f);   // bbox w
+    pushF32(480.0f);   // bbox h
+    pushU32(1u);       // labelCount
+    const char lbl[] = "SoundStart";
+    pushU32(static_cast<uint32_t>(sizeof(lbl)));
+    payload.insert(payload.end(), lbl, lbl + sizeof(lbl));
+    pushU32(6u);       // entityType
+    pushU32(0u);       // internalData
+
+    // Embed an rwID_TEXTURE (0x0006) containing rwID_STRING (0x0002) "Title_129"
+    const char texName[] = "Title_129";
+    std::vector<uint8_t> strChunk;
+    auto pushChunk = [&](std::vector<uint8_t>& dst, uint32_t id, const std::vector<uint8_t>& body) {
+        auto writeU32 = [&](uint32_t v) {
+            dst.push_back(static_cast<uint8_t>(v & 0xFF));
+            dst.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+            dst.push_back(static_cast<uint8_t>((v >> 16) & 0xFF));
+            dst.push_back(static_cast<uint8_t>((v >> 24) & 0xFF));
+        };
+        writeU32(id);
+        writeU32(static_cast<uint32_t>(body.size()));
+        writeU32(0x1C02000Au);
+        dst.insert(dst.end(), body.begin(), body.end());
+    };
+    std::vector<uint8_t> texNameBytes(texName, texName + sizeof(texName));
+    pushChunk(strChunk, 0x0002u, texNameBytes);
+    // Pad to >= 16 bytes for rwID_TEXTURE scanner
+    strChunk.resize(std::max<std::size_t>(strChunk.size(), 24), 0);
+    pushChunk(payload, 0x0006u, strChunk);
+
+    std::vector<uint8_t> chunk;
+    pushChunk(chunk, 0x01B1u, payload);
+
+    const UiTimeline tl = UiTimeline::FromMaestroChunk("title_test", chunk);
+    Expect(tl.schemaVersion == 2, "UiTimeline schemaVersion should be 2");
+    Expect(tl.canvasW == 640.0f, "UiTimeline canvasW should be 640");
+    Expect(tl.canvasH == 480.0f, "UiTimeline canvasH should be 480");
+    Expect(tl.labels.size() == 1, "UiTimeline should parse 1 label");
+    Expect(!tl.labels.empty() && tl.labels[0].name == "SoundStart", "UiTimeline label name mismatch");
+    Expect(tl.referencedTextures.size() == 1, "UiTimeline should find 1 texture ref");
+    Expect(!tl.referencedTextures.empty() && tl.referencedTextures[0] == "Title_129", "UiTimeline texture name mismatch");
+
+    // Verify OnxMoviePlayer external format hook and missing-file handling.
+    Expect(OnxMoviePlayer::IsExternalVideoFormat("intro.mp4"), "Should detect .mp4");
+    Expect(OnxMoviePlayer::IsExternalVideoFormat("intro.webm"), "Should detect .webm");
+    Expect(!OnxMoviePlayer::IsExternalVideoFormat("OP_TMNT1.sfd"), "Should not treat .sfd as external");
+    OnxMoviePlayer player;
+    std::string err;
+    Expect(!player.Open("does_not_exist.sfd", std::filesystem::temp_directory_path(), err), "Missing movie should fail");
+    Expect(!err.empty(), "Missing movie should set error message");
+}
+
 int main(int argc, char* argv[]) {
     if (argc >= 3 && std::strcmp(argv[1], "--e2e") == 0) {
         std::vector<std::string> rest;
@@ -1369,6 +1439,7 @@ int main(int argc, char* argv[]) {
     TestPhase4Systems();
     TestPhase5Systems();
     TestStage61BinaryParsers();
+    TestStage62MaestroAndMovie();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) FAILED.\n";

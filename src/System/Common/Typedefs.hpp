@@ -17,7 +17,10 @@
 #undef __WINNT__
 #endif /* !defined(TARGET_PC) */
 
-#if defined(OPENNEXUS_NO_RWSDK)
+#if defined(TARGET_OPENNEXUS)
+#include "Compat/RwCompat/rwcore.h"
+#include "Compat/RwCompat/rt2d.h"
+#elif defined(OPENNEXUS_NO_RWSDK)
 #include "Compat/RwMathTypes.hpp"
 #else
 #include "rwcore.h"
@@ -60,6 +63,18 @@ MACRO_STOP
 #define rwRESOURCESDEFAULTARENASIZE (3 << 20) // 3 MB
 #endif
 
+#if defined(TARGET_OPENNEXUS)
+#include <charconv>
+#if __has_include(<format>)
+#include <format>
+#endif
+#include <filesystem>
+#include <iostream>
+#include <memory>
+#include <algorithm>
+#include <cctype>
+#endif
+
 #include <string>
 #include <vector>
 #include <cmath>
@@ -69,7 +84,21 @@ MACRO_STOP
 #include <cstring>
 #include <inttypes.h> // PRId32 etc
 
-#if defined(OPENNEXUS_NO_RWSDK)
+#if defined(TARGET_OPENNEXUS)
+typedef uint8_t     uint8;
+typedef uint16_t    uint16;
+typedef uint32_t    uint32;
+typedef int8_t      int8;
+typedef int16_t     int16;
+typedef int32_t     int32;
+typedef wchar_t     wchar;
+typedef int64_t     int64;
+typedef uint64_t    uint64;
+
+#define UTEXT(text) reinterpret_cast<const wchar*>(L##text)
+#define UCHAR(ch)   static_cast<wchar>(L##ch)
+
+#elif defined(OPENNEXUS_NO_RWSDK)
 
 typedef uint8_t     uint8;
 typedef uint16_t    uint16;
@@ -123,7 +152,8 @@ typedef unsigned long long  uint64;
 
 #endif /* TARGET_WEB */
 
-#if !defined(OPENNEXUS_NO_RWSDK)
+#if defined(TARGET_OPENNEXUS) || defined(OPENNEXUS_NO_RWSDK)
+#if defined(TARGET_OPENNEXUS)
 #include "MemoryStd.hpp"
 #include "Debug.hpp"
 #else
@@ -131,6 +161,10 @@ typedef unsigned long long  uint64;
 #ifndef ASSERT
 #define ASSERT(cond, ...) assert(cond)
 #endif
+#endif
+#else
+#include "MemoryStd.hpp"
+#include "Debug.hpp"
 #endif
 
 // 64-bit safe pointer <-> 32-bit integer handle helpers

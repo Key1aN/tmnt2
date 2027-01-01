@@ -23,6 +23,9 @@
 #if defined(TARGET_WEB)
 #include "System/Web/WebSpecific.hpp"
 #endif /* defined(TARGET_WEB) */
+#if defined(TARGET_OPENNEXUS)
+#include "System/OpenNexus/OnxFramework.hpp"
+#endif /* defined(TARGET_OPENNEXUS) */
 
 
 #define MVPATH_OP1 (MVPATH("OP_TMNT1.sfd"))
@@ -62,7 +65,7 @@ bool CGameMainSequence::OnAttach(const void* pParam)
 #endif /* defined(TARGET_PC) */
     CDataLoader::Initialize();
     CTextureManager::Initialize();
-#if defined(TMNT2_FEATURE_MOVIE)    
+#if defined(TMNT2_FEATURE_MOVIE)
     CMovieManager::Initialize();
 #endif /* defined(TMNT2_FEATURE_MOVIE) */
     CGameSound::Initialize();
@@ -199,7 +202,14 @@ void CGameMainSequence::OnMove(bool bRet, const void* pReturnValue)
                 if (!CGameSound::IsLoadEnd())
                     break;
 
-                const int32 iFirstLabel = PROCLABEL_SEQ_SAVELOADCHECK;
+                int32 iFirstLabel = PROCLABEL_SEQ_SAVELOADCHECK;
+#if defined(TARGET_OPENNEXUS)
+                if (!COnxFramework::GetLaunchOptions().devStage.empty())
+                {
+                    CGameData::PlayParam().SetStartArea(AREAID::ID_AREA01, 0);
+                    iFirstLabel = PROCLABEL_SEQ_AREAPLAY;
+                }
+#endif /* defined(TARGET_OPENNEXUS) */
 
                 m_iLabelNext = iFirstLabel;
                 m_iLabelPrev = iFirstLabel;

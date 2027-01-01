@@ -9,6 +9,8 @@
 
 #ifdef TARGET_PC
 #include "System/PC/PCMovie.hpp"
+#elif defined(TARGET_OPENNEXUS)
+#include "System/OpenNexus/OnxMovie.hpp"
 #endif /* TARGET_PC */
 
 
@@ -50,6 +52,8 @@
 
 #ifdef TARGET_PC
     s_pMovie = new CPCMovie(640, 448, MV_BPS, bUsePalMode);
+#elif defined(TARGET_OPENNEXUS)
+    s_pMovie = new COnxMovie(640, 448, MV_BPS, bUsePalMode);
 #endif /* TARGET_PC */
 
     if (!s_pMovie)

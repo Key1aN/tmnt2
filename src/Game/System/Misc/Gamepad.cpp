@@ -101,7 +101,7 @@
             0x3FFF,
             0x7FFF,
             0xBFFF,
-#elif defined(TARGET_WEB)
+#elif defined(TARGET_WEB) || defined(TARGET_OPENNEXUS)
             0xFFFF,
             0xFFFF,
             0xFFFF,

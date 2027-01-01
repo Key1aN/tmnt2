@@ -4,6 +4,12 @@
 #define PATH_SEP ('\\')
 #elif defined(TARGET_WEB)
 #define PATH_SEP ('/')
+#elif defined(TARGET_OPENNEXUS)
+#if defined(_WIN32)
+#define PATH_SEP ('\\')
+#else
+#define PATH_SEP ('/')
+#endif
 #endif
 
 

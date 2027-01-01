@@ -22,6 +22,14 @@
 #include <cstring>
 #include <ctime>
 #include <fstream>
+#if defined(_WIN32)
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#else
+#include <unistd.h>
+#endif
 
 namespace opennexus {
 
@@ -477,7 +485,49 @@ void LauncherApp::RenderHomeTab() {
 
     ImGui::Spacing();
     if (ImGui::Button("Play OpenNexus", ImVec2(180, 36))) {
-        m_statusMessage = "Phase 4 ready: Luau, AI SDK, Mod Browser, Live Studio & Level Builder active.";
+#if defined(_WIN32)
+        const auto gameExe = m_exeDir / "OpenNexus.exe";
+#else
+        const auto gameExe = m_exeDir / "OpenNexus";
+#endif
+        if (!std::filesystem::exists(gameExe)) {
+            m_statusMessage = "OpenNexus executable not found next to Launcher: " + gameExe.string();
+        } else {
+#if defined(_WIN32)
+            std::string cmd = "\"" + gameExe.string() + "\" --root \"" + m_paths.root.string() +
+                              "\" --profile \"" + m_config.activeProfile + "\"";
+            STARTUPINFOA si{};
+            si.cb = sizeof(si);
+            PROCESS_INFORMATION pi{};
+            if (CreateProcessA(nullptr, cmd.data(), nullptr, nullptr, FALSE, 0, nullptr,
+                               m_exeDir.string().c_str(), &si, &pi)) {
+                CloseHandle(pi.hThread);
+                CloseHandle(pi.hProcess);
+                m_statusMessage = "Launched OpenNexus (" + m_config.activeProfile + ").";
+            } else {
+                m_statusMessage = "Failed to launch OpenNexus.exe (Win32 error " + std::to_string(GetLastError()) + ").";
+            }
+#else
+            pid_t pid = fork();
+            if (pid == 0) {
+                std::string exeStr = gameExe.string();
+                std::string rootStr = m_paths.root.string();
+                std::string profStr = m_config.activeProfile;
+                char* args[] = {
+                    exeStr.data(),
+                    const_cast<char*>("--root"), rootStr.data(),
+                    const_cast<char*>("--profile"), profStr.data(),
+                    nullptr
+                };
+                execv(exeStr.c_str(), args);
+                _exit(127);
+            } else if (pid > 0) {
+                m_statusMessage = "Launched OpenNexus (" + m_config.activeProfile + ").";
+            } else {
+                m_statusMessage = "Failed to fork OpenNexus process.";
+            }
+#endif
+        }
     }
     ImGui::EndChild();
 

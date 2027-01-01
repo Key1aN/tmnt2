@@ -13,7 +13,7 @@
         #include "MovieDataManagerTable_PC_NA.hpp"
     #endif
 
-#elif (defined(TARGET_WEB))
+#elif (defined(TARGET_WEB) || defined(TARGET_OPENNEXUS))
 
 #if (defined(TMNT2_BUILD_EU))
         #include "MovieDataManagerTable_PC_EU.hpp"
@@ -55,6 +55,9 @@
 
 /*static*/ void CMovieDataManager::LoadAfsPartition(const AFS_DATA* pAfsData, int32 nAfsDataCount)
 {
+#if defined(TARGET_OPENNEXUS)
+    return;
+#else
     ASSERT(!s_apPartitionInfoWork);
 
     s_apPartitionInfoWork = new char*[nAfsDataCount];
@@ -68,6 +71,7 @@
         bool bResult = CFile::LoadPartition(i + MOVIE_BASE_PT, pAfsData[i].pszFileName, nullptr, s_apPartitionInfoWork[i]);
         ASSERT(bResult);
     };
+#endif /* defined(TARGET_OPENNEXUS) */
 };
 
 

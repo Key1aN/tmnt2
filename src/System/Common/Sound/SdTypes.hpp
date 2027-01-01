@@ -244,7 +244,9 @@ struct SdKdtTableData_t
     uint8** TableAddress;
 };
 
+#if UINTPTR_MAX == 0xFFFFFFFF
 CHECK_SIZE(SdKdtTableData_t, 0x10);
+#endif
 
 
 struct SdVolumeLimiter_t

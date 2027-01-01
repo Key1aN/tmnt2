@@ -5,6 +5,8 @@
 #include "System/PC/PCSpecific.hpp"
 #elif defined(TARGET_WEB)
 #include "System/Web/WebSpecific.hpp"
+#elif defined(TARGET_OPENNEXUS)
+namespace CPCSpecific { inline int32 GetKeyboradPort(void) { return 0; } }
 #else
 #error Not implemented for current target
 #endif

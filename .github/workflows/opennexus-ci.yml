@@ -20,6 +20,7 @@ jobs:
         run: ctest --test-dir build/ci_win64 -C Release --output-on-failure
       - name: Tool smoke tests
         run: |
+          .\build\ci_win64\src\OpenNexus\Release\OpenNexus.exe --headless --smoke-frames 5
           .\build\ci_win64\src\OpenNexus\Release\OpenNexus-Launcher.exe --smoke-test
           .\build\ci_win64\src\OpenNexus\Release\opennexus-check.exe --help
           .\build\ci_win64\src\OpenNexus\Release\opennexus-convert.exe --help
@@ -43,6 +44,7 @@ jobs:
         run: ctest --preset opennexus-linux64-test --output-on-failure
       - name: Tool smoke tests
         run: |
+          xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./build/opennexus_linux64/src/OpenNexus/OpenNexus --headless --smoke-frames 5
           xvfb-run -a env LIBGL_ALWAYS_SOFTWARE=1 ./build/opennexus_linux64/src/OpenNexus/OpenNexus-Launcher --smoke-test
           ./build/opennexus_linux64/src/OpenNexus/opennexus-check --help
           ./build/opennexus_linux64/src/OpenNexus/opennexus-convert --help

@@ -12,6 +12,8 @@
 #include "System/PC/PCFramework.hpp"
 #elif defined(TARGET_WEB)
 #include "System/Web/WebFramework.hpp"
+#elif defined(TARGET_OPENNEXUS)
+#include "System/OpenNexus/OnxFramework.hpp"
 #endif
 
 
@@ -26,6 +28,8 @@ extern const PROCESSTYPES::PROCESS g_aProcessList[];
     pFramework = new CPCFramework;
 #elif defined(TARGET_WEB)
     pFramework = new CWebFramework;
+#elif defined(TARGET_OPENNEXUS)
+    pFramework = new COnxFramework;
 #endif
     
     return pFramework;

@@ -2,6 +2,12 @@
 
 #include "System/pch.hpp"
 
+#if defined(TARGET_OPENNEXUS)
+#include "Compat/RwCompat/rpworld.h"
+#include "Compat/RwCompat/rt2danim.h"
+#include <cstdarg>
+#endif
+
 #include "Game/System/Movie/MoviePreprocess.hpp"
 #include "Game/System/Sound/SoundPreprocess.hpp"
 #include "Game/System/Utils/MathFunction.hpp"
@@ -16,6 +22,8 @@
     #define TMNT2_FEATURE_KEYBOARD
     #define TMNT2_FEATURE_TOUCHCONTROLLER
     //#define TMNT2_FEATURE_MOVIE
+#elif defined(TARGET_OPENNEXUS)
+    #define TMNT2_FEATURE_MOVIE
 #endif
 
 #if defined(TMNT2_TRIAL)

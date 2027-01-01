@@ -86,6 +86,49 @@ struct DrawQuad2DCmd {
     TextureHandle texture = 0;
 };
 
+struct Im2DVertex {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float u = 0.0f;
+    float v = 0.0f;
+    float r = 1.0f;
+    float g = 1.0f;
+    float b = 1.0f;
+    float a = 1.0f;
+};
+
+struct Im3DVertex {
+    float x = 0.0f;
+    float y = 0.0f;
+    float z = 0.0f;
+    float u = 0.0f;
+    float v = 0.0f;
+    float r = 1.0f;
+    float g = 1.0f;
+    float b = 1.0f;
+    float a = 1.0f;
+};
+
+enum class PrimType {
+    Triangles,
+    TriangleStrip,
+    TriangleFan,
+    Lines,
+    LineStrip
+};
+
+struct RenderPipelineState {
+    bool depthTest = true;
+    bool depthWrite = true;
+    bool blend = true;
+    bool cullBack = false;
+    bool alphaTest = false;
+    float alphaRef = 0.0f;
+    uint32_t srcBlend = 0x0302; // GL_SRC_ALPHA
+    uint32_t dstBlend = 0x0303; // GL_ONE_MINUS_SRC_ALPHA
+};
+
 struct FrameStats {
     uint32_t drawCalls3D = 0;
     uint32_t drawCalls2D = 0;
@@ -108,10 +151,29 @@ public:
     virtual void ApplyOptions(const GraphicsOptions& opts) = 0;
 
     virtual TextureHandle CreateTexture(const TextureDesc& desc) = 0;
+    virtual void UpdateTextureRGBA(TextureHandle handle, int width, int height, const uint8_t* rgbaPixels) {
+        (void)handle; (void)width; (void)height; (void)rgbaPixels;
+    }
     virtual void DestroyTexture(TextureHandle handle) = 0;
 
     virtual MeshHandle CreateMesh(const MeshDesc& desc) = 0;
+    virtual void UpdateMeshVertices(MeshHandle handle, const std::vector<VertexPNUC>& vertices) {
+        (void)handle; (void)vertices;
+    }
     virtual void DestroyMesh(MeshHandle handle) = 0;
+
+    virtual void SetPipelineState(const RenderPipelineState& state) {
+        (void)state;
+    }
+    virtual void SetViewport(int x, int y, int width, int height) {
+        (void)x; (void)y; (void)width; (void)height;
+    }
+    virtual void ClearBuffers(bool color, bool depth, const float rgba[4]) {
+        (void)color; (void)depth; (void)rgba;
+    }
+    virtual void SetCameraMatrices(const CameraState& camera) {
+        (void)camera;
+    }
 
     virtual void BeginFrame(
         const CameraState& camera,
@@ -119,7 +181,30 @@ public:
         const float clearRgba[4]) = 0;
     virtual void DrawMesh(const DrawMeshCmd& cmd) = 0;
     virtual void DrawQuad2D(const DrawQuad2DCmd& cmd) = 0;
+    virtual void DrawIm2D(
+        PrimType prim,
+        const Im2DVertex* verts,
+        uint32_t vertCount,
+        const uint16_t* indices,
+        uint32_t indexCount,
+        TextureHandle texture) {
+        (void)prim; (void)verts; (void)vertCount; (void)indices; (void)indexCount; (void)texture;
+    }
+    virtual void DrawIm3D(
+        PrimType prim,
+        const Im3DVertex* verts,
+        uint32_t vertCount,
+        const uint16_t* indices,
+        uint32_t indexCount,
+        const float modelMatrix[16],
+        TextureHandle texture) {
+        (void)prim; (void)verts; (void)vertCount; (void)indices; (void)indexCount; (void)modelMatrix; (void)texture;
+    }
     virtual void EndFrame() = 0;
+
+    virtual int Width() const { return 640; }
+    virtual int Height() const { return 480; }
+    virtual TextureHandle DefaultWhiteTexture() const { return 0; }
 
     virtual bool ReadbackFramebufferRGBA(std::vector<uint8_t>& outRgba, int& outW, int& outH) = 0;
 

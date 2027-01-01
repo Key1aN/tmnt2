@@ -84,7 +84,18 @@ FetchContent_Declare(
     GIT_SHALLOW TRUE
 )
 
+FetchContent_Declare(
+    pl_mpeg_src
+    GIT_REPOSITORY https://github.com/phoboslab/pl_mpeg.git
+    GIT_TAG c871f2be022ece7ef4f64230b4fb8e1fb9eb6023
+)
+
 FetchContent_MakeAvailable(nlohmann_json SDL3 luau_src)
+
+FetchContent_GetProperties(pl_mpeg_src)
+if(NOT pl_mpeg_src_POPULATED)
+    FetchContent_Populate(pl_mpeg_src)
+endif()
 
 FetchContent_GetProperties(enet_src)
 if(NOT enet_src_POPULATED)
@@ -238,6 +249,11 @@ add_library(opennexus_core STATIC
     Core/SemVer.cpp
     Math/DetMath.cpp
     Compat/RwMathOps.cpp
+    Compat/RwCompatCore.cpp
+    Compat/RwCompatWorld.cpp
+    Compat/RwCompatHAnim.cpp
+    Compat/RwCompatRt2d.cpp
+    Video/OnxMoviePlayer.cpp
     Mod/ModManifest.cpp
     Mod/ModRegistry.cpp
     Vfs/VirtualFileSystem.cpp
@@ -292,6 +308,7 @@ add_library(opennexus_core STATIC
 target_include_directories(opennexus_core PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${stb_src_SOURCE_DIR}"
+    "${pl_mpeg_src_SOURCE_DIR}"
 )
 target_compile_definitions(opennexus_core PUBLIC
     OPENNEXUS_REPO_SCHEMAS_DIR="${CMAKE_SOURCE_DIR}/schemas"
@@ -365,6 +382,54 @@ else()
         "${imgui_src_SOURCE_DIR}/backends"
     )
     target_link_libraries(imgui PUBLIC SDL3::SDL3-static)
+
+    file(GLOB_RECURSE ONX_GAME_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/src/Game/*.cpp"
+    )
+    list(FILTER ONX_GAME_SOURCES EXCLUDE REGEX "/Game/Sequence/Test/")
+
+    file(GLOB_RECURSE ONX_SYS_COMMON_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/src/System/Common/*.cpp"
+    )
+    list(FILTER ONX_SYS_COMMON_SOURCES EXCLUDE REGEX "/System/Common/Sound/")
+
+    file(GLOB_RECURSE ONX_SYS_ONX_SOURCES CONFIGURE_DEPENDS
+        "${CMAKE_SOURCE_DIR}/src/System/OpenNexus/*.cpp"
+    )
+
+    add_executable(OpenNexus
+        Runtime/OnxMain.cpp
+        Runtime/OnxRuntime.cpp
+        ${ONX_GAME_SOURCES}
+        ${ONX_SYS_COMMON_SOURCES}
+        ${ONX_SYS_ONX_SOURCES}
+    )
+    target_include_directories(OpenNexus PRIVATE
+        "${CMAKE_SOURCE_DIR}/src"
+        "${CMAKE_CURRENT_SOURCE_DIR}/Compat/RwCompat"
+        "${CMAKE_CURRENT_SOURCE_DIR}"
+    )
+    target_compile_definitions(OpenNexus PRIVATE
+        TARGET_OPENNEXUS
+        OPENNEXUS_NO_RWSDK
+    )
+    target_link_libraries(OpenNexus PRIVATE
+        opennexus_core
+        SDL3::SDL3-static
+    )
+    if(MSVC)
+        target_compile_options(OpenNexus PRIVATE /W1 /Zc:strictStrings- /utf-8 /EHsc /fp:precise)
+        target_compile_definitions(OpenNexus PRIVATE _CRT_SECURE_NO_WARNINGS NOMINMAX WIN32_LEAN_AND_MEAN)
+    else()
+        target_compile_options(OpenNexus PRIVATE -w -fpermissive -ffp-contract=off -fno-fast-math)
+    endif()
+    target_precompile_headers(OpenNexus PRIVATE "${CMAKE_SOURCE_DIR}/src/Game/pch.hpp")
+    set_source_files_properties(
+        Runtime/OnxMain.cpp
+        Runtime/OnxRuntime.cpp
+        ${ONX_SYS_ONX_SOURCES}
+        PROPERTIES SKIP_PRECOMPILE_HEADERS TRUE
+    )
 
     add_executable(OpenNexus-Launcher
         Launcher/main.cpp

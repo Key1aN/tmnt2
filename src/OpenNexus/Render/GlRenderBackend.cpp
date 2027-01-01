@@ -29,12 +29,19 @@ using GLsizeiptr = std::ptrdiff_t;
 
 constexpr GLenum kGL_DEPTH_BUFFER_BIT = 0x00000100;
 constexpr GLenum kGL_COLOR_BUFFER_BIT = 0x00004000;
+constexpr GLenum kGL_LINES = 0x0001;
+constexpr GLenum kGL_LINE_STRIP = 0x0003;
 constexpr GLenum kGL_TRIANGLES = 0x0004;
+constexpr GLenum kGL_TRIANGLE_STRIP = 0x0005;
+constexpr GLenum kGL_TRIANGLE_FAN = 0x0006;
+constexpr GLenum kGL_UNSIGNED_SHORT = 0x1403;
 constexpr GLenum kGL_UNSIGNED_INT = 0x1405;
 constexpr GLenum kGL_UNSIGNED_BYTE = 0x1401;
 constexpr GLenum kGL_FLOAT = 0x1406;
 constexpr GLenum kGL_RGBA = 0x1908;
 constexpr GLenum kGL_DEPTH_TEST = 0x0B71;
+constexpr GLenum kGL_CULL_FACE = 0x0B44;
+constexpr GLenum kGL_BACK = 0x0405;
 constexpr GLenum kGL_BLEND = 0x0BE2;
 constexpr GLenum kGL_SRC_ALPHA = 0x0302;
 constexpr GLenum kGL_ONE_MINUS_SRC_ALPHA = 0x0303;
@@ -51,6 +58,7 @@ constexpr GLenum kGL_TEXTURE0 = 0x84C0;
 constexpr GLenum kGL_ARRAY_BUFFER = 0x8892;
 constexpr GLenum kGL_ELEMENT_ARRAY_BUFFER = 0x8893;
 constexpr GLenum kGL_STATIC_DRAW = 0x88E4;
+constexpr GLenum kGL_DYNAMIC_DRAW = 0x88E8;
 constexpr GLenum kGL_FRAGMENT_SHADER = 0x8B30;
 constexpr GLenum kGL_VERTEX_SHADER = 0x8B31;
 constexpr GLenum kGL_COMPILE_STATUS = 0x8B81;
@@ -70,6 +78,8 @@ struct GlProcs {
     void (ONX_GLAPI* Clear)(GLbitfield) = nullptr;
     void (ONX_GLAPI* Enable)(GLenum) = nullptr;
     void (ONX_GLAPI* Disable)(GLenum) = nullptr;
+    void (ONX_GLAPI* DepthMask)(GLboolean) = nullptr;
+    void (ONX_GLAPI* CullFace)(GLenum) = nullptr;
     void (ONX_GLAPI* BlendFunc)(GLenum, GLenum) = nullptr;
     void (ONX_GLAPI* ReadPixels)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, void*) = nullptr;
     void (ONX_GLAPI* GenTextures)(GLsizei, GLuint*) = nullptr;
@@ -78,10 +88,12 @@ struct GlProcs {
     void (ONX_GLAPI* ActiveTexture)(GLenum) = nullptr;
     void (ONX_GLAPI* TexParameteri)(GLenum, GLenum, GLint) = nullptr;
     void (ONX_GLAPI* TexImage2D)(GLenum, GLint, GLint, GLsizei, GLsizei, GLint, GLenum, GLenum, const void*) = nullptr;
+    void (ONX_GLAPI* TexSubImage2D)(GLenum, GLint, GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, const void*) = nullptr;
     void (ONX_GLAPI* GenBuffers)(GLsizei, GLuint*) = nullptr;
     void (ONX_GLAPI* DeleteBuffers)(GLsizei, const GLuint*) = nullptr;
     void (ONX_GLAPI* BindBuffer)(GLenum, GLuint) = nullptr;
     void (ONX_GLAPI* BufferData)(GLenum, GLsizeiptr, const void*, GLenum) = nullptr;
+    void (ONX_GLAPI* BufferSubData)(GLenum, GLsizeiptr, GLsizeiptr, const void*) = nullptr;
     void (ONX_GLAPI* GenVertexArrays)(GLsizei, GLuint*) = nullptr;
     void (ONX_GLAPI* DeleteVertexArrays)(GLsizei, const GLuint*) = nullptr;
     void (ONX_GLAPI* BindVertexArray)(GLuint) = nullptr;
@@ -105,6 +117,7 @@ struct GlProcs {
     void (ONX_GLAPI* Uniform3f)(GLint, GLfloat, GLfloat, GLfloat) = nullptr;
     void (ONX_GLAPI* Uniform4f)(GLint, GLfloat, GLfloat, GLfloat, GLfloat) = nullptr;
     void (ONX_GLAPI* UniformMatrix4fv)(GLint, GLsizei, GLboolean, const GLfloat*) = nullptr;
+    void (ONX_GLAPI* DrawArrays)(GLenum, GLint, GLsizei) = nullptr;
     void (ONX_GLAPI* DrawElements)(GLenum, GLsizei, GLenum, const void*) = nullptr;
     void (ONX_GLAPI* GenFramebuffers)(GLsizei, GLuint*) = nullptr;
     void (ONX_GLAPI* DeleteFramebuffers)(GLsizei, const GLuint*) = nullptr;
@@ -129,6 +142,8 @@ struct GlProcs {
                Load(Clear, "glClear") &&
                Load(Enable, "glEnable") &&
                Load(Disable, "glDisable") &&
+               Load(DepthMask, "glDepthMask") &&
+               Load(CullFace, "glCullFace") &&
                Load(BlendFunc, "glBlendFunc") &&
                Load(ReadPixels, "glReadPixels") &&
                Load(GenTextures, "glGenTextures") &&
@@ -137,10 +152,12 @@ struct GlProcs {
                Load(ActiveTexture, "glActiveTexture") &&
                Load(TexParameteri, "glTexParameteri") &&
                Load(TexImage2D, "glTexImage2D") &&
+               Load(TexSubImage2D, "glTexSubImage2D") &&
                Load(GenBuffers, "glGenBuffers") &&
                Load(DeleteBuffers, "glDeleteBuffers") &&
                Load(BindBuffer, "glBindBuffer") &&
                Load(BufferData, "glBufferData") &&
+               Load(BufferSubData, "glBufferSubData") &&
                Load(GenVertexArrays, "glGenVertexArrays") &&
                Load(DeleteVertexArrays, "glDeleteVertexArrays") &&
                Load(BindVertexArray, "glBindVertexArray") &&
@@ -164,6 +181,7 @@ struct GlProcs {
                Load(Uniform3f, "glUniform3f") &&
                Load(Uniform4f, "glUniform4f") &&
                Load(UniformMatrix4fv, "glUniformMatrix4fv") &&
+               Load(DrawArrays, "glDrawArrays") &&
                Load(DrawElements, "glDrawElements") &&
                Load(GenFramebuffers, "glGenFramebuffers") &&
                Load(DeleteFramebuffers, "glDeleteFramebuffers") &&
@@ -226,12 +244,16 @@ constexpr const char* kMeshFragSrc =
     "uniform int uRimEnabled;\n"
     "uniform int uFogEnabled;\n"
     "uniform int uToneMapAces;\n"
+    "uniform int uAlphaTest;\n"
+    "uniform float uAlphaRef;\n"
     "uniform float uEmissive;\n"
     "out vec4 fragColor;\n"
     "vec3 aces(vec3 x) {\n"
     "  return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14), 0.0, 1.0);\n"
     "}\n"
     "void main() {\n"
+    "  vec4 albedo = texture(uTex, vUV) * vColor * uTint;\n"
+    "  if (uAlphaTest == 1 && albedo.a < uAlphaRef) discard;\n"
     "  vec3 N = normalize(vNormal);\n"
     "  vec3 L = normalize(uKeyDir);\n"
     "  vec3 V = normalize(uEyePos - vWorldPos);\n"
@@ -242,7 +264,6 @@ constexpr const char* kMeshFragSrc =
     "  if (uHemisphereEnabled == 1) {\n"
     "    ambient = mix(uGroundColor, uSkyColor, N.y * 0.5 + 0.5);\n"
     "  }\n"
-    "  vec4 albedo = texture(uTex, vUV) * vColor * uTint;\n"
     "  vec3 lit = albedo.rgb * (ambient + uKeyColor * cel);\n"
     "  if (uRimEnabled == 1) {\n"
     "    float rim = pow(1.0 - max(dot(N, V), 0.0), 3.0);\n"
@@ -257,6 +278,78 @@ constexpr const char* kMeshFragSrc =
     "  if (uToneMapAces == 1) lit = aces(lit);\n"
     "  fragColor = vec4(lit, albedo.a);\n"
     "}\n";
+
+constexpr const char* kImVertSrc =
+#if defined(__ANDROID__)
+    "#version 300 es\nprecision highp float;\n"
+#else
+    "#version 330 core\n"
+#endif
+    "layout(location=0) in vec3 aPos;\n"
+    "layout(location=1) in vec2 aUV;\n"
+    "layout(location=2) in vec4 aColor;\n"
+    "uniform mat4 uTransform;\n"
+    "out vec2 vUV;\n"
+    "out vec4 vColor;\n"
+    "void main() {\n"
+    "  vUV = aUV;\n"
+    "  vColor = aColor;\n"
+    "  gl_Position = uTransform * vec4(aPos, 1.0);\n"
+    "}\n";
+
+constexpr const char* kImFragSrc =
+#if defined(__ANDROID__)
+    "#version 300 es\nprecision highp float;\n"
+#else
+    "#version 330 core\n"
+#endif
+    "in vec2 vUV;\n"
+    "in vec4 vColor;\n"
+    "uniform sampler2D uTex;\n"
+    "uniform int uAlphaTest;\n"
+    "uniform float uAlphaRef;\n"
+    "out vec4 fragColor;\n"
+    "void main() {\n"
+    "  vec4 c = texture(uTex, vUV) * vColor;\n"
+    "  if (uAlphaTest == 1 && c.a < uAlphaRef) discard;\n"
+    "  fragColor = c;\n"
+    "}\n";
+
+GLenum ToGlPrim(PrimType p) {
+    switch (p) {
+    case PrimType::Triangles:     return kGL_TRIANGLES;
+    case PrimType::TriangleStrip: return kGL_TRIANGLE_STRIP;
+    case PrimType::TriangleFan:   return kGL_TRIANGLE_FAN;
+    case PrimType::Lines:         return kGL_LINES;
+    case PrimType::LineStrip:     return kGL_LINE_STRIP;
+    }
+    return kGL_TRIANGLES;
+}
+
+void MakeOrtho(float out[16], float left, float right, float bottom, float top, float zNear, float zFar) {
+    std::memset(out, 0, sizeof(float) * 16);
+    out[0]  = 2.0f / (right - left);
+    out[5]  = 2.0f / (top - bottom);
+    out[10] = -2.0f / (zFar - zNear);
+    out[12] = -(right + left) / (right - left);
+    out[13] = -(top + bottom) / (top - bottom);
+    out[14] = -(zFar + zNear) / (zFar - zNear);
+    out[15] = 1.0f;
+}
+
+void MulMat4(float out[16], const float a[16], const float b[16]) {
+    float r[16]{};
+    for (int col = 0; col < 4; ++col) {
+        for (int row = 0; row < 4; ++row) {
+            r[col * 4 + row] =
+                a[0 * 4 + row] * b[col * 4 + 0] +
+                a[1 * 4 + row] * b[col * 4 + 1] +
+                a[2 * 4 + row] * b[col * 4 + 2] +
+                a[3 * 4 + row] * b[col * 4 + 3];
+        }
+    }
+    std::memcpy(out, r, sizeof(r));
+}
 
 class GlRenderBackend final : public IRenderBackend {
 public:
@@ -326,6 +419,25 @@ public:
             Shutdown();
             return false;
         }
+        if (!CompileProgram(kImVertSrc, kImFragSrc, m_imProgram, outError)) {
+            Shutdown();
+            return false;
+        }
+
+        m_gl.GenVertexArrays(1, &m_imVao);
+        m_gl.GenBuffers(1, &m_imVbo);
+        m_gl.GenBuffers(1, &m_imEbo);
+        m_gl.BindVertexArray(m_imVao);
+        m_gl.BindBuffer(kGL_ARRAY_BUFFER, m_imVbo);
+        m_gl.BindBuffer(kGL_ELEMENT_ARRAY_BUFFER, m_imEbo);
+        const GLsizei imStride = static_cast<GLsizei>(sizeof(Im2DVertex));
+        m_gl.EnableVertexAttribArray(0);
+        m_gl.VertexAttribPointer(0, 3, kGL_FLOAT, 0, imStride, reinterpret_cast<const void*>(offsetof(Im2DVertex, x)));
+        m_gl.EnableVertexAttribArray(1);
+        m_gl.VertexAttribPointer(1, 2, kGL_FLOAT, 0, imStride, reinterpret_cast<const void*>(offsetof(Im2DVertex, u)));
+        m_gl.EnableVertexAttribArray(2);
+        m_gl.VertexAttribPointer(2, 4, kGL_FLOAT, 0, imStride, reinterpret_cast<const void*>(offsetof(Im2DVertex, r)));
+        m_gl.BindVertexArray(0);
 
         // Default 1x1 white texture
         TextureDesc white;
@@ -359,6 +471,10 @@ public:
                 m_gl.DeleteTextures(1, &tex);
             }
             m_textures.clear();
+            if (m_imVao) { m_gl.DeleteVertexArrays(1, &m_imVao); m_imVao = 0; }
+            if (m_imVbo) { m_gl.DeleteBuffers(1, &m_imVbo); m_imVbo = 0; }
+            if (m_imEbo) { m_gl.DeleteBuffers(1, &m_imEbo); m_imEbo = 0; }
+            if (m_imProgram) { m_gl.DeleteProgram(m_imProgram); m_imProgram = 0; }
             if (m_program) {
                 m_gl.DeleteProgram(m_program);
                 m_program = 0;
@@ -410,6 +526,15 @@ public:
         return h;
     }
 
+    void UpdateTextureRGBA(TextureHandle handle, int width, int height, const uint8_t* rgbaPixels) override {
+        if (!rgbaPixels || width <= 0 || height <= 0) return;
+        auto it = m_textures.find(handle);
+        if (it == m_textures.end()) return;
+        m_gl.BindTexture(kGL_TEXTURE_2D, it->second);
+        m_gl.TexImage2D(kGL_TEXTURE_2D, 0, static_cast<GLint>(kGL_RGBA8),
+                        width, height, 0, kGL_RGBA, kGL_UNSIGNED_BYTE, rgbaPixels);
+    }
+
     void DestroyTexture(TextureHandle handle) override {
         if (auto it = m_textures.find(handle); it != m_textures.end()) {
             m_gl.DeleteTextures(1, &it->second);
@@ -420,6 +545,7 @@ public:
     MeshHandle CreateMesh(const MeshDesc& desc) override {
         if (desc.vertices.empty() || desc.indices.empty()) return 0;
         GpuMesh m{};
+        m.vertexCount = static_cast<std::size_t>(desc.vertices.size());
         m.indexCount = static_cast<GLsizei>(desc.indices.size());
         m_gl.GenVertexArrays(1, &m.vao);
         m_gl.GenBuffers(1, &m.vbo);
@@ -429,7 +555,7 @@ public:
         m_gl.BindBuffer(kGL_ARRAY_BUFFER, m.vbo);
         m_gl.BufferData(kGL_ARRAY_BUFFER,
                         static_cast<GLsizeiptr>(desc.vertices.size() * sizeof(VertexPNUC)),
-                        desc.vertices.data(), kGL_STATIC_DRAW);
+                        desc.vertices.data(), kGL_DYNAMIC_DRAW);
         m_gl.BindBuffer(kGL_ELEMENT_ARRAY_BUFFER, m.ebo);
         m_gl.BufferData(kGL_ELEMENT_ARRAY_BUFFER,
                         static_cast<GLsizeiptr>(desc.indices.size() * sizeof(uint32_t)),
@@ -451,6 +577,22 @@ public:
         return h;
     }
 
+    void UpdateMeshVertices(MeshHandle handle, const std::vector<VertexPNUC>& vertices) override {
+        auto it = m_meshes.find(handle);
+        if (it == m_meshes.end() || vertices.empty()) return;
+        m_gl.BindBuffer(kGL_ARRAY_BUFFER, it->second.vbo);
+        if (vertices.size() == it->second.vertexCount) {
+            m_gl.BufferSubData(kGL_ARRAY_BUFFER, 0,
+                               static_cast<GLsizeiptr>(vertices.size() * sizeof(VertexPNUC)),
+                               vertices.data());
+        } else {
+            m_gl.BufferData(kGL_ARRAY_BUFFER,
+                            static_cast<GLsizeiptr>(vertices.size() * sizeof(VertexPNUC)),
+                            vertices.data(), kGL_DYNAMIC_DRAW);
+            it->second.vertexCount = vertices.size();
+        }
+    }
+
     void DestroyMesh(MeshHandle handle) override {
         if (auto it = m_meshes.find(handle); it != m_meshes.end()) {
             m_gl.DeleteVertexArrays(1, &it->second.vao);
@@ -460,13 +602,61 @@ public:
         }
     }
 
+    void SetPipelineState(const RenderPipelineState& state) override {
+        m_pipeState = state;
+        if (state.depthTest) m_gl.Enable(kGL_DEPTH_TEST); else m_gl.Disable(kGL_DEPTH_TEST);
+        m_gl.DepthMask(state.depthWrite ? 1 : 0);
+        if (state.blend) {
+            m_gl.Enable(kGL_BLEND);
+            m_gl.BlendFunc(state.srcBlend, state.dstBlend);
+        } else {
+            m_gl.Disable(kGL_BLEND);
+        }
+        if (state.cullBack) {
+            m_gl.Enable(kGL_CULL_FACE);
+            m_gl.CullFace(kGL_BACK);
+        } else {
+            m_gl.Disable(kGL_CULL_FACE);
+        }
+    }
+
+    void SetViewport(int x, int y, int width, int height) override {
+        if (m_initialized) m_gl.Viewport(x, y, width, height);
+    }
+
+    void ClearBuffers(bool color, bool depth, const float rgba[4]) override {
+        if (!m_initialized) return;
+        if (m_offscreen) m_gl.BindFramebuffer(kGL_FRAMEBUFFER, m_fbo);
+        GLbitfield mask = 0;
+        if (color) {
+            if (rgba) m_gl.ClearColor(rgba[0], rgba[1], rgba[2], rgba[3]);
+            mask |= kGL_COLOR_BUFFER_BIT;
+        }
+        if (depth) {
+            m_gl.DepthMask(1);
+            mask |= kGL_DEPTH_BUFFER_BIT;
+        }
+        if (mask) m_gl.Clear(mask);
+    }
+
+    void SetCameraMatrices(const CameraState& camera) override {
+        m_camera = camera;
+        if (!m_initialized) return;
+        m_gl.UseProgram(m_program);
+        if (m_pipeState.depthTest) m_gl.Enable(kGL_DEPTH_TEST); else m_gl.Disable(kGL_DEPTH_TEST);
+        m_gl.UniformMatrix4fv(m_gl.GetUniformLocation(m_program, "uViewProj"), 1, 0, camera.viewProj);
+        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uEyePos"), camera.eyePos[0], camera.eyePos[1], camera.eyePos[2]);
+    }
+
     void BeginFrame(const CameraState& camera, const SceneLightState& lights, const float clearRgba[4]) override {
         m_stats = FrameStats{};
+        m_camera = camera;
         if (m_offscreen) m_gl.BindFramebuffer(kGL_FRAMEBUFFER, m_fbo);
         m_gl.Viewport(0, 0, m_width, m_height);
         m_gl.ClearColor(clearRgba[0], clearRgba[1], clearRgba[2], clearRgba[3]);
         m_gl.Clear(kGL_COLOR_BUFFER_BIT | kGL_DEPTH_BUFFER_BIT);
         m_gl.UseProgram(m_program);
+        if (m_pipeState.depthTest) m_gl.Enable(kGL_DEPTH_TEST); else m_gl.Disable(kGL_DEPTH_TEST);
 
         m_gl.UniformMatrix4fv(m_gl.GetUniformLocation(m_program, "uViewProj"), 1, 0, camera.viewProj);
         m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uEyePos"), camera.eyePos[0], camera.eyePos[1], camera.eyePos[2]);
@@ -487,6 +677,8 @@ public:
         auto it = m_meshes.find(cmd.mesh);
         if (it == m_meshes.end()) return;
 
+        m_gl.UseProgram(m_program);
+        if (m_pipeState.depthTest) m_gl.Enable(kGL_DEPTH_TEST); else m_gl.Disable(kGL_DEPTH_TEST);
         GLuint texId = 0;
         if (auto tit = m_textures.find(cmd.texture ? cmd.texture : m_defaultWhiteTex); tit != m_textures.end()) {
             texId = tit->second;
@@ -499,6 +691,9 @@ public:
                        cmd.tintRgba[0], cmd.tintRgba[1], cmd.tintRgba[2], cmd.tintRgba[3]);
         m_gl.Uniform1f(m_gl.GetUniformLocation(m_program, "uEmissive"),
                        m_opts.advanced.emissiveGlow ? cmd.emissive : 0.0f);
+        m_gl.Uniform1i(m_gl.GetUniformLocation(m_program, "uAlphaTest"),
+                       (cmd.alphaTest || m_pipeState.alphaTest) ? 1 : 0);
+        m_gl.Uniform1f(m_gl.GetUniformLocation(m_program, "uAlphaRef"), m_pipeState.alphaRef);
 
         m_gl.BindVertexArray(it->second.vao);
         m_gl.DrawElements(kGL_TRIANGLES, it->second.indexCount, kGL_UNSIGNED_INT, nullptr);
@@ -508,10 +703,121 @@ public:
         m_stats.triangles += static_cast<uint32_t>(it->second.indexCount / 3);
     }
 
-    void DrawQuad2D(const DrawQuad2DCmd&) override {
-        ++m_stats.drawCalls2D;
-        m_stats.triangles += 2;
+    void DrawQuad2D(const DrawQuad2DCmd& cmd) override {
+        if (!m_initialized) return;
+        const float r = cmd.colorRgba[0], g = cmd.colorRgba[1], b = cmd.colorRgba[2], a = cmd.colorRgba[3];
+        const Im2DVertex verts[4] = {
+            { cmd.x,         cmd.y,         0.0f, cmd.u0, cmd.v0, r, g, b, a },
+            { cmd.x + cmd.w, cmd.y,         0.0f, cmd.u1, cmd.v0, r, g, b, a },
+            { cmd.x + cmd.w, cmd.y + cmd.h, 0.0f, cmd.u1, cmd.v1, r, g, b, a },
+            { cmd.x,         cmd.y + cmd.h, 0.0f, cmd.u0, cmd.v1, r, g, b, a },
+        };
+        const uint16_t idx[6] = { 0, 1, 2, 0, 2, 3 };
+        DrawIm2D(PrimType::Triangles, verts, 4, idx, 6, cmd.texture);
     }
+
+    void DrawIm2D(
+        PrimType prim,
+        const Im2DVertex* verts,
+        uint32_t vertCount,
+        const uint16_t* indices,
+        uint32_t indexCount,
+        TextureHandle texture) override {
+        if (!m_initialized || !verts || vertCount == 0) return;
+
+        float ortho[16]{};
+        MakeOrtho(ortho, 0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, -1.0f, 1.0f);
+
+        m_gl.UseProgram(m_imProgram);
+        m_gl.Disable(kGL_DEPTH_TEST);
+        m_gl.Disable(kGL_CULL_FACE);
+        m_gl.Enable(kGL_BLEND);
+        m_gl.BlendFunc(kGL_SRC_ALPHA, kGL_ONE_MINUS_SRC_ALPHA);
+        m_gl.UniformMatrix4fv(m_gl.GetUniformLocation(m_imProgram, "uTransform"), 1, 0, ortho);
+        m_gl.Uniform1i(m_gl.GetUniformLocation(m_imProgram, "uAlphaTest"), 0);
+        m_gl.Uniform1f(m_gl.GetUniformLocation(m_imProgram, "uAlphaRef"), 0.0f);
+
+        GLuint texId = 0;
+        if (auto tit = m_textures.find(texture ? texture : m_defaultWhiteTex); tit != m_textures.end()) {
+            texId = tit->second;
+        }
+        m_gl.ActiveTexture(kGL_TEXTURE0);
+        m_gl.BindTexture(kGL_TEXTURE_2D, texId);
+        m_gl.Uniform1i(m_gl.GetUniformLocation(m_imProgram, "uTex"), 0);
+
+        m_gl.BindVertexArray(m_imVao);
+        m_gl.BindBuffer(kGL_ARRAY_BUFFER, m_imVbo);
+        m_gl.BufferData(kGL_ARRAY_BUFFER,
+                        static_cast<GLsizeiptr>(vertCount * sizeof(Im2DVertex)),
+                        verts, kGL_DYNAMIC_DRAW);
+        if (indices && indexCount > 0) {
+            m_gl.BindBuffer(kGL_ELEMENT_ARRAY_BUFFER, m_imEbo);
+            m_gl.BufferData(kGL_ELEMENT_ARRAY_BUFFER,
+                            static_cast<GLsizeiptr>(indexCount * sizeof(uint16_t)),
+                            indices, kGL_DYNAMIC_DRAW);
+            m_gl.DrawElements(ToGlPrim(prim), static_cast<GLsizei>(indexCount), kGL_UNSIGNED_SHORT, nullptr);
+            m_stats.triangles += indexCount / 3;
+        } else {
+            m_gl.DrawArrays(ToGlPrim(prim), 0, static_cast<GLsizei>(vertCount));
+            m_stats.triangles += vertCount / 3;
+        }
+        m_gl.BindVertexArray(0);
+        ++m_stats.drawCalls2D;
+    }
+
+    void DrawIm3D(
+        PrimType prim,
+        const Im3DVertex* verts,
+        uint32_t vertCount,
+        const uint16_t* indices,
+        uint32_t indexCount,
+        const float modelMatrix[16],
+        TextureHandle texture) override {
+        if (!m_initialized || !verts || vertCount == 0) return;
+
+        float mvp[16]{};
+        if (modelMatrix) {
+            MulMat4(mvp, m_camera.viewProj, modelMatrix);
+        } else {
+            std::memcpy(mvp, m_camera.viewProj, sizeof(mvp));
+        }
+
+        m_gl.UseProgram(m_imProgram);
+        m_gl.UniformMatrix4fv(m_gl.GetUniformLocation(m_imProgram, "uTransform"), 1, 0, mvp);
+        m_gl.Uniform1i(m_gl.GetUniformLocation(m_imProgram, "uAlphaTest"), m_pipeState.alphaTest ? 1 : 0);
+        m_gl.Uniform1f(m_gl.GetUniformLocation(m_imProgram, "uAlphaRef"), m_pipeState.alphaRef);
+
+        GLuint texId = 0;
+        if (auto tit = m_textures.find(texture ? texture : m_defaultWhiteTex); tit != m_textures.end()) {
+            texId = tit->second;
+        }
+        m_gl.ActiveTexture(kGL_TEXTURE0);
+        m_gl.BindTexture(kGL_TEXTURE_2D, texId);
+        m_gl.Uniform1i(m_gl.GetUniformLocation(m_imProgram, "uTex"), 0);
+
+        m_gl.BindVertexArray(m_imVao);
+        m_gl.BindBuffer(kGL_ARRAY_BUFFER, m_imVbo);
+        m_gl.BufferData(kGL_ARRAY_BUFFER,
+                        static_cast<GLsizeiptr>(vertCount * sizeof(Im3DVertex)),
+                        verts, kGL_DYNAMIC_DRAW);
+        if (indices && indexCount > 0) {
+            m_gl.BindBuffer(kGL_ELEMENT_ARRAY_BUFFER, m_imEbo);
+            m_gl.BufferData(kGL_ELEMENT_ARRAY_BUFFER,
+                            static_cast<GLsizeiptr>(indexCount * sizeof(uint16_t)),
+                            indices, kGL_DYNAMIC_DRAW);
+            m_gl.DrawElements(ToGlPrim(prim), static_cast<GLsizei>(indexCount), kGL_UNSIGNED_SHORT, nullptr);
+            m_stats.triangles += indexCount / 3;
+        } else {
+            m_gl.DrawArrays(ToGlPrim(prim), 0, static_cast<GLsizei>(vertCount));
+            m_stats.triangles += vertCount / 3;
+        }
+        m_gl.BindVertexArray(0);
+        ++m_stats.drawCalls3D;
+    }
+
+    int Width() const override { return m_width; }
+    int Height() const override { return m_height; }
+    TextureHandle DefaultWhiteTexture() const override { return m_defaultWhiteTex; }
 
     void EndFrame() override {
         if (!m_offscreen && m_window) {
@@ -538,6 +844,7 @@ private:
         GLuint vao = 0;
         GLuint vbo = 0;
         GLuint ebo = 0;
+        std::size_t vertexCount = 0;
         GLsizei indexCount = 0;
     };
 
@@ -617,9 +924,15 @@ private:
     GraphicsOptions m_opts{};
     std::string m_deviceName;
     GLuint m_program = 0;
+    GLuint m_imProgram = 0;
+    GLuint m_imVao = 0;
+    GLuint m_imVbo = 0;
+    GLuint m_imEbo = 0;
     GLuint m_fbo = 0;
     GLuint m_fboColor = 0;
     GLuint m_fboDepth = 0;
+    RenderPipelineState m_pipeState{};
+    CameraState m_camera{};
     TextureHandle m_defaultWhiteTex = 0;
     TextureHandle m_nextHandle = 1;
     std::unordered_map<TextureHandle, GLuint> m_textures;

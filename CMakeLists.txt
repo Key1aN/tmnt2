@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.26)
 
 option(OPENNEXUS_BUILD_LEGACY_ENGINE
-    "Build legacy 32-bit RenderWare/CRI TMNT2 engine" ON
+    "Build legacy 32-bit RenderWare/CRI TMNT2 engine" OFF
 )
 
 option(OPENNEXUS_BUILD_CORE

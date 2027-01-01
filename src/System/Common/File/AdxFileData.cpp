@@ -1,6 +1,12 @@
 #include "AdxFileData.hpp"
 #include "Filename.hpp"
 
+#if defined(TARGET_OPENNEXUS)
+#include "System/OpenNexus/OnxFileManager.hpp"
+#include <fstream>
+#include <filesystem>
+#endif
+
 
 #define InRange(v, begin, end) \
     (((v) >= (begin)) && ((v) < (end)))
@@ -42,6 +48,10 @@ static inline int32 GetPtID(int32 id)
 {
     ASSERT(std::strlen(pszFilename) < ADXF_FNAME_MAX);
 
+#if defined(TARGET_OPENNEXUS)
+    const auto resolved = COnxFileManager::ResolvePath(pszFilename);
+    return !resolved.empty() && std::filesystem::exists(resolved);
+#else
     char szFilename[ADXF_FNAME_MAX];
     std::strcpy(szFilename, pszFilename);
     CFilename::ConvPathPlatform(szFilename);
@@ -55,6 +65,7 @@ static inline int32 GetPtID(int32 id)
     };
 
     return false;
+#endif
 };
 
 
@@ -80,6 +91,10 @@ CAdxFileAccess::~CAdxFileAccess(void)
 
 bool CAdxFileAccess::Open(int32 id)
 {
+#if defined(TARGET_OPENNEXUS)
+    const char* name = CFilename::FullName(id);
+    return name ? Open(name) : false;
+#else
     int32 ptid = GetPtID(id);
     int32 fid = GetPtFileID(id);
 
@@ -93,11 +108,31 @@ bool CAdxFileAccess::Open(int32 id)
     };
 
     return false;
+#endif
 };
 
 
 bool CAdxFileAccess::Open(const char* pszFilename)
 {
+#if defined(TARGET_OPENNEXUS)
+    if (!pszFilename) return false;
+    std::strncpy(m_szLastFilename, pszFilename, ADXF_FNAME_MAX - 1);
+    m_szLastFilename[ADXF_FNAME_MAX - 1] = '\0';
+
+    const auto resolved = COnxFileManager::ResolvePath(pszFilename);
+    std::ifstream ifs(resolved, std::ios::binary | std::ios::ate);
+    if (!ifs.is_open())
+        return false;
+
+    const auto sz = ifs.tellg();
+    if (sz <= 0)
+        return false;
+    ifs.seekg(0, std::ios::beg);
+    m_uSize = static_cast<uint32>(sz);
+    m_pBuff = new uint8[m_uSize];
+    ifs.read(reinterpret_cast<char*>(m_pBuff), static_cast<std::streamsize>(m_uSize));
+    return ifs.gcount() == static_cast<std::streamsize>(m_uSize);
+#else
     std::strcpy(m_szLastFilename, pszFilename);
 
     m_adxf = ADXF_Open(m_szLastFilename, NULL);
@@ -108,11 +143,13 @@ bool CAdxFileAccess::Open(const char* pszFilename)
     };
 
     return false;
+#endif
 };
 
 
 void CAdxFileAccess::Read(void)
 {
+#if !defined(TARGET_OPENNEXUS)
     ASSERT(m_adxf != NULL);
 
     int32 fsizeSectors = ADXF_GetFsizeSct(m_adxf);
@@ -122,11 +159,13 @@ void CAdxFileAccess::Read(void)
     m_uSize = static_cast<uint32>(fsizeBytes);
 
     ADXF_ReadNw(m_adxf, fsizeSectors, m_pBuff);
+#endif
 };
 
 
 void CAdxFileAccess::Close(void)
 {
+#if !defined(TARGET_OPENNEXUS)
     ASSERT(m_adxf != NULL);
 
     if (m_adxf != NULL)
@@ -134,6 +173,7 @@ void CAdxFileAccess::Close(void)
         ADXF_Close(m_adxf);
         m_adxf = NULL;
     };
+#endif
 };
 
 
@@ -151,10 +191,14 @@ void CAdxFileAccess::ReleaseBuff(void)
 
 int32 CAdxFileAccess::GetStat(void) const
 {
+#if defined(TARGET_OPENNEXUS)
+    return (m_pBuff != nullptr) ? ADXF_STAT_READEND : ADXF_STAT_ERROR;
+#else
     if (m_adxf != NULL)
         return ADXF_GetStat(m_adxf);
 
     return ADXF_STAT_ERROR;
+#endif
 };
 
 

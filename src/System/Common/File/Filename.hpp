@@ -13,7 +13,7 @@
         #endif
     #endif
 
-#elif (defined(TARGET_WEB))
+#elif (defined(TARGET_WEB) || defined(TARGET_OPENNEXUS))
 
     #if (defined(TMNT2_TRIAL))
         #include "FnameTable_PC_TRIAL.hpp"
