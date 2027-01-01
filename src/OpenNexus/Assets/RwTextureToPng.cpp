@@ -150,9 +150,32 @@ bool RwTextureToPng::DecodePITexDictionary(
             pos += consumed;
         }
 
-        // Read optional trailing texture name / mask / filter bytes if present (RW 3.x format varies slightly)
+        // Parse trailing texture metadata chunk (TMNT2 RW 3.7 writes full rwID_TEXTURE 0x0006).
         std::string texName;
-        if (pos + 12 <= dictEnd && ReadU32LE(chunkBytes.data() + pos) == 0x0002u) {
+        std::string maskName;
+        uint32_t filterFlags = 0;
+        if (pos + 12 <= dictEnd && ReadU32LE(chunkBytes.data() + pos) == 0x0006u) {
+            const uint32_t texChunkSz = ReadU32LE(chunkBytes.data() + pos + 4);
+            const std::size_t texEnd = std::min<std::size_t>(dictEnd, pos + 12 + texChunkSz);
+            std::size_t tp = pos + 12;
+            int strIndex = 0;
+            while (tp + 12 <= texEnd) {
+                const uint32_t sid = ReadU32LE(chunkBytes.data() + tp);
+                const uint32_t ssz = ReadU32LE(chunkBytes.data() + tp + 4);
+                if (tp + 12 + ssz > texEnd) break;
+                if (sid == 0x0001u && ssz >= 4) {
+                    filterFlags = ReadU32LE(chunkBytes.data() + tp + 12);
+                } else if (sid == 0x0002u) {
+                    const char* s = reinterpret_cast<const char*>(chunkBytes.data() + tp + 12);
+                    std::string val(s, strnlen(s, ssz));
+                    if (strIndex == 0) texName = std::move(val);
+                    else if (strIndex == 1) maskName = std::move(val);
+                    ++strIndex;
+                }
+                tp += 12 + ssz;
+            }
+            pos = texEnd;
+        } else if (pos + 12 <= dictEnd && ReadU32LE(chunkBytes.data() + pos) == 0x0002u) {
             const uint32_t strSz = ReadU32LE(chunkBytes.data() + pos + 4);
             if (pos + 12 + strSz <= dictEnd) {
                 const char* s = reinterpret_cast<const char*>(chunkBytes.data() + pos + 12);
@@ -162,11 +185,18 @@ bool RwTextureToPng::DecodePITexDictionary(
             // Optional mask string
             if (pos + 12 <= dictEnd && ReadU32LE(chunkBytes.data() + pos) == 0x0002u) {
                 const uint32_t mSz = ReadU32LE(chunkBytes.data() + pos + 4);
-                if (pos + 12 + mSz <= dictEnd) pos += 12 + mSz;
+                if (pos + 12 + mSz <= dictEnd) {
+                    const char* ms = reinterpret_cast<const char*>(chunkBytes.data() + pos + 12);
+                    maskName = std::string(ms, strnlen(ms, mSz));
+                    pos += 12 + mSz;
+                }
             }
-            // Optional filter/addressing/flags (up to 4 bytes struct or raw bytes)
+            // Optional filter/addressing/flags
             if (pos + 12 <= dictEnd && ReadU32LE(chunkBytes.data() + pos) == 0x0001u) {
                 const uint32_t fSz = ReadU32LE(chunkBytes.data() + pos + 4);
+                if (fSz >= 4 && pos + 12 + 4 <= dictEnd) {
+                    filterFlags = ReadU32LE(chunkBytes.data() + pos + 12);
+                }
                 if (pos + 12 + fSz <= dictEnd) pos += 12 + fSz;
             }
         } else if (pos + 68 <= dictEnd) {
@@ -175,12 +205,17 @@ bool RwTextureToPng::DecodePITexDictionary(
             if (nextId != 0x0018u && nextId > 16u) {
                 const char* s = reinterpret_cast<const char*>(chunkBytes.data() + pos);
                 texName = std::string(s, strnlen(s, 32));
+                const char* ms = reinterpret_cast<const char*>(chunkBytes.data() + pos + 32);
+                maskName = std::string(ms, strnlen(ms, 32));
+                filterFlags = ReadU32LE(chunkBytes.data() + pos + 64);
                 pos += 68;
             }
         }
 
         if (gotBase) {
             baseMip.name = SanitizeFilename(texName, ti);
+            baseMip.maskName = maskName;
+            baseMip.filterFlags = filterFlags;
             outTextures.push_back(std::move(baseMip));
         }
     }

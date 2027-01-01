@@ -9,14 +9,15 @@ namespace opennexus {
 
 struct DecodedTexture {
     std::string name;
+    std::string maskName;
+    uint32_t filterFlags = 0;
     int width = 0;
     int height = 0;
-    std::vector<uint8_t> rgbaPixels;
+    std::vector<uint8_t> rgbaPixels; // width * height * 4
 };
 
 class RwTextureToPng {
 public:
-    // Decodes a RenderWare RtPITexDictionary (0x0023) chunk into RGBA8 textures.
     static bool DecodePITexDictionary(
         const std::vector<uint8_t>& chunkBytes,
         std::vector<DecodedTexture>& outTextures,

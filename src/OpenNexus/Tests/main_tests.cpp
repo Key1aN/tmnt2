@@ -958,6 +958,119 @@ void TestPhase5Systems() {
     std::filesystem::remove_all(tmp, ec);
 }
 
+void TestStage61BinaryParsers() {
+    auto tmp = std::filesystem::temp_directory_path() / "opennexus_unit_stage61";
+    std::error_code ec;
+    std::filesystem::remove_all(tmp, ec);
+    std::filesystem::create_directories(tmp, ec);
+
+    // 1. Multi-texture RtPITexDictionary (0x0023) with trailing rwID_TEXTURE (0x0006) wrapper
+    auto pushU16 = [](std::vector<uint8_t>& b, uint16_t v) {
+        b.push_back(static_cast<uint8_t>(v & 0xFF)); b.push_back(static_cast<uint8_t>((v >> 8) & 0xFF));
+    };
+    auto pushU32 = [](std::vector<uint8_t>& b, uint32_t v) {
+        for (int i = 0; i < 4; ++i) b.push_back(static_cast<uint8_t>((v >> (i * 8)) & 0xFF));
+    };
+    auto wrapChunk = [&](uint32_t id, const std::vector<uint8_t>& body) {
+        std::vector<uint8_t> c;
+        pushU32(c, id); pushU32(c, static_cast<uint32_t>(body.size())); pushU32(c, 0x1803FFFFu);
+        c.insert(c.end(), body.begin(), body.end());
+        return c;
+    };
+    auto makeStrChunk = [&](const std::string& s) {
+        std::vector<uint8_t> b(s.begin(), s.end());
+        b.push_back(0);
+        while ((b.size() & 3u) != 0) b.push_back(0);
+        return wrapChunk(0x0002u, b);
+    };
+    auto makeTexEntry = [&](const std::string& name, uint8_t r, uint8_t g, uint8_t b, uint8_t a) {
+        std::vector<uint8_t> out;
+        pushU32(out, 1); // numMips = 1
+        std::vector<uint8_t> st;
+        pushU32(st, 2); pushU32(st, 2); pushU32(st, 32); pushU32(st, 8);
+        for (int i = 0; i < 4; ++i) { st.push_back(r); st.push_back(g); st.push_back(b); st.push_back(a); }
+        auto imgBody = wrapChunk(0x0001u, st);
+        auto img = wrapChunk(0x0018u, imgBody);
+        out.insert(out.end(), img.begin(), img.end());
+        std::vector<uint8_t> texBody;
+        std::vector<uint8_t> flt; pushU32(flt, 0x00001106u);
+        auto fltC = wrapChunk(0x0001u, flt);
+        auto nameC = makeStrChunk(name);
+        auto maskC = makeStrChunk("");
+        auto extC = wrapChunk(0x0003u, {});
+        texBody.insert(texBody.end(), fltC.begin(), fltC.end());
+        texBody.insert(texBody.end(), nameC.begin(), nameC.end());
+        texBody.insert(texBody.end(), maskC.begin(), maskC.end());
+        texBody.insert(texBody.end(), extC.begin(), extC.end());
+        auto texC = wrapChunk(0x0006u, texBody);
+        out.insert(out.end(), texC.begin(), texC.end());
+        return out;
+    };
+
+    std::vector<uint8_t> dictBody;
+    pushU16(dictBody, 2); pushU16(dictBody, 1);
+    auto t0 = makeTexEntry("Title_Alpha", 255, 10, 20, 128);
+    auto t1 = makeTexEntry("Title_Beta", 30, 200, 40, 255);
+    dictBody.insert(dictBody.end(), t0.begin(), t0.end());
+    dictBody.insert(dictBody.end(), t1.begin(), t1.end());
+    auto dictChunk = wrapChunk(0x0023u, dictBody);
+
+    std::vector<DecodedTexture> decoded;
+    std::string err;
+    Expect(RwTextureToPng::DecodePITexDictionary(dictChunk, decoded, err), "DecodePITexDictionary with 0x0006");
+    Expect(decoded.size() == 2 && decoded[0].name == "Title_Alpha" && decoded[1].name == "Title_Beta",
+           "Both textures decoded with real names");
+    Expect(decoded[0].rgbaPixels[3] == 128 && decoded[1].rgbaPixels[1] == 200, "Texture alpha and color preserved");
+
+    // 2. GLB round-trip with skeleton nodes, skin (JOINTS_0, WEIGHTS_0, IBM), COLOR_0, and animation
+    ConvertedMesh rigged;
+    rigged.name = "rig_test";
+    SkeletonNode root; root.name = "root"; root.parentIndex = -1; root.translation[1] = 1.0f;
+    SkeletonNode bone; bone.name = "arm"; bone.parentIndex = 0; bone.translation[0] = 0.5f;
+    rigged.nodes = {root, bone};
+    rigged.skin.jointNodeIndices = {0, 1};
+    rigged.skin.inverseBindMatrices = {
+        1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1,
+        1,0,0,0, 0,1,0,0, 0,0,1,0, -0.5f,0,0,1
+    };
+    MeshPrimitive mp;
+    mp.materialName = "skin_mat";
+    mp.positions = {0,0,0, 1,0,0, 0,1,0};
+    mp.normals = {0,0,1, 0,0,1, 0,0,1};
+    mp.uvs = {0,0, 1,0, 0,1};
+    mp.colors = {255,0,0,255, 0,255,0,255, 0,0,255,255};
+    mp.joints = {0,0,0,0, 1,0,0,0, 0,1,0,0};
+    mp.weights = {1,0,0,0, 1,0,0,0, 0.5f,0.5f,0,0};
+    mp.indices = {0,1,2};
+    rigged.primitives.push_back(mp);
+
+    AnimationClip clip;
+    clip.name = "Wave";
+    clip.duration = 0.5f;
+    AnimChannel ch;
+    ch.targetNode = 1;
+    ch.times = {0.0f, 0.5f};
+    ch.rotations = {0,0,0,1, 0,0,0.7071f,0.7071f};
+    ch.translations = {0.5f,0,0, 0.5f,0.2f,0};
+    clip.channels.push_back(ch);
+    rigged.animations.push_back(clip);
+
+    const auto glbPath = tmp / "rigged.glb";
+    Expect(RwMeshToGlb::WriteGlb(glbPath, rigged, err), "Write rigged GLB");
+    ConvertedMesh loaded;
+    Expect(RwMeshToGlb::LoadGlbFile(glbPath, loaded, err), "Load rigged GLB");
+    Expect(loaded.nodes.size() == 2 && loaded.nodes[1].parentIndex == 0, "GLB skeleton nodes preserved");
+    Expect(loaded.skin.jointNodeIndices.size() == 2 && loaded.skin.inverseBindMatrices.size() == 32,
+           "GLB skin joints + IBM preserved");
+    Expect(loaded.primitives[0].colors.size() == 12 &&
+           loaded.primitives[0].joints.size() == 12 &&
+           loaded.primitives[0].weights.size() == 12, "GLB COLOR_0/JOINTS_0/WEIGHTS_0 preserved");
+    Expect(loaded.animations.size() == 1 && loaded.animations[0].name == "Wave" &&
+           loaded.animations[0].channels[0].times.size() == 2, "GLB animation clip preserved");
+
+    std::filesystem::remove_all(tmp, ec);
+}
+
 int RunE2E(const std::string& mode, const std::vector<std::string>& args) {
     if (mode == "lpac" && args.size() == 2) {
         std::vector<LpacChunk> chunks;
@@ -967,7 +1080,12 @@ int RunE2E(const std::string& mode, const std::vector<std::string>& args) {
             return 1;
         }
         std::filesystem::path outDir = args[1];
-        int glbOk = 0, texOk = 0;
+        int glbOk = 0, texOk = 0, animAttached = 0;
+        std::string sampleTexNames;
+        bool wrotePrimaryClump = false;
+        ConvertedMesh primaryClump;
+        std::string primaryClumpName;
+
         for (const auto& ch : chunks) {
             if (ch.type == LpacType::MODEL_BSP && ch.name == "collision") {
                 ConvertedMesh m;
@@ -985,26 +1103,116 @@ int RunE2E(const std::string& mode, const std::vector<std::string>& args) {
                 } else {
                     std::cout << "[E2E WARN] collision World parse: " << err << "\n";
                 }
-            } else if ((ch.type == LpacType::MODEL || ch.type == LpacType::MODEL_TOON) && glbOk < 4) {
+            } else if (ch.type == LpacType::MODEL || ch.type == LpacType::MODEL_TOON) {
                 ConvertedMesh m;
                 if (RwMeshToGlb::ParseRwClump(ch.payload, ch.name, m, err)) {
-                    if (RwMeshToGlb::WriteGlb(outDir / (ch.name + ".glb"), m, err)) ++glbOk;
+                    if (!wrotePrimaryClump && !m.skin.jointNodeIndices.empty()) {
+                        primaryClump = std::move(m);
+                        primaryClumpName = ch.name;
+                        wrotePrimaryClump = true;
+                    } else if (glbOk < 4) {
+                        if (RwMeshToGlb::WriteGlb(outDir / (ch.name + ".glb"), m, err)) ++glbOk;
+                    }
                 }
-            } else if ((ch.type == LpacType::TEXTURE_DICT || ch.type == LpacType::ADD_TEXTURE_DICT) && texOk == 0) {
+            } else if (ch.type == LpacType::TEXTURE_DICT || ch.type == LpacType::ADD_TEXTURE_DICT) {
                 std::vector<DecodedTexture> texs;
                 if (RwTextureToPng::DecodePITexDictionary(ch.payload, texs, err)) {
-                    for (const auto& t : texs) {
-                        RwTextureToPng::WritePngRgba(outDir / "textures" / (t.name + ".png"),
+                    for (std::size_t ti = 0; ti < texs.size(); ++ti) {
+                        const auto& t = texs[ti];
+                        const std::string fname = ch.name + "_" + t.name + ".png";
+                        RwTextureToPng::WritePngRgba(outDir / "textures" / fname,
                                                      t.rgbaPixels.data(), t.width, t.height, err);
+                        if (texOk < 5) {
+                            if (!sampleTexNames.empty()) sampleTexNames += ",";
+                            sampleTexNames += t.name;
+                        }
                         ++texOk;
                     }
                 } else {
-                    std::cout << "[E2E INFO] PITexDict '" << ch.name << "' note: " << err << "\n";
+                    std::cout << "[E2E WARN] PITexDict '" << ch.name << "' failed: " << err << "\n";
                 }
             }
         }
-        std::cout << "[E2E OK] lpac chunks=" << chunks.size() << " glb=" << glbOk << " png=" << texOk << "\n";
+
+        if (wrotePrimaryClump) {
+            for (const auto& ch : chunks) {
+                if (ch.payload.size() >= 32 &&
+                    ch.payload[0] == 0x1Bu && ch.payload[1] == 0 && ch.payload[2] == 0 && ch.payload[3] == 0) {
+                    AnimationClip clip;
+                    if (RwMeshToGlb::ParseRtAnimAnimation(ch.payload, ch.name, primaryClump, clip, err)) {
+                        primaryClump.animations.push_back(std::move(clip));
+                        ++animAttached;
+                    }
+                }
+            }
+            if (RwMeshToGlb::WriteGlb(outDir / (primaryClumpName + ".glb"), primaryClump, err)) {
+                ++glbOk;
+                int skinnedPrims = 0;
+                for (const auto& p : primaryClump.primitives) if (!p.joints.empty()) ++skinnedPrims;
+                std::cout << "[E2E OK] rigged " << primaryClumpName << ".glb"
+                          << " nodes=" << primaryClump.nodes.size()
+                          << " joints=" << primaryClump.skin.jointNodeIndices.size()
+                          << " skinnedPrims=" << skinnedPrims
+                          << " anims=" << animAttached << "\n";
+            }
+        }
+        std::cout << "[E2E OK] lpac chunks=" << chunks.size() << " glb=" << glbOk
+                  << " png=" << texOk << " sampleTex=[" << sampleTexNames << "]\n";
         return 0;
+    }
+    if (mode == "audit-all-lpacs" && args.size() == 1) {
+        std::size_t lpacs = 0, dictsOk = 0, dictsFail = 0, texTotal = 0;
+        std::size_t clumpsOk = 0, clumpsSkinned = 0, animsOk = 0, animsFail = 0;
+        std::error_code ec;
+        for (const auto& e : std::filesystem::directory_iterator(args[0], ec)) {
+            if (!e.is_regular_file(ec)) continue;
+            if (e.path().extension() != ".lpac" && e.path().extension() != ".LPAC") continue;
+            std::vector<LpacChunk> chunks;
+            std::string err;
+            if (!LpacReader::LoadFile(e.path(), chunks, err)) continue;
+            ++lpacs;
+            ConvertedMesh lastSkinned;
+            for (const auto& ch : chunks) {
+                if (ch.payload.size() < 12) continue;
+                const uint32_t top = static_cast<uint32_t>(ch.payload[0]) |
+                                     (static_cast<uint32_t>(ch.payload[1]) << 8) |
+                                     (static_cast<uint32_t>(ch.payload[2]) << 16) |
+                                     (static_cast<uint32_t>(ch.payload[3]) << 24);
+                if (top == 0x0023u) {
+                    std::vector<DecodedTexture> texs;
+                    if (RwTextureToPng::DecodePITexDictionary(ch.payload, texs, err)) {
+                        ++dictsOk;
+                        texTotal += texs.size();
+                    } else {
+                        ++dictsFail;
+                        std::cerr << "[AUDIT FAIL] PITexDict " << e.path().filename().string()
+                                  << ":" << ch.name << " -> " << err << "\n";
+                    }
+                } else if (top == 0x0010u) {
+                    ConvertedMesh m;
+                    if (RwMeshToGlb::ParseRwClump(ch.payload, ch.name, m, err)) {
+                        ++clumpsOk;
+                        if (!m.skin.jointNodeIndices.empty()) {
+                            ++clumpsSkinned;
+                            lastSkinned = std::move(m);
+                        }
+                    }
+                } else if (top == 0x001Bu) {
+                    AnimationClip clip;
+                    if (RwMeshToGlb::ParseRtAnimAnimation(ch.payload, ch.name, lastSkinned, clip, err)) {
+                        ++animsOk;
+                    } else {
+                        ++animsFail;
+                    }
+                }
+            }
+        }
+        std::cout << "[E2E OK] audit-all-lpacs lpacs=" << lpacs
+                  << " dictsOk=" << dictsOk << " dictsFail=" << dictsFail
+                  << " texTotal=" << texTotal
+                  << " clumpsOk=" << clumpsOk << " clumpsSkinned=" << clumpsSkinned
+                  << " animsOk=" << animsOk << " animsFail=" << animsFail << "\n";
+        return (dictsFail == 0 && animsFail == 0) ? 0 : 1;
     }
     if (mode == "ui" && args.size() == 2) {
         std::vector<LpacChunk> chunks;
@@ -1160,11 +1368,12 @@ int main(int argc, char* argv[]) {
     TestPhase3Systems();
     TestPhase4Systems();
     TestPhase5Systems();
+    TestStage61BinaryParsers();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) FAILED.\n";
         return 1;
     }
-    std::cout << "All OpenNexus Phase 1, 2, 3, 4 & 5 unit tests PASSED.\n";
+    std::cout << "All OpenNexus Phase 1-5 & Stage 6.1 unit tests PASSED.\n";
     return 0;
 }
