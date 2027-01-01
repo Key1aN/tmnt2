@@ -9,6 +9,8 @@
 #include "Render/RenderBackend.hpp"
 #include "Vfs/VirtualFileSystem.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -22,8 +24,34 @@ opennexus::VirtualFileSystem* g_vfs = nullptr;
 bool g_logoEnabled = false; // Unconditionally disabled in OpenNexus
 RwCamera* g_currentCamera = nullptr;
 RwTexDictionary* g_currentTexDict = nullptr;
+std::vector<RwTexDictionary*> g_allTexDicts;
 RwDebugHandler g_debugHandler = nullptr;
 RtFileSystem* g_defaultFs = nullptr;
+
+bool StrEqI(const char* a, const char* b) {
+    if (!a || !b) return false;
+    while (*a && *b) {
+        if (std::tolower(static_cast<unsigned char>(*a)) != std::tolower(static_cast<unsigned char>(*b))) {
+            return false;
+        }
+        ++a;
+        ++b;
+    }
+    return *a == '\0' && *b == '\0';
+}
+
+opennexus::TextureHandle EnsureRasterGpuHandle(RwRaster* r) {
+    if (!r) return 0;
+    if (r->gpuHandle) return r->gpuHandle;
+    if (g_backend && r->pixels && r->width > 0 && r->height > 0) {
+        opennexus::TextureDesc td;
+        td.width = r->width;
+        td.height = r->height;
+        td.rgbaPixels.assign(r->pixels, r->pixels + static_cast<std::size_t>(r->width * r->height * 4));
+        r->gpuHandle = g_backend->CreateTexture(td);
+    }
+    return r->gpuHandle;
+}
 
 // Render state mirror
 opennexus::RenderPipelineState g_pipeState{};
@@ -442,12 +470,72 @@ RwTexture* RwTextureSetName(RwTexture* texture, const RwChar* name) {
     return texture;
 }
 
-RwTexDictionary* RwTexDictionaryCreate(void) { return new RwTexDictionary{}; }
+bool OnxRwCompat_ExtractChunk(RwStream* stream, RwUInt32 expectedType1, RwUInt32 expectedType2, const RwUInt8*& outData, RwUInt32& outSize) {
+    outData = nullptr;
+    outSize = 0;
+    if (!stream || !stream->data) return false;
+
+    auto matches = [&](RwUInt32 t) {
+        return t == expectedType1 || (expectedType2 != 0 && t == expectedType2);
+    };
+
+    // Case 1: Caller already invoked RwStreamFindChunk / RwStreamReadChunkHeaderInfo,
+    // advancing stream->position 12 bytes past the chunk header.
+    if (stream->position >= 12 && stream->position <= stream->size) {
+        const RwUInt32 hdrPos = stream->position - 12;
+        const RwUInt32 hdrType = ReadU32LE(stream->data + hdrPos);
+        const RwUInt32 hdrLen = ReadU32LE(stream->data + hdrPos + 4);
+        if (matches(hdrType)) {
+            const RwUInt32 endPos = (hdrLen <= stream->size - stream->position)
+                ? (stream->position + hdrLen)
+                : stream->size;
+            outData = stream->data + hdrPos;
+            outSize = endPos - hdrPos;
+            stream->position = endPos;
+            return true;
+        }
+    }
+
+    // Case 2: stream->position sits at the start of the 12-byte chunk header.
+    if (stream->position + 12 <= stream->size) {
+        const RwUInt32 hdrType = ReadU32LE(stream->data + stream->position);
+        const RwUInt32 hdrLen = ReadU32LE(stream->data + stream->position + 4);
+        if (matches(hdrType)) {
+            const RwUInt32 availPayload = stream->size - (stream->position + 12);
+            const RwUInt32 endPos = (hdrLen <= availPayload)
+                ? (stream->position + 12 + hdrLen)
+                : stream->size;
+            outData = stream->data + stream->position;
+            outSize = endPos - stream->position;
+            stream->position = endPos;
+            return true;
+        }
+    }
+
+    // Fallback: return remaining slice.
+    if (stream->position < stream->size) {
+        outData = stream->data + stream->position;
+        outSize = stream->size - stream->position;
+        stream->position = stream->size;
+        return true;
+    }
+    return false;
+}
+
+RwTexDictionary* RwTexDictionaryCreate(void) {
+    auto* dict = new RwTexDictionary{};
+    g_allTexDicts.push_back(dict);
+    return dict;
+}
 RwBool RwTexDictionaryDestroy(RwTexDictionary* dict) {
     if (!dict) return rwFALSE;
     if (g_currentTexDict == dict) g_currentTexDict = nullptr;
+    g_allTexDicts.erase(std::remove(g_allTexDicts.begin(), g_allTexDicts.end(), dict), g_allTexDicts.end());
     for (RwInt32 i = 0; i < dict->count; ++i) {
-        RwTextureDestroy(dict->textures[i]);
+        if (dict->textures[i]) {
+            dict->textures[i]->dict = nullptr;
+            RwTextureDestroy(dict->textures[i]);
+        }
     }
     std::free(dict->textures);
     delete dict;
@@ -461,6 +549,23 @@ RwTexDictionary* RwTexDictionaryGetCurrent(void) { return g_currentTexDict; }
 
 RwTexture* RwTexDictionaryAddTexture(RwTexDictionary* dict, RwTexture* texture) {
     if (!dict || !texture) return texture;
+    if (texture->dict == dict) return texture;
+
+    // Detach from previous owner dictionary to prevent double-free / dangling pointers.
+    if (texture->dict) {
+        RwTexDictionary* prev = texture->dict;
+        for (RwInt32 i = 0; i < prev->count; ++i) {
+            if (prev->textures[i] == texture) {
+                for (RwInt32 j = i; j + 1 < prev->count; ++j) {
+                    prev->textures[j] = prev->textures[j + 1];
+                }
+                prev->textures[--prev->count] = nullptr;
+                break;
+            }
+        }
+        texture->dict = nullptr;
+    }
+
     if (dict->count >= dict->capacity) {
         const RwInt32 newCap = dict->capacity > 0 ? dict->capacity * 2 : 16;
         void* p = std::realloc(dict->textures, static_cast<std::size_t>(newCap) * sizeof(RwTexture*));
@@ -469,30 +574,50 @@ RwTexture* RwTexDictionaryAddTexture(RwTexDictionary* dict, RwTexture* texture) 
         dict->capacity = newCap;
     }
     dict->textures[dict->count++] = texture;
+    texture->dict = dict;
     return texture;
 }
 
 RwTexture* RwTexDictionaryFindNamedTexture(RwTexDictionary* dict, const RwChar* name) {
-    if (!dict || !name) return nullptr;
+    if (!dict || !name || !name[0]) return nullptr;
     for (RwInt32 i = 0; i < dict->count; ++i) {
-        if (dict->textures[i] && std::strcmp(dict->textures[i]->name, name) == 0) {
+        if (dict->textures[i] && StrEqI(dict->textures[i]->name, name)) {
             return dict->textures[i];
         }
     }
     return nullptr;
 }
 
+RwTexture* OnxRwCompat_FindTextureAnyDict(const RwChar* name) {
+    if (!name || !name[0]) return nullptr;
+    if (g_currentTexDict) {
+        if (RwTexture* t = RwTexDictionaryFindNamedTexture(g_currentTexDict, name)) {
+            return t;
+        }
+    }
+    for (auto it = g_allTexDicts.rbegin(); it != g_allTexDicts.rend(); ++it) {
+        if (*it == g_currentTexDict) continue;
+        if (RwTexture* t = RwTexDictionaryFindNamedTexture(*it, name)) {
+            return t;
+        }
+    }
+    return nullptr;
+}
+
 const RwTexDictionary* RwTexDictionaryForAllTextures(const RwTexDictionary* dict, RwTextureCallBack fpCallBack, void* pData) {
-    if (!dict || !fpCallBack) return dict;
-    for (RwInt32 i = 0; i < dict->count; ++i) {
-        if (!fpCallBack(dict->textures[i], pData)) break;
+    if (!dict || !fpCallBack || dict->count <= 0) return dict;
+    std::vector<RwTexture*> snapshot(dict->textures, dict->textures + dict->count);
+    for (RwTexture* tex : snapshot) {
+        if (!fpCallBack(tex, pData)) break;
     }
     return dict;
 }
 
 RwTexDictionary* RtPITexDictionaryStreamRead(RwStream* stream) {
-    if (!stream || !stream->data || stream->position >= stream->size) return nullptr;
-    std::vector<uint8_t> chunk(stream->data + stream->position, stream->data + stream->size);
+    const RwUInt8* ptr = nullptr;
+    RwUInt32 len = 0;
+    if (!OnxRwCompat_ExtractChunk(stream, rwID_PITEXDICTIONARY, rwID_TEXDICTIONARY, ptr, len)) return nullptr;
+    std::vector<uint8_t> chunk(ptr, ptr + len);
     std::vector<opennexus::DecodedTexture> decoded;
     std::string err;
     RwTexDictionary* dict = RwTexDictionaryCreate();
@@ -543,6 +668,11 @@ RwCamera* RwCameraBeginUpdate(RwCamera* camera) {
             RwMatrix inv{};
             RwMatrixInvert(&inv, &ltm);
             RwMatrixToColMajor(view, &inv);
+            // Convert RenderWare (+Z forward) camera space to OpenGL (-Z forward).
+            view[2]  = -view[2];
+            view[6]  = -view[6];
+            view[10] = -view[10];
+            view[14] = -view[14];
             // Sync RwCamera viewMatrix
             camera->viewMatrix = inv;
         } else {
@@ -696,7 +826,7 @@ RwBool RwIm2DRenderPrimitive(RwPrimitiveType primType, RwIm2DVertex* vertices, R
         o.b = static_cast<float>((v.emissiveColor >> 16) & 0xFF) / 255.0f;
         o.a = static_cast<float>((v.emissiveColor >> 24) & 0xFF) / 255.0f;
     }
-    opennexus::TextureHandle tex = (g_boundRaster && g_boundRaster->gpuHandle) ? g_boundRaster->gpuHandle : 0;
+    opennexus::TextureHandle tex = EnsureRasterGpuHandle(g_boundRaster);
     g_backend->DrawIm2D(ToPrimType(primType), out.data(), static_cast<uint32_t>(out.size()), nullptr, 0, tex);
     return rwTRUE;
 }
@@ -720,14 +850,14 @@ void* RwIm3DTransform(RwIm3DVertex* pVerts, RwUInt32 numVerts, RwMatrix* ltm, Rw
 
 RwBool RwIm3DRenderPrimitive(RwPrimitiveType primType) {
     if (!g_backend || g_im3dVerts.empty()) return rwFALSE;
-    opennexus::TextureHandle tex = (g_boundRaster && g_boundRaster->gpuHandle) ? g_boundRaster->gpuHandle : 0;
+    opennexus::TextureHandle tex = EnsureRasterGpuHandle(g_boundRaster);
     g_backend->DrawIm3D(ToPrimType(primType), g_im3dVerts.data(), static_cast<uint32_t>(g_im3dVerts.size()), nullptr, 0, g_im3dModel, tex);
     return rwTRUE;
 }
 
 RwBool RwIm3DRenderIndexedPrimitive(RwPrimitiveType primType, RwImVertexIndex* indices, RwInt32 numIndices) {
     if (!g_backend || g_im3dVerts.empty() || !indices || numIndices <= 0) return rwFALSE;
-    opennexus::TextureHandle tex = (g_boundRaster && g_boundRaster->gpuHandle) ? g_boundRaster->gpuHandle : 0;
+    opennexus::TextureHandle tex = EnsureRasterGpuHandle(g_boundRaster);
     g_backend->DrawIm3D(ToPrimType(primType), g_im3dVerts.data(), static_cast<uint32_t>(g_im3dVerts.size()), indices, static_cast<uint32_t>(numIndices), g_im3dModel, tex);
     return rwTRUE;
 }

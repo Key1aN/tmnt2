@@ -13,6 +13,12 @@
 #include "Browser/ModCatalog.hpp"
 #include "Browser/UriHandler.hpp"
 #include "Collision/BvhCollider.hpp"
+#include "Compat/RwCompat/rpcollis.h"
+#include "Compat/RwCompat/rphanim.h"
+#include "Compat/RwCompat/rpworld.h"
+#include "Compat/RwCompat/rt2d.h"
+#include "Compat/RwCompat/rt2danim.h"
+#include "Compat/RwCompat/rwcore.h"
 #include "Converter/LegacyModConverter.hpp"
 #include "Core/SemVer.hpp"
 #include "Core/Sha256.hpp"
@@ -1421,6 +1427,146 @@ void TestStage62MaestroAndMovie() {
     Expect(!err.empty(), "Missing movie should set error message");
 }
 
+void TestPhase66Fixes() {
+    // 1. BvhCollider multi-hit QueryAllLine & QueryAllSphere with triangleIndex & surface tags
+    {
+        ConvertedMesh mesh;
+        MeshPrimitive p1;
+        p1.materialName = "water";
+        p1.positions = {-5, 2, -5,  5, 2, -5,  0, 2, 5};
+        p1.indices = {0, 1, 2};
+        MeshPrimitive p2;
+        p2.materialName = "jump";
+        p2.positions = {-5, 0, -5,  5, 0, -5,  0, 0, 5};
+        p2.indices = {0, 1, 2};
+        mesh.primitives.push_back(p1);
+        mesh.primitives.push_back(p2);
+
+        BvhCollider bvh;
+        bvh.BuildFromMesh(mesh);
+        std::vector<CollisionHit> hits;
+        bvh.QueryAllLine({0, 5, 0}, {0, -5, 0}, hits);
+        Expect(hits.size() == 2, "QueryAllLine should return both stacked triangles");
+        if (hits.size() == 2) {
+            Expect(hits[0].triangleIndex == 0 && hits[0].attribute == SurfaceAttribute::Water,
+                   "First line hit should be water triangle index 0");
+            Expect(hits[1].triangleIndex == 1 && hits[1].attribute == SurfaceAttribute::Jump,
+                   "Second line hit should be jump triangle index 1");
+        }
+        bvh.QueryAllSphere({0, 1, 0}, 2.0f, nullptr, 0, hits);
+        Expect(hits.size() == 2, "QueryAllSphere should return both triangles within radius");
+    }
+
+    // 2. Multi-dict case-insensitive texture lookup
+    {
+        RwTexDictionary* d1 = RwTexDictionaryCreate();
+        RwTexDictionary* d2 = RwTexDictionaryCreate();
+        RwTexture* t1 = RwTextureCreate(nullptr);
+        RwTextureSetName(t1, "m01t_Kabe1");
+        RwTexDictionaryAddTexture(d1, t1);
+        RwTexDictionarySetCurrent(d2);
+        RwTexture* found = OnxRwCompat_FindTextureAnyDict("M01T_KABE1");
+        Expect(found == t1, "OnxRwCompat_FindTextureAnyDict should find texture across dicts case-insensitively");
+        RwTexDictionaryDestroy(d2);
+        RwTexDictionaryDestroy(d1);
+    }
+
+    // 3. Parent -> child bone matrix propagation in RpHAnimHierarchyUpdateMatrices
+    {
+        RpHAnimHierarchy hier{};
+        hier.numNodes = 2;
+        hier.pMatrixArray = new RwMatrix[2];
+        hier.pNodeInfo = new RpHAnimNodeInfo[2];
+        hier.pParentIndices = new RwInt32[2]{-1, 0};
+        hier.pBindPose = new RwMatrix[2];
+        RwMatrixSetIdentity(&hier.pBindPose[0]);
+        RwMatrixSetIdentity(&hier.pBindPose[1]);
+        hier.pBindPose[0].pos = {10.0f, 0.0f, 0.0f};
+        hier.pBindPose[1].pos = {0.0f, 5.0f, 0.0f};
+        hier.pNodeInfo[0].nodeID = 1;
+        hier.pNodeInfo[1].nodeID = 2;
+        Expect(RpHAnimHierarchyUpdateMatrices(&hier) == rwTRUE, "RpHAnimHierarchyUpdateMatrices returns true");
+        Expect(std::fabs(hier.pMatrixArray[1].pos.x - 10.0f) < 0.001f &&
+               std::fabs(hier.pMatrixArray[1].pos.y - 5.0f) < 0.001f,
+               "Child bone matrix should inherit parent translation");
+        delete[] hier.pMatrixArray;
+        delete[] hier.pNodeInfo;
+        delete[] hier.pParentIndices;
+        delete[] hier.pBindPose;
+    }
+
+    // 4. Rt2dMaestro message queue & handler dispatch + Font width estimate
+    {
+        static int s_handled = 0;
+        s_handled = 0;
+        Rt2dMaestro maestro{};
+        maestro.internalMsgQueue = new std::vector<Rt2dMessage>();
+        Rt2dMaestroSetMessageHandler(&maestro, [](Rt2dMaestro*, Rt2dMessage* msg) -> Rt2dMessage* {
+            if (msg && msg->messageType == rt2dMESSAGETYPEBUTTONBYLABEL) ++s_handled;
+            return msg;
+        });
+        Rt2dMessage msg{};
+        msg.messageType = rt2dMESSAGETYPEBUTTONBYLABEL;
+        Rt2dMaestroPostMessages(&maestro, &msg, 1);
+        Rt2dMaestroProcessMessages(&maestro);
+        Expect(s_handled == 1, "Rt2dMaestro should dispatch posted message to handler");
+        delete static_cast<std::vector<Rt2dMessage>*>(maestro.internalMsgQueue);
+
+        const RwReal w = Rt2dFontGetStringWidth(nullptr, "TMNT2", 16.0f);
+        Expect(w > 0.0f, "Rt2dFontGetStringWidth should return positive width");
+    }
+
+    // 5. Bug A: RwStreamFindChunk + Rt2dMaestroStreamRead header rewind
+    {
+        auto pushU32 = [](std::vector<uint8_t>& v, uint32_t x) {
+            v.push_back(static_cast<uint8_t>(x & 0xFF));
+            v.push_back(static_cast<uint8_t>((x >> 8) & 0xFF));
+            v.push_back(static_cast<uint8_t>((x >> 16) & 0xFF));
+            v.push_back(static_cast<uint8_t>((x >> 24) & 0xFF));
+        };
+        std::vector<uint8_t> payload(32, 0);
+        std::vector<uint8_t> streamBuf;
+        pushU32(streamBuf, rwID_2DMAESTRO);
+        pushU32(streamBuf, static_cast<uint32_t>(payload.size()));
+        pushU32(streamBuf, 0x1C02000Au);
+        streamBuf.insert(streamBuf.end(), payload.begin(), payload.end());
+
+        RwMemory mem{streamBuf.data(), static_cast<RwUInt32>(streamBuf.size())};
+        RwStream* s = RwStreamOpen(rwSTREAMMEMORY, rwSTREAMREAD, &mem);
+        Expect(s != nullptr && RwStreamFindChunk(s, rwID_2DMAESTRO, nullptr, nullptr) == rwTRUE,
+               "RwStreamFindChunk should locate rwID_2DMAESTRO");
+        Rt2dMaestro* m = Rt2dMaestroStreamRead(s);
+        Expect(m != nullptr && m->internalTimeline != nullptr,
+               "Rt2dMaestroStreamRead should rewind 12B header after RwStreamFindChunk");
+        Rt2dMaestroDestroy(m);
+        RwStreamClose(s, nullptr);
+    }
+
+    // 6. Bug B: RwTexDictionaryForAllTextures transfer ownership without double-free
+    {
+        RwTexDictionary* src = RwTexDictionaryCreate();
+        RwTexDictionary* dst = RwTexDictionaryCreate();
+        RwTexture* a = RwTextureCreate(nullptr);
+        RwTexture* b = RwTextureCreate(nullptr);
+        RwTextureSetName(a, "tex_a");
+        RwTextureSetName(b, "tex_b");
+        RwTexDictionaryAddTexture(src, a);
+        RwTexDictionaryAddTexture(src, b);
+
+        RwTexDictionaryForAllTextures(src, [](RwTexture* tex, void* data) -> RwTexture* {
+            RwTexDictionaryAddTexture(static_cast<RwTexDictionary*>(data), tex);
+            return tex;
+        }, dst);
+        Expect(src->count == 0 && dst->count == 2,
+               "Transferring textures via RwTexDictionaryForAllTextures should move all entries safely");
+        RwTexDictionaryDestroy(src);
+        Expect(RwTexDictionaryFindNamedTexture(dst, "tex_a") == a &&
+               RwTexDictionaryFindNamedTexture(dst, "tex_b") == b,
+               "Transferred textures must remain alive after destroying source dict");
+        RwTexDictionaryDestroy(dst);
+    }
+}
+
 int main(int argc, char* argv[]) {
     if (argc >= 3 && std::strcmp(argv[1], "--e2e") == 0) {
         std::vector<std::string> rest;
@@ -1440,6 +1586,7 @@ int main(int argc, char* argv[]) {
     TestPhase5Systems();
     TestStage61BinaryParsers();
     TestStage62MaestroAndMovie();
+    TestPhase66Fixes();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) FAILED.\n";

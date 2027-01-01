@@ -56,8 +56,8 @@ void CStageBaseSequence::OnDetach(void)
 
     CGameData::Attribute().SetInteractive(false);
 
-    m_GameStage.Stop();
     cleanupState();
+    m_GameStage.Stop();
     m_GameStage.Terminate();
 
     STAGEID::VALUE stageId = CGameData::PlayParam().GetStage();

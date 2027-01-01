@@ -30,6 +30,8 @@ struct RpHAnimHierarchy {
     RwMatrix*        pMatrixArray = nullptr;
     void*            pMatrixArrayUnaligned = nullptr;
     RpHAnimNodeInfo* pNodeInfo = nullptr;
+    RwInt32*         pParentIndices = nullptr;
+    RwMatrix*        pBindPose = nullptr;
     RwFrame*         parentFrame = nullptr;
     RtAnimAnimation* currentAnim = nullptr;
     RwReal           currentTime = 0.0f;

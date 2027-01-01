@@ -450,12 +450,15 @@ struct RwRaster {
     bool     locked = false;
 };
 
+struct RwTexDictionary;
+
 struct RwTexture {
-    RwRaster* raster = nullptr;
-    char      name[32]{};
-    char      mask[32]{};
-    RwUInt32  filterAddressing = rwFILTERLINEAR;
-    RwInt32   refCount = 1;
+    RwRaster*        raster = nullptr;
+    RwTexDictionary* dict = nullptr;
+    char             name[32]{};
+    char             mask[32]{};
+    RwUInt32         filterAddressing = rwFILTERLINEAR;
+    RwInt32          refCount = 1;
 };
 
 struct RwTexDictionary {
@@ -655,3 +658,5 @@ void OnxRwCompat_SetRenderBackend(opennexus::IRenderBackend* backend);
 opennexus::IRenderBackend* OnxRwCompat_GetRenderBackend(void);
 void OnxRwCompat_SetVfs(opennexus::VirtualFileSystem* vfs);
 void OnxRwCompat_SetLogoEnabled(bool enabled);
+RwTexture* OnxRwCompat_FindTextureAnyDict(const RwChar* name);
+bool OnxRwCompat_ExtractChunk(RwStream* stream, RwUInt32 expectedType1, RwUInt32 expectedType2, const RwUInt8*& outData, RwUInt32& outSize);

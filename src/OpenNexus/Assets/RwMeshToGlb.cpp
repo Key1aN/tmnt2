@@ -213,10 +213,10 @@ void TraverseWorldSectors(
                             if (cur + triBytes <= stSz) {
                                 const uint8_t* tPtr = st + cur;
                                 for (uint32_t ti = 0; ti < numTris; ++ti) {
-                                    const uint16_t matLocal = ReadU16LE(tPtr + ti * 8 + 0);
-                                    const uint16_t i0 = ReadU16LE(tPtr + ti * 8 + 2);
-                                    const uint16_t i1 = ReadU16LE(tPtr + ti * 8 + 4);
-                                    const uint16_t i2 = ReadU16LE(tPtr + ti * 8 + 6);
+                                    const uint16_t i0 = ReadU16LE(tPtr + ti * 8 + 0);
+                                    const uint16_t i1 = ReadU16LE(tPtr + ti * 8 + 2);
+                                    const uint16_t i2 = ReadU16LE(tPtr + ti * 8 + 4);
+                                    const uint16_t matLocal = ReadU16LE(tPtr + ti * 8 + 6);
                                     if (i0 >= numVerts || i1 >= numVerts || i2 >= numVerts) continue;
 
                                     const uint32_t matIdx = matBase + matLocal;

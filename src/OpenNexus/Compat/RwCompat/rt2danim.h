@@ -36,14 +36,17 @@ struct Rt2dMessage {
     RwInt32 intParam2 = 0;
 };
 
-struct Rt2dMaestro {
-    void*      internalTimeline = nullptr; // opaque pointer to opennexus::UiTimeline
-    RwReal     currentTime = 0.0f;
-    Rt2dScene* scene = nullptr;
-};
-
+struct Rt2dMaestro;
 using Rt2dMessageHandlerCallBack = Rt2dMessage* (*)(Rt2dMaestro* maestro, Rt2dMessage* message);
 using Rt2dMaestroAnimationsCallBack = Rt2dMaestro* (*)(Rt2dMaestro* maestro, Rt2dAnim* anim, Rt2dAnimProps* props, void* data);
+
+struct Rt2dMaestro {
+    void*                      internalTimeline = nullptr; // opaque pointer to opennexus::UiTimeline
+    RwReal                     currentTime = 0.0f;
+    Rt2dScene*                 scene = nullptr;
+    Rt2dMessageHandlerCallBack messageHandler = nullptr;
+    void*                      internalMsgQueue = nullptr; // opaque std::vector<Rt2dMessage>*
+};
 
 inline RwBool Rt2dAnimOpen(void) { return rwTRUE; }
 inline RwBool Rt2dAnimClose(void) { return rwTRUE; }
@@ -62,6 +65,9 @@ RwInt32      Rt2dMaestroFindStringLabel(const Rt2dMaestro* maestro, RwUInt32 ent
 inline Rt2dScene*   Rt2dMaestroGetScene(Rt2dMaestro* m) { return m ? m->scene : nullptr; }
 inline Rt2dBBox*    Rt2dMaestroGetBBox(Rt2dMaestro*) { static Rt2dBBox b{0,0,640,448}; return &b; }
 inline Rt2dMessage* Rt2dMessageHandlerDefaultCallBack(Rt2dMaestro*, Rt2dMessage* msg) { return msg; }
-inline Rt2dMaestro* Rt2dMaestroSetMessageHandler(Rt2dMaestro* m, Rt2dMessageHandlerCallBack) { return m; }
+inline Rt2dMaestro* Rt2dMaestroSetMessageHandler(Rt2dMaestro* m, Rt2dMessageHandlerCallBack cb) {
+    if (m) m->messageHandler = cb;
+    return m;
+}
 inline Rt2dMaestro* Rt2dMaestroForAllVisibleAnimations(Rt2dMaestro* m, Rt2dMaestroAnimationsCallBack, void*) { return m; }
 inline Rt2dMaestro* Rt2dMaestroForAllAnimations(Rt2dMaestro* m, Rt2dMaestroAnimationsCallBack, void*) { return m; }

@@ -24,6 +24,7 @@ RtDictSchema g_uvAnimSchema{"RpUVAnim", nullptr};
 struct OwnedMeshPrim {
     opennexus::MeshHandle gpuMesh = 0;
     opennexus::TextureHandle gpuTex = 0;
+    RpMaterial* mat = nullptr;
     opennexus::MeshDesc cpuBase;
     opennexus::MeshPrimitive sourcePrim;
     std::string materialName;
@@ -34,9 +35,13 @@ struct OwnedWorldData {
     opennexus::ConvertedMesh mesh;
     opennexus::BvhCollider bvh;
     std::vector<OwnedMeshPrim> gpuPrims;
+    std::vector<RwV3d> vertices;
+    std::vector<RpTriangle> rpTriangles;
+    RpWorldSector sector{};
 };
 
 struct OwnedClumpData {
+    int refCount = 1;
     opennexus::ConvertedMesh mesh;
     std::vector<OwnedMeshPrim> gpuPrims;
     std::vector<opennexus::VertexPNUC> scratchVerts;
@@ -54,12 +59,13 @@ void RwMatrixToColMajor(float out[16], const RwMatrix* m) {
     out[12] = m->pos.x;   out[13] = m->pos.y;   out[14] = m->pos.z;   out[15] = 1.0f;
 }
 
-opennexus::TextureHandle ResolveTextureHandle(const std::string& matName) {
+opennexus::TextureHandle ResolveTextureHandle(const std::string& matName, RpMaterial* mat = nullptr) {
+    if (mat && mat->texture && mat->texture->raster && mat->texture->raster->gpuHandle) {
+        return mat->texture->raster->gpuHandle;
+    }
     if (matName.empty()) return 0;
-    if (RwTexDictionary* dict = RwTexDictionaryGetCurrent()) {
-        if (RwTexture* tex = RwTexDictionaryFindNamedTexture(dict, matName.c_str())) {
-            if (tex->raster) return tex->raster->gpuHandle;
-        }
+    if (RwTexture* tex = OnxRwCompat_FindTextureAnyDict(matName.c_str())) {
+        if (tex->raster && tex->raster->gpuHandle) return tex->raster->gpuHandle;
     }
     return 0;
 }
@@ -144,8 +150,10 @@ RwBool RpWorldDestroy(RpWorld* world) {
 }
 
 RpWorld* RpWorldStreamRead(RwStream* stream) {
-    if (!stream || !stream->data || stream->position >= stream->size) return nullptr;
-    std::vector<uint8_t> chunk(stream->data + stream->position, stream->data + stream->size);
+    const RwUInt8* ptr = nullptr;
+    RwUInt32 len = 0;
+    if (!OnxRwCompat_ExtractChunk(stream, rwID_WORLD, 0, ptr, len)) return nullptr;
+    std::vector<uint8_t> chunk(ptr, ptr + len);
     auto* world = RpWorldCreate(nullptr);
     auto* ow = static_cast<OwnedWorldData*>(world->internalWorld);
     std::string err;
@@ -154,20 +162,49 @@ RpWorld* RpWorldStreamRead(RwStream* stream) {
     if (opennexus::RwMeshToGlb::ParseRwWorld(chunk, "world", ow->mesh, err)) {
         std::vector<RpMaterial*> mats;
         for (const auto& prim : ow->mesh.primitives) {
-            ow->gpuPrims.push_back(UploadPrim(prim, backend));
+            const RwInt16 matIdx = static_cast<RwInt16>(mats.size());
             auto* mat = new RpMaterial{};
             std::strncpy(mat->name, prim.materialName.c_str(), sizeof(mat->name) - 1);
             mat->color = {prim.rgba[0], prim.rgba[1], prim.rgba[2], prim.rgba[3]};
-            if (RwTexDictionary* d = RwTexDictionaryGetCurrent()) {
-                mat->texture = RwTexDictionaryFindNamedTexture(d, prim.materialName.c_str());
-            }
+            mat->texture = OnxRwCompat_FindTextureAnyDict(prim.materialName.c_str());
             mats.push_back(mat);
+
+            OwnedMeshPrim om = UploadPrim(prim, backend);
+            om.mat = mat;
+            if (!om.gpuTex && mat->texture && mat->texture->raster) {
+                om.gpuTex = mat->texture->raster->gpuHandle;
+            }
+            ow->gpuPrims.push_back(std::move(om));
+
+            // Append collision vertices & RpTriangle records in exact BvhCollider::BuildFromMesh order.
+            for (std::size_t i = 0; i + 2 < prim.indices.size(); i += 3) {
+                const uint32_t i0 = prim.indices[i], i1 = prim.indices[i + 1], i2 = prim.indices[i + 2];
+                if ((i0 * 3 + 2) >= prim.positions.size() ||
+                    (i1 * 3 + 2) >= prim.positions.size() ||
+                    (i2 * 3 + 2) >= prim.positions.size()) {
+                    continue;
+                }
+                const uint32_t baseV = static_cast<uint32_t>(ow->vertices.size());
+                ow->vertices.push_back({prim.positions[i0 * 3], prim.positions[i0 * 3 + 1], prim.positions[i0 * 3 + 2]});
+                ow->vertices.push_back({prim.positions[i1 * 3], prim.positions[i1 * 3 + 1], prim.positions[i1 * 3 + 2]});
+                ow->vertices.push_back({prim.positions[i2 * 3], prim.positions[i2 * 3 + 1], prim.positions[i2 * 3 + 2]});
+                RpTriangle rt{};
+                rt.vertIndex[0] = static_cast<RwUInt16>(baseV & 0xFFFFu);
+                rt.vertIndex[1] = static_cast<RwUInt16>((baseV + 1u) & 0xFFFFu);
+                rt.vertIndex[2] = static_cast<RwUInt16>((baseV + 2u) & 0xFFFFu);
+                rt.matIndex = matIdx;
+                ow->rpTriangles.push_back(rt);
+            }
         }
         if (!mats.empty()) {
             world->numMaterials = static_cast<RwInt32>(mats.size());
             world->materials = static_cast<RpMaterial**>(std::malloc(mats.size() * sizeof(RpMaterial*)));
             std::memcpy(world->materials, mats.data(), mats.size() * sizeof(RpMaterial*));
         }
+        ow->sector.world = world;
+        ow->sector.boundingBox = world->boundingBox;
+        ow->sector.triangles = ow->rpTriangles.empty() ? nullptr : ow->rpTriangles.data();
+        ow->sector.numTriangles = static_cast<RwInt32>(ow->rpTriangles.size());
         ow->bvh.BuildFromMesh(ow->mesh);
     }
     return world;
@@ -182,7 +219,8 @@ RpWorld* RpWorldRender(RpWorld* world) {
     for (auto& p : ow->gpuPrims) {
         if (!p.gpuMesh) continue;
         cmd.mesh = p.gpuMesh;
-        cmd.texture = p.gpuTex ? p.gpuTex : ResolveTextureHandle(p.materialName);
+        cmd.texture = ResolveTextureHandle(p.materialName, p.mat);
+        if (!cmd.texture) cmd.texture = p.gpuTex;
         std::memcpy(cmd.tintRgba, p.tint, sizeof(p.tint));
         backend->DrawMesh(cmd);
     }
@@ -251,40 +289,36 @@ RpWorld* RpCollisionWorldForAllIntersections(
     void* data) {
     if (!world || !intersection || !callBack || !world->internalWorld) return world;
     auto* ow = static_cast<OwnedWorldData*>(world->internalWorld);
+    std::vector<opennexus::CollisionHit> hits;
+
     if (intersection->type == rpINTERSECTLINE) {
         const auto& ln = intersection->t.line;
-        opennexus::CollisionHit hit{};
-        if (ow->bvh.IntersectLine(ln.start, ln.end, hit)) {
-            RpCollisionTriangle ct{};
-            ct.normal = hit.normal;
-            ct.point = hit.point;
-            ct.index = static_cast<RwInt32>(hit.attribute);
-            RpWorldSector sec{};
-            sec.world = world;
-            callBack(intersection, &sec, &ct, hit.t, data);
-        }
+        ow->bvh.QueryAllLine(ln.start, ln.end, hits);
     } else if (intersection->type == rpINTERSECTSPHERE) {
         const auto& sp = intersection->t.sphere;
-        opennexus::CollisionHit hit{};
-        if (ow->bvh.IntersectSphere(sp.center, sp.radius, nullptr, 0, hit, nullptr)) {
-            RpCollisionTriangle ct{};
-            ct.normal = hit.normal;
-            ct.point = hit.point;
-            ct.index = static_cast<RwInt32>(hit.attribute);
-            RpWorldSector sec{};
-            sec.world = world;
-            callBack(intersection, &sec, &ct, hit.distance, data);
-        }
+        ow->bvh.QueryAllSphere(sp.center, sp.radius, nullptr, 0, hits);
     } else if (intersection->type == rpINTERSECTPOINT) {
-        opennexus::CollisionHit hit{};
-        if (ow->bvh.IntersectPoint(intersection->t.point, 0.5f, hit)) {
-            RpCollisionTriangle ct{};
-            ct.normal = hit.normal;
-            ct.point = hit.point;
-            ct.index = static_cast<RwInt32>(hit.attribute);
-            RpWorldSector sec{};
-            sec.world = world;
-            callBack(intersection, &sec, &ct, hit.distance, data);
+        ow->bvh.QueryAllPoint(intersection->t.point, 0.5f, hits);
+    } else if (intersection->type == rpINTERSECTBOX) {
+        ow->bvh.QueryAllBox(intersection->t.box.inf, intersection->t.box.sup, hits);
+    }
+
+    for (const auto& hit : hits) {
+        const std::size_t triIdx = hit.triangleIndex;
+        if (triIdx >= ow->rpTriangles.size()) continue;
+        const std::size_t vBase = triIdx * 3u;
+        if (vBase + 2u >= ow->vertices.size()) continue;
+
+        RpCollisionTriangle ct{};
+        ct.normal = hit.normal;
+        ct.point = hit.point;
+        ct.index = static_cast<RwInt32>(triIdx);
+        ct.vertices[0] = &ow->vertices[vBase + 0u];
+        ct.vertices[1] = &ow->vertices[vBase + 1u];
+        ct.vertices[2] = &ow->vertices[vBase + 2u];
+        const RwReal dist = (intersection->type == rpINTERSECTLINE) ? hit.t : hit.distance;
+        if (!callBack(intersection, &ow->sector, &ct, dist, data)) {
+            break;
         }
     }
     return world;
@@ -300,8 +334,10 @@ RpGeometry* RpCollisionGeometryForAllIntersections(
 
 // Clump
 RpClump* RpClumpStreamRead(RwStream* stream) {
-    if (!stream || !stream->data || stream->position >= stream->size) return nullptr;
-    std::vector<uint8_t> chunk(stream->data + stream->position, stream->data + stream->size);
+    const RwUInt8* ptr = nullptr;
+    RwUInt32 len = 0;
+    if (!OnxRwCompat_ExtractChunk(stream, rwID_CLUMP, 0, ptr, len)) return nullptr;
+    std::vector<uint8_t> chunk(ptr, ptr + len);
     auto* clump = new RpClump{};
     clump->frame = RwFrameCreate();
     auto* oc = new OwnedClumpData{};
@@ -312,18 +348,23 @@ RpClump* RpClumpStreamRead(RwStream* stream) {
     if (opennexus::RwMeshToGlb::ParseRwClump(chunk, "clump", oc->mesh, err)) {
         std::vector<RpAtomic*> atomics;
         for (const auto& prim : oc->mesh.primitives) {
-            oc->gpuPrims.push_back(UploadPrim(prim, backend));
+            auto* mat = new RpMaterial{};
+            std::strncpy(mat->name, prim.materialName.c_str(), sizeof(mat->name) - 1);
+            mat->color = {prim.rgba[0], prim.rgba[1], prim.rgba[2], prim.rgba[3]};
+            mat->texture = OnxRwCompat_FindTextureAnyDict(prim.materialName.c_str());
+
+            OwnedMeshPrim om = UploadPrim(prim, backend);
+            om.mat = mat;
+            if (!om.gpuTex && mat->texture && mat->texture->raster) {
+                om.gpuTex = mat->texture->raster->gpuHandle;
+            }
+            oc->gpuPrims.push_back(std::move(om));
+
             auto* geom = new RpGeometry{};
             geom->numVertices = static_cast<RwInt32>(prim.positions.size() / 3);
             geom->numTriangles = static_cast<RwInt32>(prim.indices.size() / 3);
             geom->numMaterials = 1;
             geom->materials = static_cast<RpMaterial**>(std::malloc(sizeof(RpMaterial*)));
-            auto* mat = new RpMaterial{};
-            std::strncpy(mat->name, prim.materialName.c_str(), sizeof(mat->name) - 1);
-            mat->color = {prim.rgba[0], prim.rgba[1], prim.rgba[2], prim.rgba[3]};
-            if (RwTexDictionary* d = RwTexDictionaryGetCurrent()) {
-                mat->texture = RwTexDictionaryFindNamedTexture(d, prim.materialName.c_str());
-            }
             geom->materials[0] = mat;
             if (!oc->mesh.skin.jointNodeIndices.empty()) {
                 geom->skin = new RpSkin{};
@@ -346,13 +387,31 @@ RpClump* RpClumpStreamRead(RwStream* stream) {
             hier->numNodes = static_cast<RwInt32>(oc->mesh.nodes.size());
             hier->pMatrixArray = new RwMatrix[static_cast<std::size_t>(hier->numNodes)];
             hier->pNodeInfo = new RpHAnimNodeInfo[static_cast<std::size_t>(hier->numNodes)];
+            hier->pParentIndices = new RwInt32[static_cast<std::size_t>(hier->numNodes)];
+            hier->pBindPose = new RwMatrix[static_cast<std::size_t>(hier->numNodes)];
             hier->parentFrame = clump->frame;
             for (RwInt32 i = 0; i < hier->numNodes; ++i) {
-                RwMatrixSetIdentity(&hier->pMatrixArray[i]);
-                hier->pNodeInfo[i].nodeID = oc->mesh.nodes[static_cast<std::size_t>(i)].hanimNodeId;
+                const auto& node = oc->mesh.nodes[static_cast<std::size_t>(i)];
+                const float x = node.rotation[0], y = node.rotation[1], z = node.rotation[2], w = node.rotation[3];
+                const float sx = node.scale[0], sy = node.scale[1], sz = node.scale[2];
+                const float xx = x * x, yy = y * y, zz = z * z;
+                const float xy = x * y, xz = x * z, yz = y * z;
+                const float wx = w * x, wy = w * y, wz = w * z;
+                RwMatrix local{};
+                RwMatrixSetIdentity(&local);
+                local.right = {(1.0f - 2.0f * (yy + zz)) * sx, (2.0f * (xy + wz)) * sx,        (2.0f * (xz - wy)) * sx};
+                local.up    = {(2.0f * (xy - wz)) * sy,        (1.0f - 2.0f * (xx + zz)) * sy, (2.0f * (yz + wx)) * sy};
+                local.at    = {(2.0f * (xz + wy)) * sz,        (2.0f * (yz - wx)) * sz,        (1.0f - 2.0f * (xx + yy)) * sz};
+                local.pos   = {node.translation[0], node.translation[1], node.translation[2]};
+                local.flags = rwMATRIXTYPENORMAL;
+                hier->pBindPose[i] = local;
+                hier->pMatrixArray[i] = local;
+                hier->pParentIndices[i] = node.parentIndex;
+                hier->pNodeInfo[i].nodeID = node.hanimNodeId;
                 hier->pNodeInfo[i].nodeIndex = i;
                 hier->pNodeInfo[i].pFrame = clump->frame;
             }
+            RpHAnimHierarchyUpdateMatrices(hier);
             clump->frame->hanimHierarchy = hier;
         }
     }
@@ -363,43 +422,89 @@ RpClump* RpClumpClone(RpClump* clump) {
     if (!clump) return nullptr;
     auto* copy = new RpClump{};
     copy->frame = RwFrameCreate();
-    if (clump->frame) copy->frame->modelling = clump->frame->modelling;
-    copy->internalData = nullptr; // shares geometry handles safely
+    if (clump->frame) {
+        copy->frame->modelling = clump->frame->modelling;
+        copy->frame->ltm = clump->frame->ltm;
+    }
+    copy->internalData = clump->internalData;
+    if (copy->internalData) {
+        static_cast<OwnedClumpData*>(copy->internalData)->refCount++;
+    }
+
+    RpHAnimHierarchy* clonedHier = nullptr;
+    if (clump->frame && clump->frame->hanimHierarchy) {
+        auto* srcHier = static_cast<RpHAnimHierarchy*>(clump->frame->hanimHierarchy);
+        clonedHier = RpHAnimHierarchyCreateFromHierarchy(
+            srcHier,
+            static_cast<RpHAnimHierarchyFlag>(srcHier->flags),
+            0);
+        if (clonedHier) {
+            clonedHier->parentFrame = copy->frame;
+            if (clonedHier->pNodeInfo) {
+                for (RwInt32 i = 0; i < clonedHier->numNodes; ++i) {
+                    clonedHier->pNodeInfo[i].pFrame = copy->frame;
+                }
+            }
+            copy->frame->hanimHierarchy = clonedHier;
+        }
+    }
+
     copy->numAtomics = clump->numAtomics;
     if (clump->numAtomics > 0) {
         copy->atomics = static_cast<RpAtomic**>(std::malloc(static_cast<std::size_t>(clump->numAtomics) * sizeof(RpAtomic*)));
-        std::memcpy(copy->atomics, clump->atomics, static_cast<std::size_t>(clump->numAtomics) * sizeof(RpAtomic*));
+        for (RwInt32 i = 0; i < clump->numAtomics; ++i) {
+            auto* srcAt = clump->atomics[i];
+            if (!srcAt) {
+                copy->atomics[i] = nullptr;
+                continue;
+            }
+            auto* dstAt = new RpAtomic{};
+            dstAt->frame = copy->frame;
+            dstAt->geometry = srcAt->geometry;
+            dstAt->boundingSphere = srcAt->boundingSphere;
+            dstAt->flags = srcAt->flags;
+            dstAt->toonEnabled = srcAt->toonEnabled;
+            dstAt->hierarchy = clonedHier;
+            copy->atomics[i] = dstAt;
+        }
     }
     return copy;
 }
 
 RwBool RpClumpDestroy(RpClump* clump) {
     if (!clump) return rwFALSE;
+    bool destroyShared = false;
     if (clump->internalData) {
         auto* oc = static_cast<OwnedClumpData*>(clump->internalData);
-        if (auto* backend = OnxRwCompat_GetRenderBackend()) {
-            for (const auto& p : oc->gpuPrims) {
-                if (p.gpuMesh) backend->DestroyMesh(p.gpuMesh);
-            }
-        }
-        delete oc;
-        for (RwInt32 i = 0; i < clump->numAtomics; ++i) {
-            if (clump->atomics[i]) {
-                if (clump->atomics[i]->geometry) {
-                    auto* g = clump->atomics[i]->geometry;
-                    for (RwInt32 m = 0; m < g->numMaterials; ++m) delete g->materials[m];
-                    std::free(g->materials);
-                    delete g->skin;
-                    delete g->toonGeo;
-                    delete g;
+        if (--oc->refCount <= 0) {
+            destroyShared = true;
+            if (auto* backend = OnxRwCompat_GetRenderBackend()) {
+                for (const auto& p : oc->gpuPrims) {
+                    if (p.gpuMesh) backend->DestroyMesh(p.gpuMesh);
                 }
-                delete clump->atomics[i];
             }
+            delete oc;
+        }
+    }
+    for (RwInt32 i = 0; i < clump->numAtomics; ++i) {
+        if (clump->atomics[i]) {
+            if (destroyShared && clump->atomics[i]->geometry) {
+                auto* g = clump->atomics[i]->geometry;
+                for (RwInt32 m = 0; m < g->numMaterials; ++m) delete g->materials[m];
+                std::free(g->materials);
+                delete g->skin;
+                delete g->toonGeo;
+                delete g;
+            }
+            delete clump->atomics[i];
         }
     }
     std::free(clump->atomics);
     if (clump->frame) {
-        delete static_cast<RpHAnimHierarchy*>(clump->frame->hanimHierarchy);
+        if (clump->frame->hanimHierarchy) {
+            RpHAnimHierarchyDestroy(static_cast<RpHAnimHierarchy*>(clump->frame->hanimHierarchy));
+            clump->frame->hanimHierarchy = nullptr;
+        }
         RwFrameDestroy(clump->frame);
     }
     delete clump;
@@ -417,7 +522,9 @@ RpClump* RpClumpRender(RpClump* clump) {
     }
 
     // Optional CPU skinning when HAnim hierarchy matrices + SkinData are present.
-    auto* hier = clump->frame ? static_cast<RpHAnimHierarchy*>(clump->frame->hanimHierarchy) : nullptr;
+    auto* hier = (clump->numAtomics > 0 && clump->atomics[0] && clump->atomics[0]->hierarchy)
+        ? clump->atomics[0]->hierarchy
+        : (clump->frame ? static_cast<RpHAnimHierarchy*>(clump->frame->hanimHierarchy) : nullptr);
     const bool hasSkin = hier && hier->pMatrixArray && !oc->mesh.skin.jointNodeIndices.empty() &&
                          oc->mesh.skin.inverseBindMatrices.size() >= oc->mesh.skin.jointNodeIndices.size() * 16;
 
@@ -480,7 +587,8 @@ RpClump* RpClumpRender(RpClump* clump) {
             backend->UpdateMeshVertices(p.gpuMesh, oc->scratchVerts);
         }
         cmd.mesh = p.gpuMesh;
-        cmd.texture = p.gpuTex ? p.gpuTex : ResolveTextureHandle(p.materialName);
+        cmd.texture = ResolveTextureHandle(p.materialName, p.mat);
+        if (!cmd.texture) cmd.texture = p.gpuTex;
         std::memcpy(cmd.tintRgba, p.tint, sizeof(p.tint));
         backend->DrawMesh(cmd);
     }

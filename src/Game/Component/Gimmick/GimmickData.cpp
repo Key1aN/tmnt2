@@ -72,7 +72,9 @@ CGimmickData::MAPGIMMICK_DATA_LIST* CGimmickData::GetGimmickDataList(void) const
 CGimmickData::GIMMICKDATA* CGimmickData::GetGimmickData(int32 no) const
 {
     MAPGIMMICK_DATA_LIST* pGimmickDataList = GetGimmickDataList();
-    GIMMICKDATA* pResult = reinterpret_cast<GIMMICKDATA*>(pGimmickDataList->m_aGimmickData);
+    // Use sizeof(int32) instead of m_aGimmickData to avoid 64-bit struct padding
+    // caused by MAPGIMMICK_DATA containing a pointer field.
+    GIMMICKDATA* pResult = reinterpret_cast<GIMMICKDATA*>(reinterpret_cast<char*>(pGimmickDataList) + sizeof(int32));
 
     for (int32 i = 0; i < no; ++i)
         pResult = reinterpret_cast<GIMMICKDATA*>(reinterpret_cast<char*>(pResult) + pResult->m_size);

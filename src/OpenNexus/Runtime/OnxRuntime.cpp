@@ -411,6 +411,8 @@ OnxLaunchOptions ParseLaunchArgs(int argc, char* argv[]) {
             opts.smokeFrames = std::max(0, std::atoi(argv[++i]));
         } else if (arg == "--screenshot" && i + 1 < argc) {
             opts.screenshotPath = argv[++i];
+        } else if (arg == "--inject-input" && i + 1 < argc) {
+            opts.injectInput = argv[++i];
         } else if (arg == "--width" && i + 1 < argc) {
             opts.width = std::max(320, std::atoi(argv[++i]));
         } else if (arg == "--height" && i + 1 < argc) {

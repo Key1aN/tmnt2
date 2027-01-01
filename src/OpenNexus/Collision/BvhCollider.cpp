@@ -34,6 +34,12 @@ bool AabbIntersectsSphere(const RwV3d& bmin, const RwV3d& bmax, const RwV3d& c, 
     return (dx * dx + dy * dy + dz * dz) <= (r * r);
 }
 
+bool AabbIntersectsAabb(const RwV3d& aMin, const RwV3d& aMax, const RwV3d& bMin, const RwV3d& bMax) {
+    return (aMin.x <= bMax.x && aMax.x >= bMin.x) &&
+           (aMin.y <= bMax.y && aMax.y >= bMin.y) &&
+           (aMin.z <= bMax.z && aMax.z >= bMin.z);
+}
+
 bool AabbIntersectsSegment(const RwV3d& bmin, const RwV3d& bmax, const RwV3d& start, const RwV3d& dir, float tMax) {
     float t0 = 0.0f;
     float t1 = tMax;
@@ -191,6 +197,7 @@ void BvhCollider::BuildFromMesh(const ConvertedMesh& mesh) {
             t.color = {p.rgba[0], p.rgba[1], p.rgba[2], p.rgba[3]};
             t.materialName = p.materialName;
             t.attribute = attr;
+            t.triangleIndex = static_cast<uint32_t>(tris.size());
             tris.push_back(std::move(t));
         }
     }
@@ -266,6 +273,7 @@ void BvhCollider::QuerySegment(
                 best.color = tri.color;
                 best.materialName = tri.materialName;
                 best.attribute = tri.attribute;
+                best.triangleIndex = tri.triangleIndex;
             }
         }
         return;
@@ -300,6 +308,7 @@ void BvhCollider::QuerySphere(
                     best.color = tri.color;
                     best.materialName = tri.materialName;
                     best.attribute = tri.attribute;
+                    best.triangleIndex = tri.triangleIndex;
                 }
             }
 
@@ -312,6 +321,7 @@ void BvhCollider::QuerySphere(
                     bestWall->color = tri.color;
                     bestWall->materialName = tri.materialName;
                     bestWall->attribute = tri.attribute;
+                    bestWall->triangleIndex = tri.triangleIndex;
                 }
             }
         }
@@ -344,6 +354,145 @@ bool BvhCollider::IntersectSphere(
 
 bool BvhCollider::IntersectPoint(const RwV3d& point, float maxRadius, CollisionHit& outHit) const {
     return IntersectSphere(point, maxRadius, nullptr, 0, outHit, nullptr);
+}
+
+void BvhCollider::QuerySegmentAll(
+    int nodeIdx, const RwV3d& start, const RwV3d& dir, float segLen, uint32_t flags,
+    std::vector<CollisionHit>& hits) const {
+    if (nodeIdx < 0) return;
+    const auto& n = m_nodes[nodeIdx];
+    if (!AabbIntersectsSegment(n.bmin, n.bmax, start, dir, 1.0f)) return;
+
+    if (n.count > 0) {
+        for (uint32_t i = n.start; i < n.start + n.count; ++i) {
+            const auto& tri = m_triangles[i];
+            if ((flags & kCollCheckOneWay) && tri.attribute == SurfaceAttribute::OneWay) continue;
+            float t = 0.0f;
+            if (RayTriangle(start, dir, tri, t) && t <= 1.0f) {
+                CollisionHit h{};
+                h.hit = true;
+                h.t = t;
+                h.distance = t * segLen;
+                h.point = Add(start, Scale(dir, t));
+                h.normal = tri.normal;
+                h.color = tri.color;
+                h.materialName = tri.materialName;
+                h.attribute = tri.attribute;
+                h.triangleIndex = tri.triangleIndex;
+                hits.push_back(std::move(h));
+            }
+        }
+        return;
+    }
+
+    QuerySegmentAll(n.left, start, dir, segLen, flags, hits);
+    QuerySegmentAll(n.right, start, dir, segLen, flags, hits);
+}
+
+void BvhCollider::QuerySphereAll(
+    int nodeIdx, const RwV3d& center, float radius, uint32_t flags,
+    std::vector<CollisionHit>& hits) const {
+    if (nodeIdx < 0) return;
+    const auto& n = m_nodes[nodeIdx];
+    if (!AabbIntersectsSphere(n.bmin, n.bmax, center, radius)) return;
+
+    if (n.count > 0) {
+        for (uint32_t i = n.start; i < n.start + n.count; ++i) {
+            const auto& tri = m_triangles[i];
+            if ((flags & kCollCheckOneWay) && tri.attribute == SurfaceAttribute::OneWay) continue;
+            const RwV3d pt = ClosestPointOnTriangle(center, tri.v0, tri.v1, tri.v2);
+            const RwV3d diff = Sub(center, pt);
+            const float dist = Len(diff);
+            if (dist > radius) continue;
+
+            CollisionHit h{};
+            h.hit = true;
+            h.distance = dist;
+            h.point = pt;
+            h.normal = (dist > 1e-6f) ? Scale(diff, 1.0f / dist) : tri.normal;
+            h.color = tri.color;
+            h.materialName = tri.materialName;
+            h.attribute = tri.attribute;
+            h.triangleIndex = tri.triangleIndex;
+            hits.push_back(std::move(h));
+        }
+        return;
+    }
+
+    QuerySphereAll(n.left, center, radius, flags, hits);
+    QuerySphereAll(n.right, center, radius, flags, hits);
+}
+
+void BvhCollider::QueryBoxAll(
+    int nodeIdx, const RwV3d& bmin, const RwV3d& bmax,
+    std::vector<CollisionHit>& hits) const {
+    if (nodeIdx < 0) return;
+    const auto& n = m_nodes[nodeIdx];
+    if (!AabbIntersectsAabb(n.bmin, n.bmax, bmin, bmax)) return;
+
+    if (n.count > 0) {
+        for (uint32_t i = n.start; i < n.start + n.count; ++i) {
+            const auto& tri = m_triangles[i];
+            RwV3d tmin{
+                std::min({tri.v0.x, tri.v1.x, tri.v2.x}),
+                std::min({tri.v0.y, tri.v1.y, tri.v2.y}),
+                std::min({tri.v0.z, tri.v1.z, tri.v2.z})};
+            RwV3d tmax{
+                std::max({tri.v0.x, tri.v1.x, tri.v2.x}),
+                std::max({tri.v0.y, tri.v1.y, tri.v2.y}),
+                std::max({tri.v0.z, tri.v1.z, tri.v2.z})};
+            if (!AabbIntersectsAabb(tmin, tmax, bmin, bmax)) continue;
+
+            CollisionHit h{};
+            h.hit = true;
+            h.point = TriCentroid(tri);
+            h.normal = tri.normal;
+            h.color = tri.color;
+            h.materialName = tri.materialName;
+            h.attribute = tri.attribute;
+            h.triangleIndex = tri.triangleIndex;
+            hits.push_back(std::move(h));
+        }
+        return;
+    }
+
+    QueryBoxAll(n.left, bmin, bmax, hits);
+    QueryBoxAll(n.right, bmin, bmax, hits);
+}
+
+void BvhCollider::QueryAllLine(
+    const RwV3d& start, const RwV3d& end, std::vector<CollisionHit>& outHits, uint32_t checkFlags) const {
+    outHits.clear();
+    if (m_nodes.empty()) return;
+    const RwV3d dir = Sub(end, start);
+    const float segLen = Len(dir);
+    QuerySegmentAll(0, start, dir, segLen, checkFlags, outHits);
+    std::sort(outHits.begin(), outHits.end(), [](const CollisionHit& a, const CollisionHit& b) {
+        return a.t < b.t;
+    });
+}
+
+void BvhCollider::QueryAllSphere(
+    const RwV3d& center, float radius, const RwV3d* /*velocity*/, uint32_t checkFlags,
+    std::vector<CollisionHit>& outHits) const {
+    outHits.clear();
+    if (m_nodes.empty()) return;
+    QuerySphereAll(0, center, radius, checkFlags, outHits);
+    std::sort(outHits.begin(), outHits.end(), [](const CollisionHit& a, const CollisionHit& b) {
+        return a.distance < b.distance;
+    });
+}
+
+void BvhCollider::QueryAllPoint(
+    const RwV3d& point, float maxRadius, std::vector<CollisionHit>& outHits) const {
+    QueryAllSphere(point, maxRadius, nullptr, 0, outHits);
+}
+
+void BvhCollider::QueryAllBox(
+    const RwV3d& bmin, const RwV3d& bmax, std::vector<CollisionHit>& outHits) const {
+    outHits.clear();
+    if (m_nodes.empty()) return;
+    QueryBoxAll(0, bmin, bmax, outHits);
 }
 
 std::map<SurfaceAttribute, std::size_t> BvhCollider::CountByAttribute() const {

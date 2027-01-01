@@ -19,16 +19,16 @@ public:
     virtual void Update(void) = 0;
     virtual void Draw(void) = 0;
     virtual uint32 GetRwRasterLockFlag(void) const = 0;
-    bool IsEnded(void);
-    bool IsCreateSuccess(void);
+    virtual bool IsEnded(void);
+    virtual bool IsCreateSuccess(void);
     void PushRenderState(void);
     void PopRenderState(void);
     RwRaster* CreateRaster(int32 iWidth, int32 iHeight);
     MWPLY CreateHandle(char** ppWorkArea, int32 iWidth, int32 iHeight, int32 iMaxBps, bool bUsePalMode);
     void ReleaseMovieFrame(void);
     bool LoadMovieFrame(void);
-    void StartAfs(int32 partitionId, int32 fileId);
-    void StartFname(const char* pszFilename);
+    virtual void StartAfs(int32 partitionId, int32 fileId);
+    virtual void StartFname(const char* pszFilename);
     const MwsfdFrmObj& FrameObj(void) const;
 
 protected:

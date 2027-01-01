@@ -18,6 +18,8 @@ public:
 
     static opennexus::VirtualFileSystem* Vfs(void);
     static std::filesystem::path ResolvePath(const char* gamePath);
+    static std::filesystem::path ResolveById(int32 id);
+    static std::filesystem::path BaseDir(void);
 
 private:
     std::filesystem::path m_rootDir;

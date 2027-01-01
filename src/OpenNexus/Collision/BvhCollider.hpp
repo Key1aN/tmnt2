@@ -44,6 +44,7 @@ struct BvhTriangle {
     RwRGBA color{255, 255, 255, 255};
     std::string materialName;
     SurfaceAttribute attribute = SurfaceAttribute::Unknown;
+    uint32_t triangleIndex = 0;
 };
 
 struct CollisionHit {
@@ -55,6 +56,7 @@ struct CollisionHit {
     RwRGBA color{255, 255, 255, 255};
     std::string materialName;
     SurfaceAttribute attribute = SurfaceAttribute::Unknown;
+    uint32_t triangleIndex = 0;
 };
 
 class BvhCollider {
@@ -78,6 +80,29 @@ public:
 
     bool IntersectPoint(const RwV3d& point, float maxRadius, CollisionHit& outHit) const;
 
+    void QueryAllLine(
+        const RwV3d& start,
+        const RwV3d& end,
+        std::vector<CollisionHit>& outHits,
+        uint32_t checkFlags = 0) const;
+
+    void QueryAllSphere(
+        const RwV3d& center,
+        float radius,
+        const RwV3d* velocity,
+        uint32_t checkFlags,
+        std::vector<CollisionHit>& outHits) const;
+
+    void QueryAllPoint(
+        const RwV3d& point,
+        float maxRadius,
+        std::vector<CollisionHit>& outHits) const;
+
+    void QueryAllBox(
+        const RwV3d& bmin,
+        const RwV3d& bmax,
+        std::vector<CollisionHit>& outHits) const;
+
     std::size_t TriangleCount() const { return m_triangles.size(); }
     std::size_t NodeCount() const { return m_nodes.size(); }
     const std::vector<BvhTriangle>& Triangles() const { return m_triangles; }
@@ -96,6 +121,9 @@ private:
     int BuildRecursive(uint32_t start, uint32_t count);
     void QuerySegment(int nodeIdx, const RwV3d& start, const RwV3d& dir, float segLen, uint32_t flags, CollisionHit& best) const;
     void QuerySphere(int nodeIdx, const RwV3d& center, float radius, const RwV3d* vel, uint32_t flags, CollisionHit& best, CollisionHit* bestWall) const;
+    void QuerySegmentAll(int nodeIdx, const RwV3d& start, const RwV3d& dir, float segLen, uint32_t flags, std::vector<CollisionHit>& hits) const;
+    void QuerySphereAll(int nodeIdx, const RwV3d& center, float radius, uint32_t flags, std::vector<CollisionHit>& hits) const;
+    void QueryBoxAll(int nodeIdx, const RwV3d& bmin, const RwV3d& bmax, std::vector<CollisionHit>& hits) const;
 
     std::vector<BvhTriangle> m_triangles;
     std::vector<Node> m_nodes;

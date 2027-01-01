@@ -467,12 +467,14 @@ uint32 CMapCollisionModelContainer::RegistCollisionModel(RpClump* pClump,
     ASSERT(pClump);
     ASSERT(pszName);
     
+    int32 slotIdx = -1;
     MODELINFO* pModelInfo = nullptr;
 
     for (int32 i = 0; i < COUNT_OF(m_aModelInfo); ++i)
     {
         if (!m_aModelInfo[i].m_pClump)
         {
+            slotIdx = i;
             pModelInfo = &m_aModelInfo[i];
             break;
         };
@@ -490,26 +492,23 @@ uint32 CMapCollisionModelContainer::RegistCollisionModel(RpClump* pClump,
 
         ASSERT(std::strlen(pszName) < COUNT_OF(MODELINFO::m_szGimmickObjName));
         std::strcpy(pModelInfo->m_szGimmickObjName, pszName);
+        return static_cast<uint32>(slotIdx + 1);
     };
 
-    return PtrToUInt32(pModelInfo);
+    return 0;
 };
 
 
 void CMapCollisionModelContainer::RemoveCollisionModel(uint32 hAtari)
 {
-    MODELINFO* pModelInfo = reinterpret_cast<MODELINFO*>(hAtari);
+    MODELINFO* pModelInfo = (hAtari >= 1 && hAtari <= COUNT_OF(m_aModelInfo)) ? &m_aModelInfo[hAtari - 1] : nullptr;
     ASSERT(pModelInfo);
 
-    for (int32 i = 0; i < COUNT_OF(m_aModelInfo); ++i)
+    if (pModelInfo)
     {
-        if (&m_aModelInfo[i] == pModelInfo)
-        {
-            pModelInfo->m_pClump = nullptr;
-            std::memset(pModelInfo, 0x00, sizeof(*pModelInfo));
-            
-            return;
-        };
+        pModelInfo->m_pClump = nullptr;
+        std::memset(pModelInfo, 0x00, sizeof(*pModelInfo));
+        return;
     };
 
     ASSERT(false);
@@ -518,7 +517,7 @@ void CMapCollisionModelContainer::RemoveCollisionModel(uint32 hAtari)
 
 void CMapCollisionModelContainer::UpdateCollisionModel(uint32 hAtari, RwV3d* pVelocity, RwV3d* pRotation /*= nullptr*/)
 {
-    MODELINFO* pModelInfo = reinterpret_cast<MODELINFO*>(hAtari);
+    MODELINFO* pModelInfo = (hAtari >= 1 && hAtari <= COUNT_OF(m_aModelInfo)) ? &m_aModelInfo[hAtari - 1] : nullptr;
     ASSERT(pModelInfo);
 
     if (pModelInfo && pModelInfo->m_pClump)
@@ -538,7 +537,7 @@ void CMapCollisionModelContainer::UpdateCollisionModel(uint32 hAtari, RwV3d* pVe
 
 void CMapCollisionModelContainer::SetBoundingSphereRadius(uint32 hAtari, float fRadius)
 {
-    MODELINFO* pModelInfo = reinterpret_cast<MODELINFO*>(hAtari);
+    MODELINFO* pModelInfo = (hAtari >= 1 && hAtari <= COUNT_OF(m_aModelInfo)) ? &m_aModelInfo[hAtari - 1] : nullptr;
     ASSERT(pModelInfo);
 
     if (pModelInfo)

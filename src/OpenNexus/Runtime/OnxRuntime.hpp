@@ -14,6 +14,7 @@ struct OnxLaunchOptions {
     std::string playMovie;
     int smokeFrames = 0;
     std::filesystem::path screenshotPath;
+    std::string injectInput;
     int width = 1280;
     int height = 720;
 };

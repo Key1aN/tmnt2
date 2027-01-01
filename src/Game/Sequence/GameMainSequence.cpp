@@ -207,6 +207,10 @@ void CGameMainSequence::OnMove(bool bRet, const void* pReturnValue)
                 if (!COnxFramework::GetLaunchOptions().devStage.empty())
                 {
                     CGameData::PlayParam().SetStartArea(AREAID::ID_AREA01, 0);
+                    if (CGameData::PlayParam().GetPlayerNum() == 0)
+                    {
+                        CGameData::PlayParam().AddPlayerCharacter(0, PLAYERID::ID_LEO, GAMETYPES::COSTUME_NONE);
+                    }
                     iFirstLabel = PROCLABEL_SEQ_AREAPLAY;
                 }
 #endif /* defined(TARGET_OPENNEXUS) */

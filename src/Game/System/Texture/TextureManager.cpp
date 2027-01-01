@@ -385,9 +385,16 @@ RwTexture* CTextureContainer::GetRwTexture(const char* pszName)
     ASSERT(pszName);
     
     if (m_pCurrentSet)
-        return m_pCurrentSet->Texture(pszName);
+    {
+        if (RwTexture* pTex = m_pCurrentSet->Texture(pszName))
+            return pTex;
+    };
 
+#if defined(TARGET_OPENNEXUS)
+    return OnxRwCompat_FindTextureAnyDict(pszName);
+#else
     return nullptr;
+#endif
 };
 
 

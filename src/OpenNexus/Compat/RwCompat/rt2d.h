@@ -34,6 +34,9 @@ struct Rt2dShape {
     RwInt32 nodeCount = 0;
     void*   nodes = nullptr;
 };
+struct Rt2dShapeRep {
+    RwSList* nodes = nullptr;
+};
 struct Rt2dObject {
     RwInt32     type = rt2DOBJECTTYPENULL;
     RwMatrix    mtm{};
@@ -42,11 +45,9 @@ struct Rt2dObject {
     void*       font = nullptr;
     struct {
         struct {
-            Rt2dShape* shape = nullptr;
-            RwSList*   nodes = nullptr;
-            struct {
-                RwSList* nodes = nullptr;
-            }* rep = nullptr;
+            Rt2dShape*    shape = nullptr;
+            RwSList*      nodes = nullptr;
+            Rt2dShapeRep* rep = nullptr;
         } shape;
     } data{};
 };
@@ -86,15 +87,15 @@ inline Rt2dBrush*  Rt2dBrushSetRGBA(Rt2dBrush* b, RwRGBA* c0, RwRGBA*, RwRGBA*, 
 inline Rt2dBrush*  Rt2dBrushSetTexture(Rt2dBrush* b, RwTexture* t) { if (b) b->texture = t; return b; }
 inline Rt2dBrush*  Rt2dBrushSetUV(Rt2dBrush* b, RwV2d*, RwV2d*, RwV2d*, RwV2d*) { return b; }
 inline Rt2dFont*   Rt2dFontSetPath(const RwChar*) { return nullptr; }
-inline Rt2dFont*   Rt2dFontRead(const RwChar*) { return nullptr; }
-inline RwBool      Rt2dFontDestroy(Rt2dFont*) { return rwTRUE; }
-inline RwReal      Rt2dFontGetStringWidth(Rt2dFont*, const RwChar*, RwReal) { return 0.0f; }
-inline RwReal      Rt2dFontGetHeight(Rt2dFont*) { return 16.0f; }
-inline Rt2dFont*   Rt2dFontGetFont(const RwChar*) { return nullptr; }
+Rt2dFont*          Rt2dFontRead(const RwChar* name);
+RwBool             Rt2dFontDestroy(Rt2dFont* font);
+RwReal             Rt2dFontGetStringWidth(Rt2dFont* font, const RwChar* str, RwReal height);
+inline RwReal      Rt2dFontGetHeight(Rt2dFont* f) { return f ? f->height : 16.0f; }
+Rt2dFont*          Rt2dFontGetFont(const RwChar* name);
 inline Rt2dFont*   Rt2dFontSetIntergapSpacing(Rt2dFont* f, RwReal) { return f; }
 inline void        Rt2dFontTexDictionarySet(RwTexDictionary*) {}
-inline Rt2dFont*   Rt2dFontShow(Rt2dFont*, const RwChar*, RwReal, RwV2d*, Rt2dBrush*) { return nullptr; }
-inline Rt2dFont*   Rt2dFontFlow(Rt2dFont*, RwChar*, RwReal, Rt2dBBox*, Rt2dJustificationType, Rt2dBrush*) { return nullptr; }
+Rt2dFont*          Rt2dFontShow(Rt2dFont* font, const RwChar* str, RwReal height, RwV2d* anchor, Rt2dBrush* brush);
+Rt2dFont*          Rt2dFontFlow(Rt2dFont* font, RwChar* str, RwReal height, Rt2dBBox* bbox, Rt2dJustificationType just, Rt2dBrush* brush);
 inline RwInt32     Rt2dSceneGetChildCount(Rt2dObject* s) { return s ? static_cast<Rt2dScene*>(s)->numChildren : 0; }
 inline Rt2dObject* Rt2dSceneGetChildByIndex(Rt2dObject* s, RwInt32 i) {
     auto* sc = static_cast<Rt2dScene*>(s);

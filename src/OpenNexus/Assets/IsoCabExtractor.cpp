@@ -85,7 +85,16 @@ bool ParseCabHeader(const IsoFileRange& range, CabHeader& out, std::string& outE
 
     uint8_t hdr[36];
     ifs.read(reinterpret_cast<char*>(hdr), 36);
-    if (ifs.gcount() != 36 || std::memcmp(hdr, "MSCF", 4) != 0) {
+    if (ifs.gcount() != 36) {
+        outError = "Truncated cabinet header: " + range.fileName;
+        return false;
+    }
+    if (std::memcmp(hdr, "ISc(", 4) == 0) {
+        outError = "InstallShield CAB ('ISc(') detected in " + range.fileName +
+                   " — not a Microsoft MSCF data cabinet";
+        return false;
+    }
+    if (std::memcmp(hdr, "MSCF", 4) != 0) {
         outError = "Invalid MSCF signature in cabinet: " + range.fileName;
         return false;
     }

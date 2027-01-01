@@ -35,6 +35,9 @@ CMovie::CMovie(int32 iWidth, int32 iHeight, int32 iMaxBps, bool bUsePalMode)
 
     m_sprite.SetUV(0.0f, 0.0f, u1, v1);
 
+#if defined(TARGET_OPENNEXUS)
+    m_bIsCprmHandleOK = true;
+#else
     m_mwply = CreateHandle(&m_pWorkArea, m_iMovieW, m_iMovieH, iMaxBps, bUsePalMode);
     if (m_mwply)
     {
@@ -50,11 +53,13 @@ CMovie::CMovie(int32 iWidth, int32 iHeight, int32 iMaxBps, bool bUsePalMode)
             m_pWorkArea = nullptr;
         };
     };
+#endif
 };
 
 
 CMovie::~CMovie(void)
 {
+#if !defined(TARGET_OPENNEXUS)
     if (m_mwply)
     {
         mwPlySetOutVol(m_mwply, MWSFD_OUTVOL_MIN);
@@ -69,6 +74,7 @@ CMovie::~CMovie(void)
     };
 
     mwPlyFinishSfdFx();
+#endif
 };
 
 

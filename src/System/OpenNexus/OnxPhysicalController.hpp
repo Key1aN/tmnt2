@@ -12,6 +12,7 @@ public:
     virtual void Close(void) override;
     virtual void Update(void) override;
     virtual void SetVibration(uint32 uVibMax, int32 iVibFrame) override;
+    static void SetInjectedDigital(uint32 mask);
 
 private:
     bool m_isKeyboard = false;

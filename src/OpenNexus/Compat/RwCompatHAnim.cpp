@@ -57,8 +57,10 @@ RwBool RtAnimInitialize(void) { return rwTRUE; }
 RwBool RpHAnimPluginAttach(void) { return rwTRUE; }
 
 RtAnimAnimation* RtAnimAnimationStreamRead(RwStream* stream) {
-    if (!stream || !stream->data || stream->position >= stream->size) return nullptr;
-    std::vector<uint8_t> chunk(stream->data + stream->position, stream->data + stream->size);
+    const RwUInt8* ptr = nullptr;
+    RwUInt32 len = 0;
+    if (!OnxRwCompat_ExtractChunk(stream, rwID_ANIMANIMATION, 0, ptr, len)) return nullptr;
+    std::vector<uint8_t> chunk(ptr, ptr + len);
     auto* clip = new opennexus::AnimationClip{};
     opennexus::ConvertedMesh emptySkel;
     std::string err;
@@ -90,9 +92,18 @@ RpHAnimHierarchy* RpHAnimHierarchyCreateFromHierarchy(RpHAnimHierarchy* src, RpH
     if (h->numNodes > 0) {
         h->pMatrixArray = new RwMatrix[static_cast<std::size_t>(h->numNodes)];
         h->pNodeInfo = new RpHAnimNodeInfo[static_cast<std::size_t>(h->numNodes)];
+        h->pParentIndices = new RwInt32[static_cast<std::size_t>(h->numNodes)];
+        h->pBindPose = new RwMatrix[static_cast<std::size_t>(h->numNodes)];
         std::memcpy(h->pNodeInfo, src->pNodeInfo, static_cast<std::size_t>(h->numNodes) * sizeof(RpHAnimNodeInfo));
         for (RwInt32 i = 0; i < h->numNodes; ++i) {
-            RwMatrixSetIdentity(&h->pMatrixArray[i]);
+            h->pParentIndices[i] = src->pParentIndices ? src->pParentIndices[i] : -1;
+            if (src->pBindPose) {
+                h->pBindPose[i] = src->pBindPose[i];
+                h->pMatrixArray[i] = src->pBindPose[i];
+            } else {
+                RwMatrixSetIdentity(&h->pBindPose[i]);
+                RwMatrixSetIdentity(&h->pMatrixArray[i]);
+            }
         }
     }
     return h;
@@ -100,8 +111,13 @@ RpHAnimHierarchy* RpHAnimHierarchyCreateFromHierarchy(RpHAnimHierarchy* src, RpH
 
 RwBool RpHAnimHierarchyDestroy(RpHAnimHierarchy* hierarchy) {
     if (!hierarchy) return rwFALSE;
+    if (hierarchy->parentFrame && hierarchy->parentFrame->hanimHierarchy == hierarchy) {
+        hierarchy->parentFrame->hanimHierarchy = nullptr;
+    }
     delete[] hierarchy->pMatrixArray;
     delete[] hierarchy->pNodeInfo;
+    delete[] hierarchy->pParentIndices;
+    delete[] hierarchy->pBindPose;
     delete hierarchy;
     return rwTRUE;
 }
@@ -151,39 +167,66 @@ RwBool RpHAnimHierarchyAddAnimTime(RpHAnimHierarchy* hierarchy, RwReal time) {
 RwBool RpHAnimHierarchySetKeyFrameCallBacks(RpHAnimHierarchy*, RwInt32) { return rwTRUE; }
 
 RwBool RpHAnimHierarchyUpdateMatrices(RpHAnimHierarchy* hierarchy) {
-    if (!hierarchy || !hierarchy->pMatrixArray) return rwFALSE;
-    auto* clip = hierarchy->currentAnim ? static_cast<opennexus::AnimationClip*>(hierarchy->currentAnim->internalClip) : nullptr;
-    if (!clip) return rwTRUE;
+    if (!hierarchy || !hierarchy->pMatrixArray || hierarchy->numNodes <= 0) return rwFALSE;
+    const auto n = static_cast<std::size_t>(hierarchy->numNodes);
+    std::vector<RwMatrix> locals(n);
+    for (std::size_t i = 0; i < n; ++i) {
+        if (hierarchy->pBindPose) {
+            locals[i] = hierarchy->pBindPose[i];
+        } else {
+            RwMatrixSetIdentity(&locals[i]);
+        }
+    }
 
-    const float t = hierarchy->currentTime;
-    for (const auto& ch : clip->channels) {
-        if (ch.targetNode < 0 || ch.targetNode >= hierarchy->numNodes || ch.times.empty()) continue;
-        std::size_t idx0 = 0;
-        std::size_t idx1 = 0;
-        float alpha = 0.0f;
-        if (ch.times.size() > 1) {
-            for (std::size_t k = 0; k + 1 < ch.times.size(); ++k) {
-                if (t >= ch.times[k] && t <= ch.times[k + 1]) {
-                    idx0 = k;
-                    idx1 = k + 1;
-                    const float dt = ch.times[idx1] - ch.times[idx0];
-                    alpha = dt > 1e-6f ? (t - ch.times[idx0]) / dt : 0.0f;
-                    break;
+    auto* clip = hierarchy->currentAnim ? static_cast<opennexus::AnimationClip*>(hierarchy->currentAnim->internalClip) : nullptr;
+    if (clip) {
+        const float t = hierarchy->currentTime;
+        for (const auto& ch : clip->channels) {
+            if (ch.targetNode < 0 || ch.targetNode >= hierarchy->numNodes || ch.times.empty()) continue;
+            std::size_t idx0 = 0;
+            std::size_t idx1 = 0;
+            float alpha = 0.0f;
+            if (ch.times.size() > 1) {
+                for (std::size_t k = 0; k + 1 < ch.times.size(); ++k) {
+                    if (t >= ch.times[k] && t <= ch.times[k + 1]) {
+                        idx0 = k;
+                        idx1 = k + 1;
+                        const float dt = ch.times[idx1] - ch.times[idx0];
+                        alpha = dt > 1e-6f ? (t - ch.times[idx0]) / dt : 0.0f;
+                        break;
+                    }
+                }
+                if (t >= ch.times.back()) idx0 = idx1 = ch.times.size() - 1;
+            }
+            float q[4]{0, 0, 0, 1};
+            if (idx1 * 4 + 3 < ch.rotations.size()) {
+                SlerpQuat(q, &ch.rotations[idx0 * 4], &ch.rotations[idx1 * 4], alpha);
+            }
+            float pos[3]{0, 0, 0};
+            if (idx1 * 3 + 2 < ch.translations.size()) {
+                for (int c = 0; c < 3; ++c) {
+                    pos[c] = ch.translations[idx0 * 3 + c] + (ch.translations[idx1 * 3 + c] - ch.translations[idx0 * 3 + c]) * alpha;
                 }
             }
-            if (t >= ch.times.back()) idx0 = idx1 = ch.times.size() - 1;
+            QuatToRwMatrix(locals[static_cast<std::size_t>(ch.targetNode)], q, pos);
         }
-        float q[4]{0, 0, 0, 1};
-        if (idx1 * 4 + 3 < ch.rotations.size()) {
-            SlerpQuat(q, &ch.rotations[idx0 * 4], &ch.rotations[idx1 * 4], alpha);
+    }
+
+    // Propagate local -> model-space transforms parent-to-child.
+    std::vector<uint8_t> computed(n, 0);
+    auto eval = [&](auto&& self, std::size_t i) -> void {
+        if (computed[i]) return;
+        computed[i] = 1;
+        const RwInt32 p = hierarchy->pParentIndices ? hierarchy->pParentIndices[i] : -1;
+        if (p >= 0 && p < hierarchy->numNodes && static_cast<std::size_t>(p) != i) {
+            self(self, static_cast<std::size_t>(p));
+            RwMatrixMultiply(&hierarchy->pMatrixArray[i], &locals[i], &hierarchy->pMatrixArray[static_cast<std::size_t>(p)]);
+        } else {
+            hierarchy->pMatrixArray[i] = locals[i];
         }
-        float pos[3]{0, 0, 0};
-        if (idx1 * 3 + 2 < ch.translations.size()) {
-            for (int c = 0; c < 3; ++c) {
-                pos[c] = ch.translations[idx0 * 3 + c] + (ch.translations[idx1 * 3 + c] - ch.translations[idx0 * 3 + c]) * alpha;
-            }
-        }
-        QuatToRwMatrix(hierarchy->pMatrixArray[ch.targetNode], q, pos);
+    };
+    for (std::size_t i = 0; i < n; ++i) {
+        eval(eval, i);
     }
     return rwTRUE;
 }

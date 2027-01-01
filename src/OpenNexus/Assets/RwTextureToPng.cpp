@@ -58,15 +58,17 @@ bool DecodeRwImageChunk(
     const uint8_t* pixels = st + 16;
     const std::size_t palCount = (depth == 8) ? 256u : (depth == 4 ? 16u : 0u);
     const std::size_t palBytes = palCount * 4u;
-    const std::size_t needed = palBytes + static_cast<std::size_t>(stride) * static_cast<std::size_t>(height);
+    const std::size_t rawBytes = static_cast<std::size_t>(stride) * static_cast<std::size_t>(height);
+    const std::size_t needed = rawBytes + palBytes;
     if (pixels + needed > end) return false;
 
     outTex.width = width;
     outTex.height = height;
     outTex.rgbaPixels.assign(static_cast<std::size_t>(width * height * 4), 255);
 
-    const uint8_t* palette = palBytes ? pixels : nullptr;
-    const uint8_t* raw = pixels + palBytes;
+    // In RenderWare rwID_IMAGE (0x0018), pixel rows come FIRST and palette entries FOLLOW.
+    const uint8_t* raw = pixels;
+    const uint8_t* palette = palBytes ? (pixels + rawBytes) : nullptr;
 
     for (int32_t y = 0; y < height; ++y) {
         const uint8_t* row = raw + static_cast<std::size_t>(y * stride);
@@ -89,9 +91,11 @@ bool DecodeRwImageChunk(
                 dst[x * 4 + 3] = palette[idx * 4 + 3];
             }
         } else if (depth == 4 && palette) {
+            const bool unpackedBytes = (stride >= width);
             for (int32_t x = 0; x < width; ++x) {
-                const uint8_t byte = row[x >> 1];
-                const uint8_t idx = (x & 1) ? (byte & 0x0Fu) : (byte >> 4);
+                const uint8_t idx = unpackedBytes
+                    ? (row[x] & 0x0Fu)
+                    : ((x & 1) ? (row[x >> 1] & 0x0Fu) : (row[x >> 1] >> 4));
                 dst[x * 4 + 0] = palette[idx * 4 + 0];
                 dst[x * 4 + 1] = palette[idx * 4 + 1];
                 dst[x * 4 + 2] = palette[idx * 4 + 2];

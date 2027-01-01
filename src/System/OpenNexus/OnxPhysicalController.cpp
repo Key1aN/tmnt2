@@ -5,6 +5,14 @@
 #include <algorithm>
 #include <cstring>
 
+namespace {
+uint32 g_injectedDigital = 0;
+}
+
+void COnxPhysicalController::SetInjectedDigital(uint32 mask) {
+    g_injectedDigital = mask;
+}
+
 COnxPhysicalController::COnxPhysicalController(int32 port, bool isKeyboard)
     : m_isKeyboard(isKeyboard) {
     m_info.m_iPhysicalPort = port;
@@ -60,6 +68,7 @@ void COnxPhysicalController::Update(void) {
             m_info.m_aAnalog[CController::ANALOG_LSTICK_X] = lx;
             m_info.m_aAnalog[CController::ANALOG_LSTICK_Y] = ly;
         }
+        m_info.m_digital |= g_injectedDigital;
     } else {
         if (!m_gamepad) {
             int count = 0;

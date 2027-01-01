@@ -92,6 +92,28 @@ CAdxFileAccess::~CAdxFileAccess(void)
 bool CAdxFileAccess::Open(int32 id)
 {
 #if defined(TARGET_OPENNEXUS)
+    const auto byId = COnxFileManager::ResolveById(id);
+    if (!byId.empty())
+    {
+        const std::string s = byId.string();
+        std::strncpy(m_szLastFilename, s.c_str(), ADXF_FNAME_MAX - 1);
+        m_szLastFilename[ADXF_FNAME_MAX - 1] = '\0';
+        std::ifstream ifs(byId, std::ios::binary | std::ios::ate);
+        if (ifs.is_open())
+        {
+            const auto sz = ifs.tellg();
+            if (sz > 0)
+            {
+                ifs.seekg(0, std::ios::beg);
+                m_uSize = static_cast<uint32>(sz);
+                m_pBuff = new uint8[m_uSize];
+                ifs.read(reinterpret_cast<char*>(m_pBuff), static_cast<std::streamsize>(m_uSize));
+                if (ifs.gcount() == static_cast<std::streamsize>(m_uSize))
+                    return true;
+                ReleaseBuff();
+            }
+        }
+    }
     const char* name = CFilename::FullName(id);
     return name ? Open(name) : false;
 #else

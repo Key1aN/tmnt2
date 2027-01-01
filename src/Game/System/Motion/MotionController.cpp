@@ -24,6 +24,8 @@ CMotionController::CMotionController(CModel* pModel)
 
     RpHAnimHierarchy* pHierarchy = m_pModel->GetHierarchyCurrent();
     ASSERT(pHierarchy);
+    if (!pHierarchy)
+        return;
 
     RwInt32 hierarchyFlags = RpHAnimHierarchyGetFlags(pHierarchy);
 
@@ -199,6 +201,8 @@ void CMotionController::SetMotion(CMotion* pMotion, float fStartTime, float fEnd
 
     RpHAnimHierarchy* pHierarchy = m_pModel->GetHierarchyCurrent();
     ASSERT(pHierarchy);
+    if (!pHierarchy)
+        return;
 
     RtAnimAnimation* pAnimation = pMotion->GetAnimation();
     ASSERT(pAnimation);

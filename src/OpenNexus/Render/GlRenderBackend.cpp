@@ -446,6 +446,14 @@ public:
         white.rgbaPixels = {255, 255, 255, 255};
         m_defaultWhiteTex = CreateTexture(white);
 
+        SceneLightState defaultLights{};
+        defaultLights.keyDir[0] = 0.45f; defaultLights.keyDir[1] = 0.85f; defaultLights.keyDir[2] = 0.50f;
+        defaultLights.keyColor[0] = 0.85f; defaultLights.keyColor[1] = 0.82f; defaultLights.keyColor[2] = 0.78f;
+        defaultLights.skyColor[0] = 0.35f; defaultLights.skyColor[1] = 0.40f; defaultLights.skyColor[2] = 0.48f;
+        defaultLights.groundColor[0] = 0.18f; defaultLights.groundColor[1] = 0.17f; defaultLights.groundColor[2] = 0.16f;
+        defaultLights.fogDensity = 0.0f;
+        ApplyLightUniforms(defaultLights);
+
         if (m_offscreen && !CreateOffscreenFbo(m_width, m_height)) {
             outError = "Failed creating offscreen OpenGL FBO.";
             Shutdown();
@@ -648,6 +656,21 @@ public:
         m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uEyePos"), camera.eyePos[0], camera.eyePos[1], camera.eyePos[2]);
     }
 
+    void ApplyLightUniforms(const SceneLightState& lights) {
+        m_gl.UseProgram(m_program);
+        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uKeyDir"), lights.keyDir[0], lights.keyDir[1], lights.keyDir[2]);
+        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uKeyColor"), lights.keyColor[0], lights.keyColor[1], lights.keyColor[2]);
+        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uSkyColor"), lights.skyColor[0], lights.skyColor[1], lights.skyColor[2]);
+        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uGroundColor"), lights.groundColor[0], lights.groundColor[1], lights.groundColor[2]);
+        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uFogColor"), lights.fogColor[0], lights.fogColor[1], lights.fogColor[2]);
+        m_gl.Uniform1f(m_gl.GetUniformLocation(m_program, "uFogDensity"), lights.fogDensity);
+        m_gl.Uniform1f(m_gl.GetUniformLocation(m_program, "uToonBands"), static_cast<float>(m_opts.advanced.toonBands));
+        m_gl.Uniform1i(m_gl.GetUniformLocation(m_program, "uHemisphereEnabled"), m_opts.advanced.hemisphereBounceLighting ? 1 : 0);
+        m_gl.Uniform1i(m_gl.GetUniformLocation(m_program, "uRimEnabled"), m_opts.advanced.fresnelRimLighting ? 1 : 0);
+        m_gl.Uniform1i(m_gl.GetUniformLocation(m_program, "uFogEnabled"), m_opts.advanced.atmosphericHeightFog ? 1 : 0);
+        m_gl.Uniform1i(m_gl.GetUniformLocation(m_program, "uToneMapAces"), m_opts.advanced.toneMap == ToneMapMode::ACES ? 1 : 0);
+    }
+
     void BeginFrame(const CameraState& camera, const SceneLightState& lights, const float clearRgba[4]) override {
         m_stats = FrameStats{};
         m_camera = camera;
@@ -660,17 +683,7 @@ public:
 
         m_gl.UniformMatrix4fv(m_gl.GetUniformLocation(m_program, "uViewProj"), 1, 0, camera.viewProj);
         m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uEyePos"), camera.eyePos[0], camera.eyePos[1], camera.eyePos[2]);
-        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uKeyDir"), lights.keyDir[0], lights.keyDir[1], lights.keyDir[2]);
-        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uKeyColor"), lights.keyColor[0], lights.keyColor[1], lights.keyColor[2]);
-        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uSkyColor"), lights.skyColor[0], lights.skyColor[1], lights.skyColor[2]);
-        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uGroundColor"), lights.groundColor[0], lights.groundColor[1], lights.groundColor[2]);
-        m_gl.Uniform3f(m_gl.GetUniformLocation(m_program, "uFogColor"), lights.fogColor[0], lights.fogColor[1], lights.fogColor[2]);
-        m_gl.Uniform1f(m_gl.GetUniformLocation(m_program, "uFogDensity"), lights.fogDensity);
-        m_gl.Uniform1f(m_gl.GetUniformLocation(m_program, "uToonBands"), static_cast<float>(m_opts.advanced.toonBands));
-        m_gl.Uniform1i(m_gl.GetUniformLocation(m_program, "uHemisphereEnabled"), m_opts.advanced.hemisphereBounceLighting ? 1 : 0);
-        m_gl.Uniform1i(m_gl.GetUniformLocation(m_program, "uRimEnabled"), m_opts.advanced.fresnelRimLighting ? 1 : 0);
-        m_gl.Uniform1i(m_gl.GetUniformLocation(m_program, "uFogEnabled"), m_opts.advanced.atmosphericHeightFog ? 1 : 0);
-        m_gl.Uniform1i(m_gl.GetUniformLocation(m_program, "uToneMapAces"), m_opts.advanced.toneMap == ToneMapMode::ACES ? 1 : 0);
+        ApplyLightUniforms(lights);
     }
 
     void DrawMesh(const DrawMeshCmd& cmd) override {
