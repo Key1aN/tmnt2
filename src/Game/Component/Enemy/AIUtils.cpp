@@ -978,7 +978,7 @@ float CRandNormal::Generate(void)
         ASSERT(u >= 0.0f);
         ASSERT(u <= 1.0f);
 
-        m_r = std::sqrt(-2.0f * std::logf(1.0f - u));
+        m_r = std::sqrt(-2.0f * std::log(1.0f - u));
         m_theta = Math::RandFloat() * MATH_PI2;
     }
     else
