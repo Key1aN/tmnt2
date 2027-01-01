@@ -152,7 +152,14 @@ Replace fixed-size pools and 16-char static name buffers across `src/Game/System
     - **Screen-Space / Planar reflections & wet specular sheen** (sewer water, rainy NY streets, Planet Zero ice)
   - **Camera:** FOV slider, camera zoom/distance slider, mouse camera control, camera shake toggle, free-cam **Photo Mode**.
 
-### 5.3 Modern Collision Engine
+### 5.3 Before / After Visual Showcase Mode *(Phase 7)*
+- **Purpose & Placement:** Built specifically for trailer and preview video capture. Lives cleanly inside the **Debug/Modder Dashboard + Photo Mode** with quick hotkeys (`F8` / `F9`) so casual Main Options stay uncluttered.
+- **Layout:** Live **Split-Screen Wipe / Curtain** with a **vertical, horizontal, or diagonal** divider — manually draggable **or** smooth automatic back-and-forth sweep (implemented cleanly via dual-FBO rendering of Preset A + Preset B composited in one lightweight pass on `IRenderBackend`).
+- **Comparison Target:** Compare **any two full Graphics Presets** side-by-side in real time (e.g., `Classic 2004` vs. `Modern Remastered [GTX 1060]`, or `Vanilla+ Crisp` vs. `Ultra`).
+- **Works Everywhere:** Live gameplay, paused/frozen **Photo Mode** (orbit the camera freely while sweeping the curtain), and looping **60Hz deterministic replays** (exact identical combat frames across passes).
+- **Video-Capture Polish:** Clean customizable corner labels (e.g., `"Classic 2004"` | `"OpenNexus Modern"` — editable text, toggleable on/off) that automatically hide all ImGui/debug windows for clean OBS recording.
+
+### 5.4 Modern Collision Engine
 - Replace `RpCollision` with a modern **BVH triangle collision engine** preserving `src/Game/System/Map/MapCollision.cpp` material-name surface tags (`Wall-Jump`, `Ice`, `Water`, `Damage Floor`, `Death Pit`, camera areas), enabling direct **Blender -> glTF** custom stages.
 
 ---
@@ -220,6 +227,7 @@ A custom TMNT-themed dark Dear ImGui dashboard (toggleable via hotkey/settings; 
 - **Interactive 3D Model & Animation Viewer + `.glb` Export/Import:** Orbit/pan/zoom camera, browse characters/enemies/bosses/props, animation timeline scrubbing, wireframe/skeleton/hitbox/toon outline toggles, 1-click Blender-ready `.glb` export (rig + skin weights + textures + animations), and `.glb` importer with automatic bone/scale/material/outline validation & live preview.
 - **Audio / Voice / BGM Browser, Exporter & Importer:** Preview, export WAV/OGG, live hot-reload replacements.
 - **In-Game Mod Creator & Packager Wizard:** Scaffold `mod.json` + mirrored folders, export edited assets directly into it, and zip for sharing.
+- **Before / After Visual Showcase Mode & Photo Mode Controls:** Configure Preset A vs. Preset B, vertical/horizontal/diagonal wipe divider (manual drag or smooth auto-sweep), customizable corner labels (auto-hiding ImGui chrome for OBS capture), and `F8` / `F9` quick hotkeys across live play, paused Photo Mode, and looping 60Hz replays.
 
 ---
 
@@ -302,26 +310,26 @@ Modeled natively in C++20 (no Win32 DLL hooks) on the MIT-licensed [`int3re/TMNT
 
 ## 11. Execution Roadmap, Local Windows Layout & Known Technical Pitfalls
 
-### 11.1 Five-Phase Execution Roadmap
-1. **Phase 1 — Foundation, Setup Wizard, VFS & Launcher:**
+### 11.1 Nine-Phase Execution Roadmap (Core Libraries -> Playable v1.0.0)
+1. **Phase 1 — Foundation, Setup Wizard, VFS & Launcher:** *(Core complete on `opennexus`)*
    - Dual-mode VFS (**both** loose `mods/<mod_id>/` folders and direct-mounted `.onx` / `.zip` bundles without unpacking, layered over `base/`) + dynamic pools + SemVer mod registry foundation (`engine_api 1.x` / `core_modules/` / `superseded_by`, `mod.json` fields including `icon`, `banner`, `screenshots[]`, `ai_assisted`, `ai_disclosure`) + early schema/ID-catalog export hooks for `modkit/`.
    - First-Run Setup Wizard (Standard vs. Portable prompt, USA PC folder / **3-CD ISO9660 + InstallShield CAB** / ZIP extractor).
    - `OpenNexus-Launcher` shell (neutral UI, ask user for art!), including the neutral-styled **"Browse Mods"** placeholder tab and main-page **"Make a Mod (with AI)" / "Connect AI"** placeholder slot.
    - Modern JSON saves, Vanilla/Modded/Sandbox Save Profiles, and vanilla-normalized legacy `tmntsave.dat` importer.
    - Unconditional RenderWare watermark removal (`src/System/Common/rweval.cpp`).
-2. **Phase 2 — Middleware Removal & 64-Bit Cross-Platform Port:**
+2. **Phase 2 — Middleware Removal & 64-Bit Cross-Platform Port:** *(Core complete on `opennexus`)*
    - Remove CRIware (`WaveData.bin`, `TrSeData.bin`, `SeData.bin`, `strbgm*.vas`, `voice*.bin` extraction + `LOOPSTART`/`LOOPLENGTH` + `.sfd` fast-remux to MPEG+OGG).
    - Decouple RenderWare math/types (`RwV3d`, `RwMatrix`, `RwRGBA`, `RwV2d`, `RwSphere`) from gameplay headers.
    - Enforce cross-arch x86_64 <-> ARM64 deterministic sim math.
    - 64-bit C++20 CMake + SDL3 + GitHub Actions CI (Windows x64, Linux x64, Android ARM64).
-3. **Phase 3 — New Renderer, Collision, Formats & Clean Options:**
+3. **Phase 3 — New Renderer, Collision, Formats & Clean Options:** *(Core complete on `opennexus`)*
    - `IRenderBackend` + **OpenGL 3.3 Core / GLES 3.0** renderer.
    - Two-tier Options menu (clean Main Options + collapsed Advanced Graphics with presets, GTX 1060 lighting, cel-shading, UI Alignment, Alpha-to-Coverage AA).
    - glTF 2.0 (`.glb`), PNG, and `.2d` Maestro -> JSON UI timeline pipeline.
    - BVH triangle collision engine preserving `MapCollision.cpp` surface tags.
    - UTF-8 TrueType font engine with RTL support (Persian/Farsi, Arabic, Russian, CJK, etc.).
    - Add **Vulkan (`SDL3 + SDL_GPU`)** backend behind `IRenderBackend` (`Auto / Vulkan / OpenGL`).
-4. **Phase 4 — Live Modder Studio, AI Modding SDK, Mod Browser, Sandboxed Luau & Level Builder:**
+4. **Phase 4 — Live Modder Studio, AI Modding SDK, Mod Browser, Sandboxed Luau & Level Builder:** *(Core complete on `opennexus`)*
    - Strictly sandboxed Luau API (`onx.*`, SemVer shims, auto-exported `onx_api.d.luau` + JSON schemas).
    - **AI-First Modding SDK:** auto-generated `modkit/` (`AGENTS.md`, `SKILL.md`, `llms.txt` enforcing `ai_assisted: true`, schemas, modular guides, 6 verified templates, local `base/` ID catalogs), **`opennexus-check`** `<1s` headless CLI validator, opt-in **`opennexus-mcp`** stdio + `127.0.0.1` Streamable HTTP bridge, **1-click AI Context Pack exporter**, and the full **`"Connect Claude / ChatGPT / Antigravity / ..."` guided wizard** (safe config backup/merge/disconnect + live Connection Verified badge + Starter Prompt Builder).
    - Deep per-ID JSON patching & additive registries, unlimited custom characters/enemies/stages/difficulties/modes.
@@ -330,11 +338,35 @@ Modeled natively in C++20 (no Win32 DLL hooks) on the MIT-licensed [`int3re/TMNT
    - Stylized Dear ImGui Debug Dashboard & **Zero-Relaunch Live Modder Studio** (OS File Watcher, `~` Console + Luau REPL, Live Entity Inspector, Visual Hitbox/Frame-Data Editor, Texture Browser/Dumper/Import/Export, 3D Model Viewer + `.glb` Import/Export, Audio Browser, Mod Creator Wizard).
    - **Built-in Level Builder / Creative Sandbox Mode**.
    - Extensible Achievements & Discord Rich Presence.
-5. **Phase 5 — Cross-Play Co-op, Separate Mods, Legacy Converter & Additional Importers:**
+5. **Phase 5 — Cross-Play Co-op, Separate Mods, Legacy Converter & Additional Importers:** *(Core complete on `opennexus`)*
    - Native C++20 **PC <-> Android Online Co-op** (ENet + UDP Hole-Punching/Relay `ONX-XXXX-XXX` + optional Steam).
    - Separate official mods: *Training / Practice Mode*, *Speedrun Timer / LiveSplit*, *Replay Recorder UI*.
    - Standalone **Legacy Mod Converter** (migrating *Ultimate Slashuur*, *Very Hard / Extreme / Souls Like*, *Cold Breath*).
    - EU PC & PS2 DVD ISO Importer Plugins + Android touch/storage polish.
+6. **Phase 6 — Real Retail Extraction Audit & Playable 64-Bit `OpenNexus.exe`:** *(Strict Real-Run Exit Gate)*
+   - **Day 1 Real Retail Extraction Audit:** Run `RetailUsaInstaller`, `IsoCabExtractor`, `LpacReader`, `RwMeshToGlb`, `RwTextureToPng`, `AudioBankExtractor`, `SfdRemuxer`, and `SaveConverter` read-only against `D:\OpenNexus\OpenNexus-Private\` (installed USA folder, 3-CD ISOs checking InstallShield `ISc(` vs. Microsoft `MSCF` CAB format, and `tmntsave.dat` vanilla difficulty normalization `0/1/2` -> `D:\OpenNexus\OpenNexus-Test\base\`). Fix every real-world binary parser bug uncovered (including full skeletal rigs, skin weights, bone hierarchies, and animations in `RwMeshToGlb.cpp`, plus texture alpha/formats and BGM loop points).
+   - **64-Bit RW-Compat Shim + Native SDL3 Platform Layer:** Implement clean 64-bit `src/OpenNexus/Compat/` RenderWare compatibility shims + native SDL3/OpenNexus platform layer under `src/Game/System/` backed directly by `opennexus_core` (`VirtualFileSystem`, `GlRenderBackend`, `BvhCollider`, `AudioEngine`, `FontEngine`, `UiTimeline`, `SaveProfileManager`), compiling all ~195k lines of `src/Game/Component/` + `src/Game/Sequence/` into native 64-bit **`OpenNexus.exe`** with minimal edits. Keep `OPENNEXUS_BUILD_LEGACY_ENGINE` available (default `OFF`) as a side-by-side reference during Phases 6–7.
+   - **Vertical-Slice Bring-Up:**
+     - **Slice A:** Boot `OpenNexus.exe` directly into **Stage 1 (`ST01T`)** via `--dev-stage=st01t` (3D map, BVH collision with material surface tags, cel-shaded skinned Turtles, enemies, combat, SDL3 input, `AudioEngine`).
+     - **Slice B:** Upgrade `UiTimeline.cpp` from ASCII label scanning to **full `Rt2dMaestro` / `Rt2dAnim` binary parsing** (scenes, sprites, brushes, text, keyframes, button triggers -> rich JSON UI timelines + widescreen-anchored 2D renderer), embed single-header MIT **`pl_mpeg`** + existing `libvorbis` for remuxed MPEG-1+OGG cutscenes (with optional FFmpeg/platform hook for `.mp4`/`.webm` mod videos), and bring up **Logo -> Title -> Menus -> Character Select -> Story/Nexus -> Cutscenes -> JSON Saving** end-to-end.
+   - Wire `OpenNexus-Launcher.exe`'s **Play** button to launch `OpenNexus.exe`. Keep neutral dark UI styling (zero AI art) and create `docs/ARTWORK_WISHLIST.md` (exact filenames, pixel dimensions, aspect ratios for `D:\OpenNexus\OpenNexus-Private\artwork\`).
+   - **Exit Gate:** Real run on user's PC confirming extraction + Stage 1 + Title/Menus + audio + cutscene + JSON save/load in native 64-bit `OpenNexus.exe`, plus green GitHub Actions CI.
+7. **Phase 7 — Real Retail Polish, Full GTX 1060 Visuals, Before / After Showcase Mode & Your Artwork:** *(Strict Real-Run Exit Gate)*
+   - Visually tune all GTX 1060-tier lighting, cel-shading, water/reflection, and post-processing passes with **OpenGL 3.3 / GLES 3.0 + Vulkan (`SDL_GPU`) parity**.
+   - Implement **Before / After Visual Showcase Mode** (Section 5.3): dual-FBO live Split-Screen Wipe / Curtain (vertical, horizontal, or diagonal; manual drag or smooth auto-sweep) comparing any two full Graphics Presets across live gameplay, paused Photo Mode, and looping 60Hz deterministic replays, with customizable corner labels auto-hiding ImGui chrome for OBS capture (`F8` / `F9`).
+   - Integrate user-provided custom artwork from `D:\OpenNexus\OpenNexus-Private\artwork\` across `OpenNexus-Launcher`, First-Run Setup, and app icons (zero AI-generated art).
+   - **Exit Gate:** Real PC visual verification of OpenGL + Vulkan parity, Before/After wipe capture, and custom artwork integration.
+8. **Phase 8 — Live Modding, Level Builder, Online Co-op & Flagship `.onx` Mods:** *(Strict Real-Run Exit Gate)*
+   - Wire `LuauRuntime`, `ContentRegistries`, and `JsonPatcher` directly into live gameplay (unlimited character select slots, player/enemy state machines, `CCharacterAttackCalculator`, stage loader, HUD).
+   - Host `StudioDashboardUi`, `LevelBuilderUi`, `FileWatcher`, `~` Console/REPL, and opt-in MCP bridge live over the 3D game viewport (real entity picking, live hitbox visualization, 1-step `F5` Level Builder playtesting).
+   - Wire `CoopProtocol` / `CoopTransport` into the actual 60Hz game loop + Title Screen **Network Game** lobby and verify zero-desync **PC <-> Android** cross-play across multiple stages.
+   - Convert and playtest *Ultimate Slashuur*, *Brutal Difficulties*, *Cold Breath*, *Training Mode*, *Speedrun Timer*, and *Replay Recorder* live as stackable sandboxed `.onx` mods.
+   - **Exit Gate:** Real PC + Android verification of live modding, Level Builder, zero-desync cross-play co-op, and all flagship `.onx` mods stacked cleanly.
+9. **Phase 9 — Real Android APK, `Key1aN/opennexus-catalog` & v1.0.0 Release:** *(Strict Real-Run Exit Gate)*
+   - Real Android Gradle/NDK APK (SAF file picker for folder/ZIP/ISO, customizable touch overlay, Bluetooth controller support, GLES 3.0 / Vulkan testing on a real phone, signed APK).
+   - Create **`Key1aN/opennexus-catalog`** (GitHub Pages `catalog.json` + PR CI workflow running `opennexus-check`, copyright blocklist, SHA-256 pinning, and `ai_assisted` disclosure) seeded with official `.onx` mods; keep the GameBanana tab wired to a configurable Game ID setting.
+   - Remove `vendor/rwsdk37` and `vendor/cri` from the `opennexus` branch.
+   - Complete full QA playthrough (Story + Nexus + Ride + Co-op + Crash Recovery / Safe Mode), publish clean install docs, and release **OpenNexus v1.0.0** (Windows x64, Linux x64 / Steam Deck, Android APK).
 
 ### 11.2 User's Local Windows Workspace (`D:\OpenNexus\`)
 Keep source code, retail assets, and disposable test runs strictly separated inside `D:\OpenNexus\`:
@@ -352,7 +384,8 @@ D:\OpenNexus\
 - **`MapCollision.cpp` surface tags:** Collision detection reads the **material texture name** on hit triangles to identify wall-jumps, water, ice, pits, and camera areas — the BVH collider and glTF importer must preserve material names faithfully.
 - **`rweval.cpp` watermark:** Force `rwNoEvalCameraEndUpdate` unconditionally in Phase 1 until RenderWare is fully replaced in Phase 3.
 - **Cross-architecture float determinism (x64 <-> ARM64):** Disable FMA contraction (`-ffp-contract=off`) and fast-math inside simulation code; keep `Math::` trig/sqrt deterministic across MSVC/GCC/Clang/NDK and Luau.
-- **`.2d` Maestro animations (`Rt2dAnim`):** Complex hierarchical scene timelines driving menus and HUDs — invest in careful conversion + widescreen anchor tests.
+- **`.2d` Maestro animations (`Rt2dAnim`):** Complex hierarchical scene timelines driving menus and HUDs — Phase 3's `UiTimeline.cpp` currently only extracts ASCII string labels and **must be upgraded in Phase 6 (Slice B)** to full `Rt2dMaestro` / `Rt2dAnim` binary parsing (scenes, sprites, brushes, text, keyframes, button triggers) with widescreen anchor tests.
+- **`IsoCabExtractor.cpp` CAB format (Phase 6 Day 1 audit):** Currently targets Microsoft `MSCF` CAB archives; verify whether the real 3-CD retail USA ISOs use InstallShield `ISc(` CABs instead and support the real format during the Day 1 extraction audit.
 - **Static 2004 pools & 16-char names:** Replace `MotionManager`, `ModelManager`, `TextureManager`, `EnemyParameter`, `MapClumpModelMan`, and `DataLoader` fixed arrays early so mods and Level Builder props never hit crashes.
 - **Tracked legacy `.lpac`:** Existing repo file `data/Common/Touch/Touch.lpac` is already tracked by Git; adding `*.lpac` to `.gitignore` guards new untracked drops without disturbing existing tracked history.
 - **Note on `CMakeLists.txt`:** Currently restricts builds to `WIN32 AND MSVC` or `EMSCRIPTEN`, uses C++11, and links 32-bit `rwsdk37`/`cri` libs — Phase 1/2 modernizes CMake cleanly for 64-bit C++20, Linux, and Android NDK.
